@@ -10,10 +10,8 @@ export const metadata: Metadata = {
   keywords: [
     'AI visibility tracker',
     'AI visibility tracker for agencies',
-    'AI visibility tool for agencies',
-    'AI visibility tool',
-    'AI visibility platform',
-    'generative engine optimization',
+    'AI visibility tracker for local SEO agencies',
+    'AI visibility for local businesses',
     'AI brand monitoring',
     'ChatGPT brand tracking',
     'Perplexity tracking',
@@ -36,7 +34,7 @@ export const metadata: Metadata = {
       url: 'https://livesov.com/og-image.png',
       width: 1200,
       height: 630,
-      alt: 'Livesov - AI visibility tracker for brands across ChatGPT, Perplexity, Claude, Gemini, and Grok',
+      alt: 'Livesov - AI visibility tracker for agencies across ChatGPT, Perplexity, Claude, Gemini, and Grok',
     }],
   },
   twitter: {

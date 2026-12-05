@@ -815,117 +815,6 @@ The best AI brand monitoring tool is the one that covers every platform your buy
 `,
   },
   {
-    slug: 'generative-engine-optimization-guide-saas',
-    title: 'Generative Engine Optimization (GEO): Complete SaaS Guide',
-    description: 'The complete guide to generative engine optimization for SaaS. What GEO is, how it works, a step-by-step framework, and how to measure GEO results.',
-    seoTitle: 'Generative Engine Optimization: SaaS Guide | Livesov',
-    tag: 'GEO',
-    date: '2026-07-16',
-    readTime: '12 min read',
-    author: NIK,
-    image: '/blog/geo-guide-saas.svg',
-    imageAlt: 'Generative engine optimization pillar diagram linking content, schema, citations, authority, freshness, and measurement',
-    content: `
-## What is generative engine optimization?
-
-Generative engine optimization (GEO) is the practice of optimizing your brand and content so that generative AI engines - ChatGPT, Perplexity, Claude, Gemini, and Grok - mention, recommend, and cite you in their answers. It is the AI-era counterpart to SEO: where SEO earns rankings in a list of links, GEO earns inclusion in the single synthesized answer an AI gives.
-
-For SaaS companies this matters more than for almost anyone, because software buyers increasingly start their research by asking an AI assistant "what is the best tool for X" instead of opening ten browser tabs. If the AI does not name you, you are not in the shortlist - and you never even knew the evaluation happened.
-
-This is the pillar guide. It covers what GEO is, how generative engines choose what to cite, a practical framework for SaaS, and how to measure results. If you want the productized version, Livesov offers [generative engine optimization tooling](/generative-engine-optimization-tool) and a [GEO optimization service overview](/geo-optimization).
-
-## GEO vs SEO: what actually changes
-
-GEO does not replace SEO - it adds a layer. The underlying work (authoritative, well-structured, trustworthy content) overlaps, but the target and the measurement differ.
-
-| Aspect | Traditional SEO | Generative Engine Optimization |
-|--------|-----------------|-------------------------------|
-| Goal | Rank in the list of blue links | Be named/cited in the AI answer |
-| Output | 10 results, user picks | 1 synthesized answer |
-| Signals | Keywords, backlinks, technical SEO | Brand authority, citations, structure, freshness |
-| Measurement | Rankings, organic traffic | Share of voice, citation share, sentiment |
-| Where you check | Search Console | An AI visibility tracker |
-
-For a deeper primer on the definition, see our companion post on [what generative engine optimization is](/blog/what-is-generative-engine-optimization-geo) and the [AI visibility vs traditional SEO](/blog/ai-visibility-vs-traditional-seo) comparison.
-
-## How generative engines decide what to cite
-
-Different engines work differently, but they share a common pattern. Retrieval-augmented engines like Perplexity and ChatGPT Search run a live web search, retrieve candidate pages, and ask the language model to synthesize an answer grounded in those sources. Pure-model answers lean on what the model learned in training, which is shaped by how often and how authoritatively your brand appears across the open web.
-
-That means three things drive whether you get cited:
-
-1. **Retrievability** - you rank in or near the results the engine pulls, and your page is crawlable by AI bots.
-2. **Answer-fit** - your content directly answers the question the synthesizer is composing, ideally in the first 200 words.
-3. **Extractability** - your content is structured cleanly enough (headings, lists, schema) for the model to lift a clean quote.
-
-## A GEO framework for SaaS
-
-Here is the repeatable loop we recommend. It maps to the six spokes every SaaS GEO program needs.
-
-### 1. Publish authoritative, answer-first content
-
-Write content that answers real buyer questions directly and early. Lead with the answer, then support it. Cover comparison queries ("X vs Y"), category queries ("best tool for Z"), and alternatives queries, because those are where SaaS buying decisions happen. Use the free [prompt generator](/tools/prompt-generator) to find the exact questions your buyers ask.
-
-### 2. Structure for citation
-
-Generative engines reward scannable structure: a single-question H1, clear H2s, short answer paragraphs, tables, and FAQ blocks. Add Schema.org markup (Organization, Product, FAQ) so machines can parse your meaning. Check any page with the free [GEO score checker](/tools/geo-score-checker).
-
-### 3. Build third-party authority
-
-AI engines cite the wider web heavily - review sites, Reddit, docs, news, and analyst notes. Earn mentions on G2, Capterra, and industry publications. This is often the single biggest lever for SaaS brands, because a review-site page frequently outranks your own site in AI citations.
-
-### 4. Make your site AI-crawlable
-
-If AI bots cannot read your site, you cannot be cited. Confirm your robots rules allow AI crawlers and publish an llms.txt file. Use the free [AI crawler checker](/tools/ai-crawler-checker) and [llms.txt generator](/tools/llms-txt-generator).
-
-### 5. Keep content fresh
-
-Generative engines favor recent, maintained content. Update your cornerstone pages on a cadence, add dates, and refresh statistics. Freshness is a ranking signal for retrieval-augmented engines specifically.
-
-### 6. Measure, then iterate
-
-You cannot improve what you do not measure. Track your share of voice, citation share, and sentiment across engines with a tool like [Livesov](/geo-optimization), ship an improvement, wait one engine cycle, and re-measure.
-
-## How to measure the success of your GEO campaigns
-
-Measurement is where most GEO programs fall down. Tie your work to these metrics:
-
-- **Share of voice (SOV):** the percentage of tracked prompts where your brand is mentioned. Use the [share of voice calculator](/tools/share-of-voice-calculator).
-- **Citation share:** how often your domain appears in the source list, and at what rank - the clearest signal on citation-first engines.
-- **Sentiment:** whether the AI describes you positively, neutrally, or negatively.
-- **Per-platform breakdown:** SOV varies enormously by engine; the split tells you where to focus.
-- **Downstream correlation:** rising AI visibility should track with branded search and direct signups over time.
-
-Baseline before you change anything, ship a specific improvement, and re-measure after one engine cycle. That before-and-after is the proof your GEO program works.
-
-## GEO for specialized niches
-
-The framework is universal, but the execution varies by industry. Regulated and high-trust niches - for example [GEO for law firms](/geo-optimization) - lean harder on authority and accuracy signals, while SaaS leans on comparison content and review-site presence. The measurement loop stays the same.
-
-## Frequently asked questions
-
-### What is the difference between GEO and SEO?
-
-SEO optimizes to rank in a list of links; GEO optimizes to be named and cited in an AI's single synthesized answer. They share foundational work but are measured differently - rankings and traffic for SEO, share of voice and citations for GEO.
-
-### Do I need a GEO service or a GEO tool?
-
-Most SaaS teams start with a tool to measure and a content process to execute. If you want done-for-you help, a [generative engine optimization service](/geo-optimization) can accelerate it. Either way, start by measuring your baseline.
-
-### How long does GEO take to work?
-
-Retrieval-augmented engines like Perplexity can reflect content changes within a cycle or two of publishing. Pure-model visibility, built on brand authority across the web, compounds over months.
-
-### How do I start GEO for my SaaS?
-
-Run a [free GEO audit](/geo-audit) to see your baseline, fix the highest-intent pages using the framework above, and track your share of voice as you go.
-
-## Start optimizing for AI answers
-
-GEO is how SaaS brands stay discoverable as buyers shift from search boxes to answer engines. Use this framework, measure relentlessly, and compound your authority. [Run your free 90-second GEO audit](/geo-audit) to see exactly where you stand today.
-`,
-  },
-  {
     slug: 'how-to-rank-on-chatgpt',
     title: 'How to Rank on ChatGPT: 2026 Playbook for Getting Cited',
     description: 'Learn how to rank on ChatGPT and get your brand cited in answers. A 2026 playbook covering content, authority, structure, and how to measure results.',
@@ -1002,7 +891,7 @@ If ChatGPT sometimes mentions you but you want to rank higher - named first, rec
 
 ## How ranking on ChatGPT fits the bigger GEO picture
 
-Ranking on ChatGPT is one pillar of a broader [generative engine optimization](/blog/generative-engine-optimization-guide-saas) strategy. The same authority-and-structure work lifts you on Perplexity, Gemini, Claude, and Grok too - which is why most teams track [all five platforms](/blog/how-to-track-brand-across-ai-platforms) rather than optimizing for ChatGPT in isolation.
+Ranking on ChatGPT is one pillar of a broader [generative engine optimization](/geo-optimization) strategy. The same authority-and-structure work lifts you on Perplexity, Gemini, Claude, and Grok too - which is why most teams track [all five platforms](/blog/how-to-track-brand-across-ai-platforms) rather than optimizing for ChatGPT in isolation.
 
 ## Frequently asked questions
 
@@ -1087,7 +976,7 @@ You do not need a big project to begin:
 - **Track across the engines that matter.** Monitor [ChatGPT](/chatgpt-rank-tracker) and [Perplexity](/perplexity-rank-tracker) at minimum; ideally all five platforms from one dashboard.
 - **Watch competitors and sentiment**, not just your own mention rate.
 
-Livesov automates the whole loop - scheduled runs, full citation capture, competitor benchmarking, sentiment, and evidence export - with a [7-day free trial and no card](/signup). See [use cases](/use-cases) for how SaaS teams put it to work.
+Livesov automates the whole loop - scheduled runs, full citation capture, competitor benchmarking, sentiment, and evidence export - with a [7-day free trial and no card](/signup). See [use cases](/uses) for how SaaS teams put it to work.
 
 ## Frequently asked questions
 
@@ -1255,7 +1144,7 @@ Three structural differences drive the divergence:
 - **Different ranking signals.** Citation-first engines reward structure and retrievability; model-first engines reward breadth and frequency of authoritative mentions.
 - **Different freshness.** Live-search engines reflect what changed yesterday; model knowledge lags.
 
-For brands, the lesson is that AI visibility is not one number - it is five, and you have to earn each one somewhat differently. That is the core argument for [generative engine optimization](/blog/generative-engine-optimization-guide-saas) as a multi-platform discipline.
+For brands, the lesson is that AI visibility is not one number - it is five, and you have to earn each one somewhat differently. That is the core argument for [generative engine optimization](/geo-optimization) as a multi-platform discipline.
 
 ## What this means for your brand
 
@@ -1522,88 +1411,6 @@ Weekly at minimum. Automated trackers typically run daily or every other day so 
 ## Track both platforms from one place
 
 Half your AI visibility lives in ChatGPT and half in Perplexity - measuring one is measuring half. Set up a shared prompt set, capture both, and watch the blended trend. [Track ChatGPT and Perplexity mentions with Livesov](/perplexity-rank-tracker) and put both platforms on one dashboard.
-`,
-  },
-  {
-    slug: 'what-is-generative-engine-optimization-geo',
-    title: 'What Is Generative Engine Optimization (GEO)? 2026',
-    description: 'What is generative engine optimization? Learn what GEO means, how it works, GEO vs SEO, and how to start ranking in AI answers.',
-    tag: 'GEO',
-    date: '2026-06-02',
-    readTime: '8 min read',
-    author: NIK,
-    image: '/blog/geo-optimization.svg',
-    imageAlt: 'Generative Engine Optimization diagram showing how brands appear in AI answers',
-    content: `
-## What is Generative Engine Optimization?
-
-Generative Engine Optimization (GEO) is the practice of optimizing your brand's online presence so that AI platforms - like ChatGPT, Perplexity, Claude, Gemini, and Grok - mention and recommend you when users ask relevant questions.
-
-Think of it as **SEO for the AI era**. Just as traditional SEO helps you rank on Google, GEO helps you appear in AI-generated answers.
-
-## Why Does GEO Matter?
-
-The way people search for information is changing dramatically:
-
-- **40% of searches** now involve AI chatbots rather than traditional search engines
-- Users increasingly ask ChatGPT and Perplexity for product recommendations instead of Googling
-- AI platforms don't show 10 blue links - they give **one curated answer**, and if you're not in it, you're invisible
-
-### The Problem with Traditional SEO
-
-Ranking #1 on Google doesn't mean AI will recommend you. AI models pull from different signals:
-
-- **Brand authority and mentions** across the web
-- **Review quality and consistency** on multiple platforms
-- **Content depth and expertise** (E-E-A-T signals)
-- **Citation frequency** in authoritative sources
-- **Structured data** and knowledge graph presence
-
-## How to Start with GEO
-
-### 1. Audit Your Current AI Visibility
-
-Before optimizing, you need to know where you stand. Use a tool like [Livesov](https://livesov.com) to track how each AI platform currently mentions your brand.
-
-Key metrics to track:
-- **Share of Voice (SOV):** What percentage of relevant AI responses mention you?
-- **Sentiment:** Is the AI recommending you positively or negatively?
-- **Platform coverage:** Which AI platforms mention you vs. miss you?
-
-### 2. Optimize Your Brand Signals
-
-AI models learn from the open web. To improve your AI visibility:
-
-- **Build authoritative backlinks** from industry publications
-- **Get listed on review platforms** (G2, Capterra, Trustpilot)
-- **Create comprehensive, expert content** that AI can cite
-- **Ensure consistent NAP** (Name, Address, Phone) across directories
-- **Add structured data** (Schema.org) to your website
-
-### 3. Monitor and Iterate
-
-GEO isn't a one-time fix. AI models update regularly, and your competitors are also optimizing. Set up automated tracking to:
-
-- Run queries daily across all 5 AI platforms
-- Track SOV trends over time
-- Get alerts when your visibility changes
-- Benchmark against competitors
-
-## GEO vs. SEO: Key Differences
-
-| Aspect | Traditional SEO | GEO |
-|--------|----------------|-----|
-| **Goal** | Rank in Google results | Appear in AI answers |
-| **Output** | 10 blue links | One curated response |
-| **Signals** | Keywords, backlinks | Brand authority, mentions |
-| **Measurement** | Rankings, traffic | SOV, sentiment, mentions |
-| **Tools** | Ahrefs, Semrush | Livesov |
-
-## The Bottom Line
-
-GEO is not replacing SEO - it's an **additional layer** of visibility that's growing rapidly. Brands that start optimizing for AI now will have a significant advantage as more users shift to AI-first discovery.
-
-The first step? [Check your AI visibility](https://livesov.com/signup) across all 5 platforms. You might be surprised by what you find.
 `,
   },
   {
@@ -2083,7 +1890,7 @@ These three terms overlap, and the industry uses them loosely. Here's the clean 
 | **AEO** (Answer Engine Optimization) | AI answer engines & featured answers | Get cited in the generated answer |
 | **GEO** (Generative Engine Optimization) | Generative AI models | Influence what the model generates about you |
 
-In practice, **AEO and GEO are nearly synonymous** - both are about winning the AI answer rather than the ranked list. Some teams use "AEO" to emphasise answer engines like Perplexity and Google AI Overviews, and "GEO" to emphasise generative models like ChatGPT. We treat them as the same discipline. For the full playbook, see our [generative engine optimization guide](/geo-optimization) and the deep-dive on [what generative engine optimization is](/blog/what-is-generative-engine-optimization-geo).
+In practice, **AEO and GEO are nearly synonymous** - both are about winning the AI answer rather than the ranked list. Some teams use "AEO" to emphasise answer engines like Perplexity and Google AI Overviews, and "GEO" to emphasise generative models like ChatGPT. We treat them as the same discipline. For the full playbook, see our [generative engine optimization guide](/geo-optimization) and the deep-dive on [what generative engine optimization is](/geo-optimization).
 
 The important point: AEO does not replace SEO. Strong traditional SEO is often a *prerequisite* for AEO, because many answer engines ground their responses in live search results. But ranking #1 on Google no longer guarantees you're in the AI answer - so AEO is now a separate line item.
 

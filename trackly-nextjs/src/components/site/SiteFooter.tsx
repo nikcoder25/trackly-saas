@@ -11,8 +11,51 @@ import { SiteLogo } from './SiteHeader';
    out so the canonical destinations - including the real `/features` and
    `/pricing` pages - stay pinned in source (see tests/nav-features-anchor,
    header-canonical-links). */
-export default function SiteFooter() {
+export default function SiteFooter({ compact = false }: { compact?: boolean }) {
   const year = new Date().getFullYear();
+
+  // The homepage links only the core pages (10 to 15 in total with the header
+  // and body), so its footer is this short one. Every other page keeps the
+  // full link set below. Pinned by tests/homepage-topic.test.ts.
+  if (compact) {
+    return (
+      <footer className="ls-ft">
+        <div className="ls-wrap ls-ft-full">
+          <div className="ls-ft-top">
+            <div className="ls-ft-brand">
+              <Link href="/" className="ls-logo inv" aria-label="Livesov home"><SiteLogo /></Link>
+              <p>See what AI says about each local client across ChatGPT, Claude, Gemini, Perplexity and Grok, plus Google rankings by city.</p>
+            </div>
+            <div className="ls-ft-cols">
+              <div className="ls-ft-col">
+                <span className="ls-ft-col-t">Product</span>
+                <Link href="/features">Features</Link>
+                <Link href="/rank-tracker">Rank tracker</Link>
+                <Link href="/pricing">Pricing</Link>
+              </div>
+              <div className="ls-ft-col">
+                <span className="ls-ft-col-t">Built for</span>
+                <Link href="/solutions/agencies">Agencies</Link>
+                <Link href="/uses/ai-visibility-for-local-businesses">Local businesses</Link>
+              </div>
+              <div className="ls-ft-col">
+                <span className="ls-ft-col-t">Company</span>
+                <Link href="/about">About</Link>
+                <Link href="/contact">Contact</Link>
+              </div>
+            </div>
+          </div>
+          <div className="ls-ft-bot">
+            <span className="ls-ft-legal">
+              © {year} Livesov, Inc. · <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
+              <CookiePreferencesButton />
+            </span>
+            <span className="ls-mono">livesov = live share of voice, for AI search.</span>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="ls-ft">
@@ -52,11 +95,10 @@ export default function SiteFooter() {
               <Link href="/rank-tracker">Rank tracker</Link>
               <Link href="/pricing">Pricing</Link>
               <Link href="/how-it-works">How it works</Link>
-              <Link href="/use-cases">Use cases</Link>
               <Link href="/integrations">Integrations</Link>
               <Link href="/changelog">Changelog</Link>
               <Link href="/solutions/agencies">For agencies</Link>
-              <Link href="/uses">Uses</Link>
+              <Link href="/uses">Use cases</Link>
               <Link href="/uses/ai-visibility-for-local-businesses">For local businesses</Link>
             </div>
             <div className="ls-ft-col">
@@ -67,11 +109,6 @@ export default function SiteFooter() {
               <Link href="/perplexity-rank-tracker">Perplexity tracker</Link>
               <Link href="/grok-rank-tracker">Grok tracker</Link>
               <span className="ls-ft-col-t" style={{ marginTop: 14 }}>Compare</span>
-              <Link href="/vs/ahrefs">vs Ahrefs</Link>
-              <Link href="/vs/semrush">vs Semrush</Link>
-              <Link href="/vs/otterly">vs Otterly</Link>
-              <Link href="/vs/profound">vs Profound</Link>
-              <Link href="/vs/peec-ai">vs Peec AI</Link>
               <Link href="/best-ai-search-optimization-tools">Best AI search tools</Link>
             </div>
             <div className="ls-ft-col">

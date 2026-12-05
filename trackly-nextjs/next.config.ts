@@ -48,6 +48,53 @@ const nextConfig: NextConfig = {
         destination: '/blog/how-to-track-brand-mentions-in-perplexity',
         permanent: true,
       })),
+      // ── Topical consolidation (one URL per topic) ──────────────────────
+      // Trade pages were near-identical templates: merged into the two
+      // local-business pages, which carry a section per trade.
+      ...['plumbers', 'roofers', 'hvac-companies', 'dentists'].flatMap((trade) => [
+        {
+          source: `/uses/rank-tracker-for-${trade}`,
+          destination: '/uses/rank-tracker-for-local-businesses',
+          permanent: true,
+        },
+        {
+          source: `/uses/ai-visibility-for-${trade}`,
+          destination: '/uses/ai-visibility-for-local-businesses',
+          permanent: true,
+        },
+      ]),
+      // Two "use cases" hubs merged into one.
+      { source: '/use-cases', destination: '/uses', permanent: true },
+      // One page per competitor: every /vs/{tool} page folds into the
+      // matching alternative page.
+      ...Object.entries({
+        'profound': 'profound-alternative',
+        'peec-ai': 'peec-ai-alternative',
+        'otterly': 'otterly-ai-alternative',
+        'scrunch-ai': 'scrunch-ai-alternative',
+        'rankscale': 'rankscale-alternative',
+        'athenahq': 'athenahq-alternative',
+        'knowatoa': 'knowatoa-alternative',
+        'llmrefs': 'llmrefs-alternative',
+        'waikay': 'waikay-alternative',
+      }).map(([tool, alternative]) => ({
+        source: `/vs/${tool}`,
+        destination: `/${alternative}`,
+        permanent: true,
+      })),
+      // The two SEO suites have no alternative page; their comparison lives
+      // in the category roundup.
+      ...['ahrefs', 'semrush'].map((tool) => ({
+        source: `/vs/${tool}`,
+        destination: '/best-ai-search-optimization-tools',
+        permanent: true,
+      })),
+      // Two GEO blog posts merged into the GEO guide.
+      ...['generative-engine-optimization-guide-saas', 'what-is-generative-engine-optimization-geo'].map((slug) => ({
+        source: `/blog/${slug}`,
+        destination: '/geo-optimization',
+        permanent: true,
+      })),
     ],
     headers: async () => [
       {

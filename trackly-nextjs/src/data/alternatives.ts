@@ -55,10 +55,6 @@ export interface Alternative {
   calloutTitle: string;
   calloutBody: string;
   faqs: AlternativeFaq[];
-  /** Optional cross-link to an existing /vs/ comparison page */
-  vsHref?: string;
-  vsLabel?: string;
-  vsDescription?: string;
 }
 
 const CARD = 'Competitor details change frequently. Always verify current features and pricing on';
@@ -76,7 +72,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Profound alternative? Livesov tracks all 5 LLMs with citations and proof from $19/mo, with no sales call. See how it compares to Profound.',
     primaryKeyword: 'profound alternative',
     keywords:
-      'profound alternative, best profound alternative, tryprofound alternative, profound alternatives, ai visibility tool, geo tool, answer engine optimization tool',
+      'profound alternative, best profound alternative, tryprofound alternative, profound alternatives, ai visibility tool, geo tool, answer engine optimization tool, livesov vs profound',
     heroSubtitle:
       'Profound is the best-funded enterprise platform in AI visibility - and priced for it. Livesov gives you the same core measurement across all five major LLMs, with citations and stored evidence, starting free and self-serve. No demo call, no annual contract.',
     stats: [
@@ -128,9 +124,6 @@ export const alternatives: Alternative[] = [
           'Yes. Recreate the same prompts and competitor set in Livesov - onboarding takes a few minutes - and run both in parallel for a week to compare coverage before you switch. Livesov exports every metric and the underlying responses as CSV or PDF.',
       },
     ],
-    vsHref: '/vs/profound',
-    vsLabel: 'Livesov vs Profound',
-    vsDescription: 'The full head-to-head: self-serve vs enterprise.',
   },
 
   // ── 2. Peec AI (high CPC, 1.2K cluster) ───────────────────────────────────
@@ -145,7 +138,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Peec AI alternative? Livesov tracks all 5 LLMs with no add-ons from $19/mo, plus a 7-day trial with no card. See how it compares to Peec AI.',
     primaryKeyword: 'peec ai alternative',
     keywords:
-      'peec ai alternative, best peec ai alternative, peec.ai alternatives, peec ai alternatives, ai visibility tracker, geo tool, llm seo tool',
+      'peec ai alternative, best peec ai alternative, peec.ai alternatives, peec ai alternatives, ai visibility tracker, geo tool, llm seo tool, livesov vs peec ai',
     heroSubtitle:
       'Peec AI is a capable agency-focused AI visibility tracker - but Claude, Gemini, and Grok are listed as paid add-ons on top of the base subscription. Livesov supports all five major LLMs with no add-ons (2 on Starter, 3 on Pro, all 5 on Agency), starting at $19/mo with a 7-day no-card trial.',
     stats: [
@@ -196,9 +189,6 @@ export const alternatives: Alternative[] = [
           'Yes. Recreate your prompts and competitor set in Livesov in a few minutes and run both tools in parallel for a week to compare. Livesov exports all metrics and the underlying AI responses as CSV or PDF.',
       },
     ],
-    vsHref: '/vs/peec-ai',
-    vsLabel: 'Livesov vs Peec AI',
-    vsDescription: 'Add-on pricing vs no-add-ons.',
   },
 
   // ── 3. Otterly.ai ─────────────────────────────────────────────────────────
@@ -213,7 +203,7 @@ export const alternatives: Alternative[] = [
       'Looking for an Otterly.ai alternative? Livesov tracks all 5 LLMs, including Claude and Grok, with no add-ons from $19/mo. See how it compares to Otterly.',
     primaryKeyword: 'otterly ai alternative',
     keywords:
-      'otterly ai alternative, otterly alternative, best otterly ai alternative, otterly.ai alternatives, ai visibility tool, ai search monitoring tool',
+      'otterly ai alternative, otterly alternative, best otterly ai alternative, otterly.ai alternatives, ai visibility tool, ai search monitoring tool, livesov vs otterly ai',
     heroSubtitle:
       'Otterly.ai is a well-established AI search monitor that leans into Google AI Overviews and Microsoft Copilot. Livesov covers all five major LLMs - including Claude and Grok - with no add-ons, stores full responses as evidence, and flags hallucinated brand facts, from $19/mo.',
     stats: [
@@ -265,9 +255,6 @@ export const alternatives: Alternative[] = [
           'Yes. Set up the same tracked prompts in Livesov and run both in parallel for a week to compare coverage. Livesov exports everything as CSV or JSON, and onboarding takes a few minutes - add your brand, competitors, and prompts, then run.',
       },
     ],
-    vsHref: '/vs/otterly',
-    vsLabel: 'Livesov vs Otterly',
-    vsDescription: 'Two self-serve tools compared surface by surface.',
   },
 
   // ── 4. Scrunch AI ─────────────────────────────────────────────────────────
@@ -282,7 +269,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Scrunch AI alternative? Livesov tracks all 5 LLMs with citations, sentiment, and stored evidence from $19/mo and a 7-day no-card trial.',
     primaryKeyword: 'scrunch ai alternative',
     keywords:
-      'scrunch ai alternative, best scrunch ai alternative, scrunch alternatives, ai visibility tool, geo tool, ai brand monitoring',
+      'scrunch ai alternative, best scrunch ai alternative, scrunch alternatives, ai visibility tool, geo tool, ai brand monitoring, livesov vs scrunch ai',
     heroSubtitle:
       'Scrunch AI helps content teams track brand presence in AI answers. Livesov is the no-add-ons alternative: ChatGPT, Claude, Gemini, Perplexity, and Grok (no add-ons), with citation capture, per-platform sentiment, and stored evidence, from $19/mo.',
     stats: [
@@ -332,9 +319,6 @@ export const alternatives: Alternative[] = [
           'Set up the same tracked prompts and competitor set in both, run them in parallel for a week, and compare coverage, citation detail, and evidence export. Verify current Scrunch AI features and pricing on scrunchai.com.',
       },
     ],
-    vsHref: '/vs/scrunch-ai',
-    vsLabel: 'Livesov vs Scrunch AI',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 5. Rankscale ──────────────────────────────────────────────────────────
@@ -349,7 +333,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Rankscale alternative? Livesov tracks brand mentions and rank in all 5 LLMs with citations, from $19/mo. Try it free for 7 days, no card.',
     primaryKeyword: 'rankscale alternative',
     keywords:
-      'rankscale alternative, best rankscale alternative, rankscale.ai alternatives, ai rank tracker, ai visibility tool, geo tool',
+      'rankscale alternative, best rankscale alternative, rankscale.ai alternatives, ai rank tracker, ai visibility tool, geo tool, livesov vs rankscale',
     heroSubtitle:
       'Rankscale focuses on AI search rank tracking. Livesov gives you rank plus the full visibility picture - mention rate, share of voice, citations, sentiment, and hallucination detection across all five major LLMs - from $19/mo.',
     stats: [
@@ -399,9 +383,6 @@ export const alternatives: Alternative[] = [
           'From $19/mo (Starter), with Pro at $49/mo and Agency at $129/mo, with 2, 3, and all 5 LLMs respectively, and a 7-day free trial with no credit card.',
       },
     ],
-    vsHref: '/vs/rankscale',
-    vsLabel: 'Livesov vs Rankscale',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 6. Knowatoa ───────────────────────────────────────────────────────────
@@ -416,7 +397,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Knowatoa alternative? Livesov tracks all 5 LLMs with citations, sentiment, and stored evidence, on an automated schedule, from $19/mo.',
     primaryKeyword: 'knowatoa alternative',
     keywords:
-      'knowatoa alternative, best knowatoa alternative, knowatoa alternatives, ai visibility tool, ai search monitoring, geo tool',
+      'knowatoa alternative, best knowatoa alternative, knowatoa alternatives, ai visibility tool, ai search monitoring, geo tool, livesov vs knowatoa',
     heroSubtitle:
       'Knowatoa helps you check how AI assistants see your brand. Livesov turns that check into continuous monitoring: all five major LLMs, run on a schedule, with citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
     stats: [
@@ -466,9 +447,6 @@ export const alternatives: Alternative[] = [
           'Configure the same prompts and competitors in Livesov, run for a week, and compare coverage and evidence against Knowatoa. Livesov has a 7-day free trial with no credit card.',
       },
     ],
-    vsHref: '/vs/knowatoa',
-    vsLabel: 'Livesov vs Knowatoa',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 7. AthenaHQ ───────────────────────────────────────────────────────────
@@ -483,7 +461,7 @@ export const alternatives: Alternative[] = [
       'Looking for an AthenaHQ alternative? Livesov tracks all 5 LLMs with citations, sentiment and stored proof from $19/mo. Try it free for 7 days today.',
     primaryKeyword: 'athenahq alternative',
     keywords:
-      'athenahq alternative, best athenahq alternative, athenahq alternatives, generative engine optimization tool, ai visibility tool, geo tool',
+      'athenahq alternative, best athenahq alternative, athenahq alternatives, generative engine optimization tool, ai visibility tool, geo tool, livesov vs athenahq',
     heroSubtitle:
       'AthenaHQ is a GEO platform for improving AI search presence. Livesov is the self-serve alternative that measures it across all five major LLMs - mention rate, share of voice, citations, sentiment, and hallucinations - with stored evidence, from $19/mo.',
     stats: [
@@ -533,9 +511,6 @@ export const alternatives: Alternative[] = [
           'From $19/mo (Starter), $49/mo (Pro), and $129/mo (Agency), with 2, 3, and all 5 LLMs respectively, plus a 7-day free trial and no credit card required.',
       },
     ],
-    vsHref: '/vs/athenahq',
-    vsLabel: 'Livesov vs AthenaHQ',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 8. LLMrefs ────────────────────────────────────────────────────────────
@@ -550,7 +525,7 @@ export const alternatives: Alternative[] = [
       'Looking for an LLMrefs alternative? Livesov tracks brand mentions, rank, citations, and sentiment across all 5 LLMs, with stored evidence, from $19/mo.',
     primaryKeyword: 'llmrefs alternative',
     keywords:
-      'llmrefs alternative, best llmrefs alternative, llmrefs alternatives, llm visibility tracker, ai rank tracker, ai visibility tool',
+      'llmrefs alternative, best llmrefs alternative, llmrefs alternatives, llm visibility tracker, ai rank tracker, ai visibility tool, livesov vs llmrefs',
     heroSubtitle:
       'LLMrefs tracks LLM visibility and AI keyword rankings. Livesov adds the full brand picture on top - mention rate, share of voice, citations, sentiment, and hallucination detection across all five major LLMs, with stored evidence, from $19/mo.',
     stats: [
@@ -600,9 +575,6 @@ export const alternatives: Alternative[] = [
           'From $19/mo (Starter), with Pro at $49/mo and Agency at $129/mo, with 2, 3, and all 5 LLMs respectively, and a 7-day free trial with no credit card.',
       },
     ],
-    vsHref: '/vs/llmrefs',
-    vsLabel: 'Livesov vs LLMrefs',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 9. Waikay ─────────────────────────────────────────────────────────────
@@ -617,7 +589,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Waikay alternative? Livesov tracks all 5 LLMs with mention rate, citations, sentiment and saved proof from $19/mo. See how they compare.',
     primaryKeyword: 'waikay alternative',
     keywords:
-      'waikay alternative, best waikay alternative, waikay alternatives, answer engine optimization tool, ai visibility tool, geo tool',
+      'waikay alternative, best waikay alternative, waikay alternatives, answer engine optimization tool, ai visibility tool, geo tool, livesov vs waikay',
     heroSubtitle:
       'Waikay analyzes how AI models talk about your brand and topics. Livesov is the no-add-ons alternative: continuous tracking across ChatGPT, Claude, Gemini, Perplexity, and Grok, with citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
     stats: [
@@ -667,9 +639,6 @@ export const alternatives: Alternative[] = [
           'From $19/mo (Starter), $49/mo (Pro), and $129/mo (Agency), with 2, 3, and all 5 LLMs respectively, plus a 7-day free trial and no credit card required.',
       },
     ],
-    vsHref: '/vs/waikay',
-    vsLabel: 'Livesov vs Waikay',
-    vsDescription: 'The full head-to-head comparison.',
   },
 
   // ── 10. Promptwatch ───────────────────────────────────────────────────────
@@ -684,7 +653,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Promptwatch alternative? Livesov tracks all 5 LLMs with citations, sentiment and saved proof from $19/mo. See how it compares to Promptwatch.',
     primaryKeyword: 'promptwatch alternative',
     keywords:
-      'promptwatch alternative, best promptwatch alternative, promptwatch alternatives, promptwatch.io alternative, ai visibility tracker, geo tool, llm seo tool',
+      'promptwatch alternative, best promptwatch alternative, promptwatch alternatives, promptwatch.io alternative, ai visibility tracker, geo tool, llm seo tool, livesov vs promptwatch',
     heroSubtitle:
       'Promptwatch logs how answers to your tracked prompts change over time. Livesov does that and adds the layers most teams need next - citations, per-platform sentiment, competitor share of voice, and fact-drift alerts - across all five major LLMs from $19/mo.',
     stats: [
@@ -743,7 +712,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Bluefish alternative? Livesov is a self-serve AI visibility tracker for all 5 LLMs from $19/mo, with no sales call. See how it compares.',
     primaryKeyword: 'bluefish ai alternative',
     keywords:
-      'bluefish ai alternative, best bluefish alternative, bluefish alternatives, bluefish.ai alternative, enterprise ai visibility, geo tool, ai brand monitoring',
+      'bluefish ai alternative, best bluefish alternative, bluefish alternatives, bluefish.ai alternative, enterprise ai visibility, geo tool, ai brand monitoring, livesov vs bluefish',
     heroSubtitle:
       'Bluefish is an enterprise platform that treats AI representation as a governance problem for large brands. Livesov gives you the core measurement - all five major LLMs, citations, sentiment, and evidence - self-serve from $19/mo, with no demo call or annual contract.',
     stats: [
@@ -802,7 +771,7 @@ export const alternatives: Alternative[] = [
       'Looking for an Evertune alternative? Livesov tracks day-to-day AI visibility across all 5 LLMs with citations and evidence from $19/mo. Compare it to Evertune.',
     primaryKeyword: 'evertune alternative',
     keywords:
-      'evertune alternative, best evertune alternative, evertune alternatives, evertune.ai alternative, ai brand analytics, ai visibility tool, geo tool',
+      'evertune alternative, best evertune alternative, evertune alternatives, evertune.ai alternative, ai brand analytics, ai visibility tool, geo tool, livesov vs evertune',
     heroSubtitle:
       'Evertune focuses on model-level brand association research - what an AI model tends to associate with your brand. Livesov focuses on day-to-day measurement: what the live engines actually said this week, who they cited, and how that trends, across all five major LLMs from $19/mo.',
     stats: [
@@ -860,7 +829,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Daydream alternative? Livesov is a focused AI visibility tracker - all 5 LLMs, citations, and evidence from $19/mo. Compare it to Daydream.',
     primaryKeyword: 'daydream ai alternative',
     keywords:
-      'daydream ai alternative, best daydream alternative, daydream alternatives, withdaydream alternative, ai visibility tool, geo tool, ai marketing platform',
+      'daydream ai alternative, best daydream alternative, daydream alternatives, withdaydream alternative, ai visibility tool, geo tool, ai marketing platform, livesov vs daydream',
     heroSubtitle:
       'Daydream bundles AI search visibility into a broader AI-native marketing platform. Livesov is the focused alternative: a dedicated AI visibility tracker across all five major LLMs, with citations, sentiment, and stored evidence, from $19/mo.',
     stats: [
@@ -919,7 +888,7 @@ export const alternatives: Alternative[] = [
       'Looking for an Xfunnel alternative? Livesov tracks AI visibility across all 5 LLMs with citations, sentiment, and evidence from $19/mo. Compare it to Xfunnel.',
     primaryKeyword: 'xfunnel alternative',
     keywords:
-      'xfunnel alternative, best xfunnel alternative, xfunnel alternatives, xfunnel.ai alternative, ai visibility tool, geo tool, b2b ai visibility',
+      'xfunnel alternative, best xfunnel alternative, xfunnel alternatives, xfunnel.ai alternative, ai visibility tool, geo tool, b2b ai visibility, livesov vs xfunnel',
     heroSubtitle:
       'Xfunnel frames AI visibility around the buyer journey, mapping mentions to funnel stages. Livesov measures the same underlying signal - mentions, citations, sentiment, and share of voice - across all five major LLMs, with the full response stored as evidence, from $19/mo.',
     stats: [
@@ -978,7 +947,7 @@ export const alternatives: Alternative[] = [
       'Looking for a Goodie alternative? Livesov is a measurement-first AI visibility tracker - all 5 LLMs, citations, and evidence from $19/mo. Compare it to Goodie.',
     primaryKeyword: 'goodie ai alternative',
     keywords:
-      'goodie ai alternative, best goodie alternative, goodie alternatives, higoodie alternative, ai search optimization, ai visibility tool, geo tool',
+      'goodie ai alternative, best goodie alternative, goodie alternatives, higoodie alternative, ai search optimization, ai visibility tool, geo tool, livesov vs goodie',
     heroSubtitle:
       'Goodie pairs AI search monitoring with content recommendations - it tells you what to publish next. Livesov is measurement-first: accurate, evidence-backed visibility across all five major LLMs, so you decide what to act on, from $19/mo.',
     stats: [

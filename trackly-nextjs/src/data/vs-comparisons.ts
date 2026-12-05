@@ -1,28 +1,18 @@
-import type { Metadata } from 'next';
-
 // ─────────────────────────────────────────────────────────────────────────────
-// Head-to-head "/vs/{tool}" comparison pages — data-driven cohort.
+// Head-to-head content, merged into the "{tool} alternative" pages.
 //
-// These target "livesov vs {tool}" intent (a buyer choosing between the two,
-// with us already in the query) and are deliberately SEPARATE from the
-// "{tool} alternative" pages, which target replacement intent. Keyword
-// ownership is enforced by tests/keyword-ownership.test.ts via
-// src/data/seo-registry.ts — a vs page owns "livesov vs {tool}" and must never
-// reach back for "{tool} alternative / review / pricing".
-//
-// The five ORIGINAL vs pages (profound, peec-ai, otterly, semrush, ahrefs) are
-// hand-written bespoke routes and stay as-is. This module powers the NEWER
-// cohort through a shared VsPage component, the same way alternatives.ts powers
-// AlternativePage — so a sixth, seventh, etc. is a data entry, not a 260-line
-// copy-paste.
+// These entries used to render standalone "/vs/{tool}" pages. Two URLs per
+// competitor split the signals, so the /vs/ routes now 301 to the matching
+// alternative page (next.config.ts) and AlternativePage renders
+// `competitorFit` and `chooseBullets` from here. The metadata fields are kept
+// for reference only; nothing renders them.
 //
 // EDITORIAL RULES (identical to alternatives.ts):
 //   - Livesov's own capabilities are the load-bearing, verifiable claims.
 //   - Competitor claims are kept general/hedged; uncertain cells read
 //     "Verify on site", never an invented feature or price.
 //   - `competitorFit` is the honest case for choosing the competitor over us.
-//     If we can't write one, the comparison is a strawman and converts worse.
-//   - ASCII/Unicode punctuation only (no HTML entities) — plain React children.
+//   - ASCII/Unicode punctuation only (no HTML entities): plain React children.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface VsFit {
@@ -64,8 +54,6 @@ export interface VsComparison {
   /** The matching "{tool} alternative" page to cross-link. */
   alternativeHref: string;
 }
-
-const DISCLAIMER = 'Competitor details reflect public information and change frequently. Verify current features and pricing on';
 
 export const vsComparisons: VsComparison[] = [
   // ── Scrunch AI ────────────────────────────────────────────────────────────
@@ -446,39 +434,7 @@ export function getAllVsSlugs(): string[] {
   return vsComparisons.map((v) => v.slug);
 }
 
-/** Shared "verify on their site" disclaimer for the comparison note. */
-export function vsDisclaimer(v: VsComparison): string {
-  return `${DISCLAIMER} ${v.domain}. Comparison reflects public information as of 2026.`;
-}
-
-/** Build Next.js metadata for a /vs/ page from its data entry. */
-export function buildVsMetadata(v: VsComparison): Metadata {
-  const url = `https://livesov.com/vs/${v.slug}`;
-  return {
-    title: v.metaTitle,
-    description: v.metaDescription,
-    keywords: v.keywords,
-    alternates: { canonical: `/vs/${v.slug}` },
-    openGraph: {
-      title: v.metaTitle,
-      description: v.metaDescription,
-      url,
-      siteName: 'Livesov',
-      type: 'website',
-      images: [
-        {
-          url: 'https://livesov.com/og-image.png',
-          width: 1200,
-          height: 630,
-          alt: `Livesov vs ${v.name} - AI visibility tools compared`,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: v.metaTitle,
-      description: v.metaDescription,
-      images: ['https://livesov.com/og-image.png'],
-    },
-  };
+/** The merged head-to-head content for an alternative page, if any. */
+export function getVsForAlternative(alternativeSlug: string): VsComparison | undefined {
+  return vsComparisons.find((v) => v.alternativeHref === `/${alternativeSlug}`);
 }

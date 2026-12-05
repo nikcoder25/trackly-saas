@@ -274,7 +274,7 @@ export default function GenerativeEngineOptimizationToolPage() {
             </li>
           </ul>
           <p>
-            See the <a href="/use-cases">use cases page</a> for detailed playbooks per role.
+            See the <a href="/uses">use cases page</a> for detailed playbooks per role.
           </p>
 
           <h2>The free GEO toolkit alongside Livesov</h2>
@@ -354,7 +354,7 @@ export default function GenerativeEngineOptimizationToolPage() {
             description: 'From single-brand to agency tier.',
           },
           {
-            href: '/use-cases',
+            href: '/uses',
             label: 'Use cases',
             description: 'Playbooks per role: marketing, SEO, agency, founder.',
           },

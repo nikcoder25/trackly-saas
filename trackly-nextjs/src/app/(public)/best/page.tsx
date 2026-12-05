@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import { Section, SectionHeader, LongForm, PillarLinks } from '@/components/seo/SeoSections';
-import { BEST_CATEGORIES } from '@/data/best-categories';
+import { BEST_CATEGORIES as ALL_CATEGORIES, isOnTopicCategory } from '@/data/best-categories';
+
+// Only the SEO and AI visibility categories are listed; the rest are noindex.
+const BEST_CATEGORIES = ALL_CATEGORIES.filter((c) => isOnTopicCategory(c.slug));
 
 export const metadata: Metadata = {
   title: 'What ChatGPT Recommends: Best-Of Lists by Category | Livesov',

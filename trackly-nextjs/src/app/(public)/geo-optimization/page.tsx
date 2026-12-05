@@ -386,6 +386,58 @@ export default function GeoOptimizationPage() {
             not a one-time audit tool.
           </Callout>
 
+          <h2>How generative engines decide what to cite</h2>
+          <p>
+            Engines that search the web, like Perplexity and ChatGPT Search, run a live search,
+            pull candidate pages, and ask the model to write an answer from those sources.
+            Answers without search lean on what the model learned in training, which follows how
+            often and how well your brand shows up across the open web. Three things decide
+            whether you get cited:
+          </p>
+          <ul>
+            <li>
+              <strong>Retrievability</strong> - you rank in or near the results the engine pulls,
+              and AI bots can crawl your page.
+            </li>
+            <li>
+              <strong>Answer fit</strong> - your content answers the question directly, ideally
+              in the first 200 words.
+            </li>
+            <li>
+              <strong>Extractability</strong> - headings, lists and schema are clean enough for
+              the model to lift a quote.
+            </li>
+          </ul>
+
+          <h2>How to measure GEO results</h2>
+          <p>
+            Take a baseline before you change anything, ship one specific improvement, then
+            measure again after one engine cycle. Tie the work to these metrics:
+          </p>
+          <ul>
+            <li>
+              <strong>Share of voice</strong> - the percentage of tracked prompts where your
+              brand is mentioned. Try the{' '}
+              <a href="/tools/share-of-voice-calculator">share of voice calculator</a>.
+            </li>
+            <li>
+              <strong>Citation share</strong> - how often your domain appears in the source list,
+              and at what rank.
+            </li>
+            <li>
+              <strong>Sentiment</strong> - whether the AI describes you in a positive, neutral or
+              negative way.
+            </li>
+            <li>
+              <strong>Per-platform breakdown</strong> - share of voice differs a lot by engine,
+              and the split tells you where to focus.
+            </li>
+            <li>
+              <strong>Downstream signals</strong> - rising AI visibility should track with
+              branded search and direct signups over time.
+            </li>
+          </ul>
+
           <h2>Tools that accelerate the loop</h2>
           <p>
             Most of the GEO toolkit is free. Use these to start:
@@ -416,9 +468,7 @@ export default function GeoOptimizationPage() {
             </li>
           </ul>
           <p>
-            Want the deep dives? Read our{' '}
-            <a href="/blog/generative-engine-optimization-guide-saas">complete GEO guide for SaaS</a>,
-            the roundup of the{' '}
+            Want the deep dives? Read the roundup of the{' '}
             <a href="/blog/best-ai-brand-monitoring-tools">best AI brand monitoring tools</a>, and
             our playbook on <a href="/blog/how-to-rank-on-chatgpt">how to rank on ChatGPT</a>.
           </p>
@@ -460,7 +510,7 @@ export default function GeoOptimizationPage() {
             description: 'Methodology behind every metric.',
           },
           {
-            href: '/use-cases',
+            href: '/uses',
             label: 'Use cases',
             description: 'How different teams run GEO programs.',
           },

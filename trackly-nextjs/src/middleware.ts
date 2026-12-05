@@ -373,6 +373,47 @@ function ensureRequestId(headers: Headers): string {
   }
 }
 
+// ── Edge caching for the public marketing pages ──────────────────────────────
+//
+// Every page renders dynamically (the root layout reads the CSP nonce), so
+// Next stamps `no-store` on all HTML. Cloudflare then answered every request
+// with `cf-cache-status: BYPASS` and each visit paid a full server render
+// (about 520 ms average, up to 1.3 s).
+//
+// The marketing pages are the same HTML for every visitor: no cookie is read
+// on the server and the signed-in header state is fetched client-side. So
+// they can be cached at the edge. `max-age=0` keeps browsers revalidating;
+// `s-maxage` lets Cloudflare serve its copy for an hour and keep serving it
+// for a day while it refreshes in the background.
+//
+// The cached copy carries its own CSP header, so the nonce in the header and
+// the nonce in the HTML still match. It is shared for up to the cache
+// lifetime instead of being unique per request; that is acceptable here
+// because these pages render no user-supplied content.
+//
+// Cloudflare does not cache HTML by default. It needs a Cache Rule that marks
+// these paths "Eligible for cache" with edge TTL "Use cache-control header".
+export const MARKETING_CACHE_CONTROL = 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400';
+
+// Top-level segments under src/app/(public). tests/marketing-cache.test.ts
+// fails when a new public folder is missing from this list.
+const MARKETING_SEGMENTS = new Set([
+  'about', 'ai-search-statistics-2026', 'author', 'best', 'best-ai-search-optimization-tools',
+  'blog', 'case-studies', 'changelog', 'contact', 'cookies', 'docs', 'features',
+  'generative-engine-optimization-tool', 'geo-audit', 'geo-optimization', 'glossary',
+  'how-it-works', 'integrations', 'learn', 'partners', 'pricing', 'privacy', 'rank-tracker',
+  'research', 'resources', 'solutions', 'terms', 'tools', 'uses',
+]);
+
+// /offer is the time-boxed promo page: it stays uncached at the edge.
+export function isCacheableMarketingPath(pathname: string): boolean {
+  if (pathname === '/') return true;
+  const segment = pathname.split('/')[1] || '';
+  if (MARKETING_SEGMENTS.has(segment)) return true;
+  // Root-level programmatic pages: /{tool}-alternative, /{engine}-rank-tracker.
+  return /^\/[a-z0-9-]+-(alternative|rank-tracker)$/.test(pathname);
+}
+
 // ── Middleware ────────────────────────────────────────────────────────────────
 
 export async function middleware(request: NextRequest) {
@@ -531,6 +572,11 @@ export async function middleware(request: NextRequest) {
 
   const next = NextResponse.next({ request: { headers: requestHeaders } });
   applyCspHeaders(next, nonce, csp, requestId);
+  if ((request.method === 'GET' || request.method === 'HEAD') && isCacheableMarketingPath(pathname)) {
+    next.headers.set('Cache-Control', MARKETING_CACHE_CONTROL);
+    // Cloudflare reads this one first and strips it before the browser.
+    next.headers.set('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  }
   return next;
 }
 

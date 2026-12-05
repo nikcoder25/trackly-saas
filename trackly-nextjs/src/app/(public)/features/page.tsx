@@ -5,12 +5,12 @@ import SiteShell from '@/components/site/SiteShell';
 import { PLAN_LIMITS } from '@/lib/constants';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Features | AI Visibility Tracker for Agencies | Livesov' },
+  title: { absolute: 'Livesov Features | Share of Voice, Sentiment and Cited Sources' },
   description:
     'Share of voice, sentiment, cited sources and hallucination alerts across ChatGPT, Claude, Gemini, Perplexity and Grok. See every Livesov feature.',
   alternates: { canonical: '/features' },
   openGraph: {
-    title: 'Features | AI Visibility Tracker for Agencies | Livesov',
+    title: 'Livesov Features | Share of Voice, Sentiment and Cited Sources',
     description:
       'Share of voice, sentiment, cited sources and hallucination alerts across ChatGPT, Claude, Gemini, Perplexity and Grok.',
     url: 'https://livesov.com/features',
@@ -20,14 +20,14 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Features | AI Visibility Tracker for Agencies | Livesov',
+    title: 'Livesov Features | Share of Voice, Sentiment and Cited Sources',
     description:
       'Share of voice, sentiment, cited sources and hallucination alerts across ChatGPT, Claude, Gemini, Perplexity and Grok.',
     images: ['https://livesov.com/og-image.png'],
   },
 };
 
-/* Sample workspace data for the illustrations (fictional "Acme PM"). */
+/* Sample workspace data for the illustrations (fictional local client "Acme Plumbing"). */
 const ENGINES = [
   { name: 'ChatGPT', pct: 46 },
   { name: 'Claude', pct: 38 },
@@ -96,14 +96,14 @@ export default function FeaturesPage() {
         <div className="ls-feature-row dark">
           <div className="ls-proof">
             <span className="cap">PROMPT</span>
-            <span style={{ color: '#E6E7EF' }}>&ldquo;What is the best project tool for a small design agency?&rdquo;</span>
+            <span style={{ color: '#E6E7EF' }}>&ldquo;Who is the best emergency plumber in Austin?&rdquo;</span>
             <span className="cap" style={{ marginTop: 6 }}>CHATGPT ANSWER</span>
             <span style={{ color: 'var(--ls-on-dark-2)', lineHeight: 1.6 }}>
-              For small agencies, <span className="ls-hl">Acme PM</span> is a strong pick because of client portals and simple pricing...
+              For a burst pipe at night, <span className="ls-hl">Acme Plumbing</span> is a strong pick because of 24/7 service and upfront pricing...
             </span>
             <span className="cap" style={{ marginTop: 6 }}>CITED SOURCES</span>
             <span className="ls-mono ls-stack" style={{ gap: 6, fontSize: 12, color: 'var(--ls-on-dark-2)' }}>
-              <span>acmepm.com/pricing</span><span>review-site.com/acme-pm</span>
+              <span>acmeplumbing.example/emergency</span><span>review-site.example/acme-plumbing</span>
             </span>
           </div>
           <div className="ls-stack ls-gap-16">
@@ -133,8 +133,8 @@ export default function FeaturesPage() {
             <p className="ls-body">Flags invented features, wrong pricing or false claims, so you can correct them fast.</p>
             <div className="ls-stack" style={{ gap: 6, background: '#fff', border: '1px solid var(--ls-warm-line)', borderRadius: 14, padding: 16, fontSize: 14 }}>
               <span className="ls-mono" style={{ fontSize: 12, color: 'var(--ls-warm-ink)' }}>FLAGGED · GROK</span>
-              <span>&ldquo;Acme PM costs $199 per month.&rdquo;</span>
-              <span style={{ color: 'var(--ls-subtle)' }}>Actual: $49 per month. Correction suggested.</span>
+              <span>&ldquo;Acme Plumbing is closed on weekends.&rdquo;</span>
+              <span style={{ color: 'var(--ls-subtle)' }}>Actual: open 24/7. Correction suggested.</span>
             </div>
           </div>
 

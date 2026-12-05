@@ -13,16 +13,16 @@ import {
 } from '@/components/seo/SeoSections';
 
 export const metadata: Metadata = {
-  title: 'AI Visibility Tool for Agencies | Client Reports | Livesov',
+  title: 'Livesov for Agencies | Client Workspaces and Agency Plan',
   description:
-    'AI visibility tool for agencies: track every client in ChatGPT, Gemini, Perplexity, Claude and Grok, send client-ready reports, and add a new retainer line.',
+    'Livesov for agencies: one workspace per client, client-ready AI search reports, API access and a partner program. Add a new retainer line.',
   keywords:
-    'ai visibility tracker for agencies, llm optimization agency, ai search optimization agency, ai seo companies, ai search agency, ai visibility tool for agencies, ai search reports for clients',
+    'livesov for agencies, llm optimization agency, ai search optimization agency, ai search agency, agency client workspaces, ai search reports for clients',
   alternates: { canonical: '/solutions/agencies' },
   openGraph: {
-    title: 'AI Visibility Tool for Agencies | Client Reports | Livesov',
+    title: 'Livesov for Agencies | Client Workspaces and Agency Plan',
     description:
-      'The AI visibility tool built for agencies. Run LLM optimization for every client, deliver client-ready AI search reports, and add a new retainer line.',
+      'One workspace per client, client-ready AI search reports, API access and a partner program. Add a new retainer line.',
     url: 'https://livesov.com/solutions/agencies',
     siteName: 'Livesov',
     type: 'website',
@@ -31,13 +31,13 @@ export const metadata: Metadata = {
         url: 'https://livesov.com/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Livesov AI visibility tool for agencies and LLM optimization teams',
+        alt: 'Livesov for agencies: client workspaces and reports',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AI Visibility Tool for Agencies | Livesov',
+    title: 'Livesov for Agencies | Client Workspaces and Agency Plan',
     description:
       'Run LLM optimization for every client and deliver client-ready AI search reports with Livesov.',
     images: ['https://livesov.com/og-image.png'],
@@ -142,16 +142,16 @@ export default function AgenciesSolutionPage() {
       <SeoHero
         title={
           <>
-            AI Visibility Tool for <span className="text-[var(--brand)]">Agencies</span>
+            Livesov for <span className="text-[var(--brand)]">Agencies</span>
           </>
         }
-        subtitle="Livesov is the AI visibility tracker for agencies. Your clients are already asking how they show up in ChatGPT and Perplexity. Livesov lets your agency run LLM optimization for every client, prove it with client-ready reports, and turn AI search into a new retainer line - without hiring an AI team."
+        subtitle="Your clients are already asking how they show up in ChatGPT and Perplexity. Livesov lets your agency run LLM optimization for every client, prove it with client-ready reports, and turn AI search into a new retainer line - without hiring an AI team."
         ctaText="Become a partner"
         ctaHref="/partners"
       />
 
       <ProductScreenshot
-        alt="AI visibility tool for agencies dashboard"
+        alt="Livesov agency dashboard with one workspace per client"
         caption="One Livesov dashboard per client: brand health, visibility, sentiment and accuracy."
         priority
       />
@@ -232,7 +232,7 @@ export default function AgenciesSolutionPage() {
           { href: '/resources/ai-visibility-report-template', label: 'AI visibility report template', description: 'A free template for your monthly client report.' },
           { href: '/uses/ai-visibility-for-local-businesses', label: 'AI visibility for local businesses', description: 'Near me prompts, city results and NAP citations.' },
           { href: '/pricing', label: 'Agency pricing', description: 'Unlimited brands, API access and premium models.' },
-          { href: '/use-cases', label: 'Use cases', description: 'How different teams put Livesov to work.' },
+          { href: '/uses', label: 'Use cases', description: 'How different teams put Livesov to work.' },
           { href: '/how-it-works', label: 'How it works', description: 'The measurement methodology in detail.' },
           { href: '/best-ai-search-optimization-tools', label: 'Tool comparison', description: 'How Livesov compares to other tools.' },
           { href: '/geo-audit', label: 'Free GEO audit', description: 'Scope an engagement with a quick page audit.' },
