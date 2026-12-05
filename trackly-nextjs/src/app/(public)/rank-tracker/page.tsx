@@ -52,24 +52,9 @@ const INDUSTRY_PAGES = [
     description: 'Google rankings by service and city, simple to run yourself.',
   },
   {
-    href: '/uses/rank-tracker-for-hvac-companies',
-    label: 'Rank tracker for HVAC companies',
-    description: 'AC repair and furnace keywords, city by city.',
-  },
-  {
-    href: '/uses/rank-tracker-for-plumbers',
-    label: 'Rank tracker for plumbers',
-    description: 'Drain, water heater and emergency plumbing keywords.',
-  },
-  {
-    href: '/uses/rank-tracker-for-roofers',
-    label: 'Rank tracker for roofers',
-    description: 'Roof repair, replacement and storm damage keywords.',
-  },
-  {
-    href: '/uses/rank-tracker-for-dentists',
-    label: 'Rank tracker for dentists',
-    description: 'Implant, emergency and family dental keywords.',
+    href: '/uses/rank-tracker-for-agencies',
+    label: 'Rank tracker for agencies',
+    description: 'Every client in one login, with scheduled reports.',
   },
 ];
 

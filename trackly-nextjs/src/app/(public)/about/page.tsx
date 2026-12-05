@@ -193,7 +193,7 @@ export default function AboutPage() {
             client deliverable, e-commerce and DTC brands monitoring AI shopping assistants,
             enterprise marketing teams running governance and board-level reporting, PR teams
             tracking how stories propagate into AI answers, and SEO professionals extending
-            their toolkit into AI search. See <a href="/use-cases">Use cases</a> for the full
+            their toolkit into AI search. See <a href="/uses">Use cases</a> for the full
             picture.
           </p>
 
@@ -243,7 +243,7 @@ export default function AboutPage() {
             description: 'From Free through Agency, no card required.',
           },
           {
-            href: '/use-cases',
+            href: '/uses',
             label: 'Use cases',
             description: 'How SaaS, agencies, e-comm, enterprise use Livesov.',
           },

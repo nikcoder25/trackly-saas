@@ -11,6 +11,11 @@ import SiteShell from '@/components/site/SiteShell';
    canvas (Home artboard). Header links render from MARKETING_NAV_LINKS in
    SiteHeader; the in-page anchors below (#features, #how-it-works) are the
    homeHref targets of that list.
+
+   Topic rules for this page (pinned by tests/homepage-topic.test.ts):
+   - The demo shows a local SEO client, not a SaaS product.
+   - No competitor is named here.
+   - It links only the core pages, so it renders the compact footer.
    ────────────────────────────────────────────────────────────────────────── */
 
 const ENGINES = [
@@ -29,7 +34,7 @@ function Hero() {
         <div className="ls-pill" style={{ alignSelf: 'center' }}><span className="ls-dot" />Live share of voice for AI search</div>
         <h1 className="ls-h1 xl">AI visibility tracker <span className="ls-em acc">for agencies.</span></h1>
         <p className="ls-lead xl">
-          Livesov tracks how ChatGPT, Claude, Gemini, Perplexity and Grok answer your customers&apos; questions, and shows whether each client is mentioned, recommended or ignored.
+          Livesov tracks how ChatGPT, Claude, Gemini, Perplexity and Grok answer local buyers&apos; questions, and shows whether each client is mentioned, recommended or ignored. Google rankings by city come with it.
         </p>
         <div className="ls-cta-row">
           <Link href="/geo-audit" className="ls-btn ls-btn-pri ls-btn-lg">Run my free audit</Link>
@@ -39,10 +44,10 @@ function Hero() {
       </section>
 
       <section className="ls-wrap" style={{ paddingTop: 24, paddingBottom: 64 }}>
-        <div className="ls-shot" role="img" aria-label="Livesov dashboard: brand health, share of voice by engine and latest AI mentions">
+        <div className="ls-shot" role="img" aria-label="Livesov dashboard for a local plumbing client: brand health, share of voice by engine and latest AI mentions">
           <div className="ls-shot-in">
             <div className="ls-shot-top">
-              <div className="ls-shot-ws"><span className="ls-shot-av">A</span>Acme PM workspace</div>
+              <div className="ls-shot-ws"><span className="ls-shot-av">A</span>Acme Plumbing · Austin, TX</div>
               <div style={{ display: 'flex', gap: 8 }}><span className="ls-chip">Last 30 days</span><span className="ls-chip">5 engines</span></div>
             </div>
             <div className="ls-shot-grid">
@@ -75,15 +80,15 @@ function Hero() {
                 <div className="ls-cap">Latest mentions</div>
                 <div className="ls-mention">
                   <div className="ls-mention-h"><span style={{ color: 'var(--ls-green-ink)' }}>Recommended</span><span>ChatGPT</span></div>
-                  <div className="ls-mention-t">&ldquo;best project tool for small agencies&rdquo;</div>
+                  <div className="ls-mention-t">&ldquo;best emergency plumber in Austin&rdquo;</div>
                 </div>
                 <div className="ls-mention">
                   <div className="ls-mention-h"><span style={{ color: 'var(--ls-accent-ink)' }}>Mentioned</span><span>Perplexity</span></div>
-                  <div className="ls-mention-t">&ldquo;Acme PM vs competitor pricing&rdquo;</div>
+                  <div className="ls-mention-t">&ldquo;who fixes water heaters near me&rdquo;</div>
                 </div>
                 <div className="ls-mention warn">
                   <div className="ls-mention-h"><span style={{ color: 'var(--ls-warm-ink)' }}>Hallucination</span><span>Grok</span></div>
-                  <div className="ls-mention-t">Wrong price quoted. Proof saved.</div>
+                  <div className="ls-mention-t">Wrong phone number quoted. Proof saved.</div>
                 </div>
               </div>
             </div>
@@ -111,7 +116,7 @@ function Problem() {
         <span className="ls-eyebrow">The problem</span>
         <h2 className="ls-h2">Your SEO tools are blind <span className="ls-em">to AI search.</span></h2>
         <p className="ls-body" style={{ fontSize: 18 }}>
-          Ahrefs, Semrush and Search Console are built around Google rankings. Where the suites track AI answers at all, it is a paid add-on on top of the base plan.
+          SEO suites and Search Console are built around Google rankings. Where a suite tracks AI answers at all, it is a paid add-on on top of the base plan.
         </p>
       </div>
       <div className="ls-grid ls-grid-2">
@@ -134,13 +139,10 @@ function Problem() {
           </ul>
         </div>
       </div>
-      {/* The 52% figure is third-party, so it links to the page that shows
-          the sourcing instead of sitting on the homepage unattributed. */}
       <div className="ls-grid ls-grid-4 ls-stats">
         <div className="ls-stack ls-gap-8">
-          <span className="ls-stat-v">52%</span>
-          <span className="ls-small">of B2B tech buyers use generative AI when weighing vendors</span>
-          <Link href="/ai-search-statistics-2026" className="ls-mono" style={{ fontSize: 12 }}>Source</Link>
+          <span className="ls-stat-v">By city</span>
+          <span className="ls-small">Google rankings checked from each town a client serves</span>
         </div>
         <div className="ls-stack ls-gap-8">
           <span className="ls-stat-v">$19</span>
@@ -158,7 +160,7 @@ function Problem() {
 /* ─── How it works ─── */
 function HowItWorks() {
   const steps = [
-    { n: '01', t: 'Connect your brand', d: 'Add the domain, competitors and buyer prompts. Start fast with suggested buyer prompts.' },
+    { n: '01', t: 'Add a client', d: 'Add the domain, service, city and local competitors. Start fast with suggested near me prompts.' },
     { n: '02', t: 'We query the engines', d: 'Prompts run on a schedule. Every answer is parsed for mentions, sentiment and cited sources.' },
     { n: '03', t: 'Watch share of voice', d: 'See wins, losses, and the pages search-enabled engines cite for every client.' },
   ];
@@ -217,15 +219,16 @@ function Features() {
 
 /* ─── Compare ─── */
 function Compare() {
+  // Generic columns on purpose: this page names no competitor.
   const rows = [
     { k: 'Google rankings', a: 'Yes, by city', b: 'Yes', c: 'Yes' },
-    { k: 'AI answer tracking', a: 'Up to five engines', b: 'Paid add-on', c: 'Paid add-on' },
-    { k: 'AI share of voice', a: 'Yes', b: 'With add-on', c: 'With add-on' },
-    { k: 'Sentiment', a: 'Yes', b: 'No', c: 'Partial' },
+    { k: 'AI answer tracking', a: 'Up to five engines', b: 'Paid add-on', c: 'No' },
+    { k: 'AI share of voice', a: 'Yes', b: 'With add-on', c: 'No' },
+    { k: 'Sentiment', a: 'Yes', b: 'Rarely', c: 'No' },
     { k: 'Hallucination detection', a: 'Yes', b: 'No', c: 'No' },
-    { k: 'Cited source attribution', a: 'Yes', b: 'With add-on', c: 'With add-on' },
-    { k: 'Starting price', a: '$19/mo', b: '$99/mo', c: '$129/mo' },
-    { k: 'Setup time', a: '2 min', b: 'About 1 hr', c: 'About 1 hr' },
+    { k: 'Cited source attribution', a: 'Yes', b: 'With add-on', c: 'No' },
+    { k: 'Client PDF reports', a: 'Yes', b: 'Yes', c: 'Some' },
+    { k: 'Starting price', a: '$19/mo', b: 'About $100/mo and up', c: 'Varies' },
   ];
   return (
     <section className="ls-wrap ls-sec" id="compare">
@@ -235,13 +238,13 @@ function Compare() {
       </div>
       <div className="ls-table-box">
         <table className="ls-table" style={{ fontSize: 16 }}>
-          <caption className="ls-sr">Livesov compared with Ahrefs and Semrush</caption>
+          <caption className="ls-sr">Livesov compared with a typical SEO suite and a rank tracker</caption>
           <thead>
             <tr>
               <th className="lbl" scope="col"><span className="ls-sr">Feature</span></th>
               <th className="hl-dark" scope="col">Livesov</th>
-              <th scope="col">Ahrefs</th>
-              <th scope="col">Semrush</th>
+              <th scope="col">Typical SEO suite</th>
+              <th scope="col">Rank tracker only</th>
             </tr>
           </thead>
           <tbody>
@@ -256,7 +259,7 @@ function Compare() {
           </tbody>
         </table>
       </div>
-      <p style={{ fontSize: 13, color: 'var(--ls-faint)' }}>Pricing as of May 2026, from vendor pricing pages. Ahrefs Brand Radar and the Semrush AI Toolkit are sold as paid add-ons; check their current engine list before comparing.</p>
+      <p style={{ fontSize: 13, color: 'var(--ls-faint)' }}>A general picture of each kind of tool, not one vendor. Plans and add-ons change, so check a vendor&apos;s own pricing page before comparing.</p>
     </section>
   );
 }
@@ -264,20 +267,20 @@ function Compare() {
 /* ─── Who it's for ─── */
 function UseCases() {
   const rest = [
-    { t: 'SaaS marketing', d: 'Catch the moment engines recommend a competitor. Suggested buyer prompts to start from.' },
-    { t: 'E-commerce', d: 'Track product queries and review site citations across the engines you track.' },
-    { t: 'Enterprise brands', d: 'Daily hallucination checks, corrections and share of voice drop alerts.' },
+    { t: 'Home service marketers', d: 'Plumbing, HVAC and roofing clients. Track emergency and near me prompts in every city they serve.' },
+    { t: 'Dental and medical marketers', d: 'See which practices AI recommends for each treatment, and catch wrong hours or phone numbers.' },
+    { t: 'Local business owners', d: 'No SEO background needed. Add your service and city, and see who AI names instead of you.' },
   ];
   return (
     <section className="ls-wrap ls-sec">
       <div className="ls-sec-head">
         <span className="ls-eyebrow">Who it&apos;s for</span>
-        <h2 className="ls-h2">Built for teams who <span className="ls-em">sell to AI search.</span></h2>
+        <h2 className="ls-h2">Built for teams who <span className="ls-em">market local businesses.</span></h2>
       </div>
       <div className="ls-grid ls-grid-4">
         <div className="ls-card dark ls-stack ls-gap-12" style={{ padding: 28, minHeight: 240 }}>
           <span className="ls-mono" style={{ fontSize: 12, color: 'var(--ls-lime)' }}>MOST POPULAR</span>
-          <h3 className="ls-h3">Agencies</h3>
+          <h3 className="ls-h3">Local SEO agencies</h3>
           <p className="ls-small" style={{ color: 'var(--ls-on-dark)' }}>Client ready PDF reports, multi brand workspaces and bulk audits. 100 tracked prompts per Agency workspace.</p>
         </div>
         {rest.map((c) => (
@@ -362,7 +365,7 @@ function CTA() {
 
 export default function LivesovHomePage() {
   return (
-    <SiteShell>
+    <SiteShell compactFooter>
       <Hero />
       <Problem />
       <HowItWorks />

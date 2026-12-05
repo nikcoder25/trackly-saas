@@ -1,54 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  COMMERCIAL_PAGES,
-  VS_PAGES,
-  VS_DATA_PAGES,
-  type CommercialPage,
-} from '@/data/seo-registry';
+import { COMMERCIAL_PAGES, type CommercialPage } from '@/data/seo-registry';
 import { alternatives } from '@/data/alternatives';
 import { vsComparisons } from '@/data/vs-comparisons';
 
 // The mechanical anti-cannibalisation guard. See src/data/seo-registry.ts for
 // the contract. If this file goes red, two competitor pages are fighting for
-// the same query — fix the keyword, don't loosen the test.
+// the same query: fix the keyword, don't loosen the test.
 
-/**
- * Return a page's full comma-split keyword list, lower-cased and trimmed.
- * Alternative pages read from the data module; /vs/ pages are parsed from the
- * inline `keywords:` string in their source file so the test checks what the
- * page ACTUALLY ships, not a copy that could drift.
- */
+/** A page's full comma-split keyword list, lower-cased and trimmed. */
 function keywordsFor(page: CommercialPage): string[] {
-  let raw: string;
-  if (page.keywordsFile) {
-    const src = readFileSync(join(process.cwd(), page.keywordsFile), 'utf8');
-    const m = src.match(/keywords:\s*\n?\s*['"`]([^'"`]+)['"`]/);
-    if (!m) throw new Error(`no keywords string found in ${page.keywordsFile}`);
-    raw = m[1];
-  } else if (page.url.startsWith('/vs/')) {
-    const v = vsComparisons.find((c) => `/vs/${c.slug}` === page.url);
-    if (!v) throw new Error(`no vs-comparison data entry for ${page.url}`);
-    raw = v.keywords;
-  } else {
-    const alt = alternatives.find((a) => `/${a.slug}` === page.url);
-    if (!alt) throw new Error(`no alternative data entry for ${page.url}`);
-    raw = alt.keywords;
-  }
-  return raw
+  const alt = alternatives.find((a) => `/${a.slug}` === page.url);
+  if (!alt) throw new Error(`no alternative data entry for ${page.url}`);
+  return alt.keywords
     .split(',')
     .map((k) => k.trim().toLowerCase())
     .filter(Boolean);
 }
 
 describe('keyword ownership registry', () => {
-  it('registers every alternative page and every vs page', () => {
-    // alternatives + bespoke vs + data-driven vs. If a competitor page is added
-    // without a registry row, this count drifts and the omission is caught here.
-    expect(COMMERCIAL_PAGES.length).toBe(
-      alternatives.length + VS_PAGES.length + VS_DATA_PAGES.length,
-    );
+  it('registers every alternative page', () => {
+    expect(COMMERCIAL_PAGES.length).toBe(alternatives.length);
+  });
+
+  it('has one page per competitor: no /vs/ route survives the merge', () => {
+    expect(existsSync(join(process.cwd(), 'src/app/(public)/vs'))).toBe(false);
+    expect(COMMERCIAL_PAGES.some((p) => p.url.startsWith('/vs/'))).toBe(false);
+  });
+
+  it('every merged vs entry points at a real alternative page and 301s to it', () => {
+    const cfg = readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8');
+    const slugs = new Set(alternatives.map((a) => `/${a.slug}`));
+    for (const v of vsComparisons) {
+      expect(slugs, `${v.alternativeHref} is not a real alternative page`).toContain(v.alternativeHref);
+      expect(cfg, `/vs/${v.slug} has no redirect`).toContain(`'${v.slug}'`);
+    }
   });
 
   it('gives every page a non-empty primary keyword', () => {

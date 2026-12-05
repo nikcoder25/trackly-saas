@@ -1,10 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { blogPosts } from '@/data/blog-posts';
-import { getAllCategorySlugs } from '@/data/best-categories';
+import { getIndexableCategorySlugs } from '@/data/best-categories';
 import { getAllAlternativeSlugs } from '@/data/alternatives';
 import { getAllRankTrackerSlugs } from '@/data/rank-trackers';
 import { AUTHORS } from '@/data/authors';
-import { getAllVsSlugs } from '@/data/vs-comparisons';
 
 const BASE_URL = process.env.APP_URL || 'https://livesov.com';
 
@@ -27,7 +26,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   // Glossary term pages and case studies are noindex (thin templated
   // definitions; illustrative, not real, customer stories), so they are
   // deliberately left out of the sitemap. Only the /glossary hub is listed.
-  const bestEntries: MetadataRoute.Sitemap = getAllCategorySlugs().map((slug) => ({
+  // Only the on-topic /best/ categories (SEO, AI visibility) are indexable.
+  const bestEntries: MetadataRoute.Sitemap = getIndexableCategorySlugs().map((slug) => ({
     url: `${BASE_URL}/best/${slug}-chatgpt-recommends`,
     changeFrequency: 'monthly' as const,
     priority: 0.7,
@@ -37,13 +37,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     url: `${BASE_URL}/${slug}`,
     changeFrequency: 'monthly' as const,
     priority: 0.8,
-  }));
-  // Data-driven /vs/ comparison pages (the newer cohort). The five bespoke
-  // vs pages are listed inline below; these are generated from the data module.
-  const vsDataEntries: MetadataRoute.Sitemap = getAllVsSlugs().map((slug) => ({
-    url: `${BASE_URL}/vs/${slug}`,
-    changeFrequency: 'monthly' as const,
-    priority: 0.7,
   }));
   // Author bio pages - the identity target every article byline links to.
   const authorEntries: MetadataRoute.Sitemap = Object.keys(AUTHORS).map((slug) => ({
@@ -80,7 +73,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
     // Product & feature pages
     { url: `${BASE_URL}/how-it-works`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/use-cases`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/integrations`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/integrations/api`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${BASE_URL}/integrations/claude`, changeFrequency: 'monthly', priority: 0.8 },
@@ -113,27 +105,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE_URL}/uses/city-level-rank-tracking`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/uses/mobile-rank-tracker`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/uses/rank-tracker-for-local-businesses`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/rank-tracker-for-hvac-companies`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/rank-tracker-for-plumbers`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/rank-tracker-for-roofers`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/rank-tracker-for-dentists`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/uses/rank-tracker-with-slack-alerts`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/accuranker-alternative`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/se-ranking-alternative`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${BASE_URL}/uses`, changeFrequency: 'monthly', priority: 0.7 },
     { url: `${BASE_URL}/uses/ai-visibility-for-local-businesses`, changeFrequency: 'monthly', priority: 0.9 },
     { url: `${BASE_URL}/uses/ai-visibility-report-for-agencies`, changeFrequency: 'monthly', priority: 0.9 },
-    { url: `${BASE_URL}/uses/ai-visibility-for-hvac-companies`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/ai-visibility-for-plumbers`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/ai-visibility-for-roofers`, changeFrequency: 'monthly', priority: 0.8 },
-    { url: `${BASE_URL}/uses/ai-visibility-for-dentists`, changeFrequency: 'monthly', priority: 0.8 },
 
-    // Comparison pages
-    { url: `${BASE_URL}/vs/semrush`, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE_URL}/vs/ahrefs`, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE_URL}/vs/otterly`, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE_URL}/vs/profound`, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${BASE_URL}/vs/peec-ai`, changeFrequency: 'monthly', priority: 0.7 },
+    // Comparison roundup (the /vs/ pages 301 to the alternative pages)
     { url: `${BASE_URL}/best-ai-search-optimization-tools`, changeFrequency: 'monthly', priority: 0.8 },
 
     // Content pages
@@ -170,7 +149,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...bestEntries,
     ...alternativeEntries,
     ...rankTrackerEntries,
-    ...vsDataEntries,
     ...authorEntries,
   ];
 }

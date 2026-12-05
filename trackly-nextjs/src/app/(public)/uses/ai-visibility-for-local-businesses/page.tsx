@@ -4,6 +4,9 @@ import Link from 'next/link';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import { Section, FaqSection, LongForm, JsonLd } from '@/components/seo/SeoSections';
 
+// The one AI visibility page for local trades. The four trade pages (HVAC,
+// plumbers, roofers, dentists) are merged in here as sections; their old URLs
+// 301 to this page (next.config.ts).
 const PATH = '/uses/ai-visibility-for-local-businesses';
 const PAGE_URL = `https://livesov.com${PATH}`;
 const TITLE = 'AI Visibility for Local Businesses | Track ChatGPT & Gemini | Livesov';
@@ -14,7 +17,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   keywords:
-    'ai visibility for local businesses, local business chatgpt visibility, near me prompts ai, local seo ai search, nap consistency ai, google business profile ai',
+    'ai visibility for local businesses, local business chatgpt visibility, near me prompts ai, local seo ai search, nap consistency ai, google business profile ai, ai visibility for plumbers, ai visibility for hvac companies, ai visibility for roofers, ai visibility for dentists',
   alternates: { canonical: PATH },
   openGraph: {
     title: TITLE,
@@ -54,6 +57,21 @@ const faqs = [
     question: 'Does NAP consistency affect AI answers?',
     answer:
       'AI tools pull from the same directories and listings that local SEO relies on. When your name, address and phone differ across those sources, the AI has less reason to trust you. The free NAP verification tool shows where they differ.',
+  },
+  {
+    question: 'Which AI tools does Livesov check for local prompts?',
+    answer:
+      'ChatGPT, Gemini, Perplexity, Claude and Grok. The Agency plan tracks all five. Lower plans track two or three.',
+  },
+  {
+    question: 'Can I track more than one city, service or location?',
+    answer:
+      'Yes. Write a prompt for each city or service you care about, such as AC repair in one town and furnace install in the next. A multi-location practice can add each location as its own brand.',
+  },
+  {
+    question: 'How often are the prompts checked?',
+    answer:
+      'Pro and Agency plans run every day. Starter runs every two days. You can also run a check by hand at any time.',
   },
 ];
 
@@ -163,12 +181,68 @@ export default function AiVisibilityForLocalBusinessesPage() {
             Each client gets their own brand in your account, with their own prompts, competitors
             and history, so nothing gets mixed up.
           </p>
+
+          <h2 id="plumbers">AI visibility for plumbers</h2>
           <p>
-            Trade-specific guides:{' '}
-            <Link href="/uses/ai-visibility-for-hvac-companies">AI visibility for HVAC companies</Link>,{' '}
-            <Link href="/uses/ai-visibility-for-plumbers">AI visibility for plumbers</Link>,{' '}
-            <Link href="/uses/ai-visibility-for-roofers">AI visibility for roofers</Link> and{' '}
-            <Link href="/uses/ai-visibility-for-dentists">AI visibility for dentists</Link>.
+            A pipe bursts, the homeowner asks ChatGPT who can come out tonight, and AI names two
+            or three companies. People in a plumbing emergency ask full questions, like
+            &ldquo;emergency plumber open now in Austin&rdquo; or &ldquo;who can fix a slab leak
+            near me&rdquo;. Planned jobs sound different: &ldquo;tankless water heater installer in
+            Tampa&rdquo; or &ldquo;how much to repipe a house&rdquo;.
+          </p>
+          <p>
+            Track drain cleaning, water heaters, sewer lines and leak detection as separate
+            prompts. AI often names a different plumber for each one. It leans on review sites,
+            home service directories and licensing boards, so keep your hours current, above all
+            if you offer 24/7 service.
+          </p>
+
+          <h2 id="hvac">AI visibility for HVAC companies</h2>
+          <p>
+            HVAC jobs are urgent and the homeowner often calls the first name they see. Homeowners
+            ask full questions, like &ldquo;my AC is blowing warm air, who can fix it today in
+            Phoenix&rdquo; or &ldquo;best furnace replacement company near me in Denver&rdquo;.
+          </p>
+          <p>
+            Mix emergency prompts (&ldquo;AC stopped working at night&rdquo;) with planned ones
+            (&ldquo;how much is a new heat pump&rdquo;). They bring different jobs, and AI often
+            recommends different companies for each. Manufacturer dealer pages show up among the
+            cited sources, next to review sites and directories.
+          </p>
+
+          <h2 id="roofers">AI visibility for roofers</h2>
+          <p>
+            A roof is a big, rare purchase. Homeowners ask ChatGPT which roofing companies to
+            trust before they ask for quotes, and the two or three names it gives become the
+            shortlist. Roofing prompts are long and specific, like &ldquo;roof leaking after the
+            storm, who can tarp it today in Dallas&rdquo; or &ldquo;roofers who work with insurance
+            claims for hail damage&rdquo;.
+          </p>
+          <p>
+            Split repair, replacement, inspection and commercial roofing into separate prompts.
+            Add storm prompts before the season starts, then watch who AI names as demand spikes.
+            Shingle brand installer directories and the BBB are common cited sources.
+          </p>
+
+          <h2 id="dentists">AI visibility for dentists</h2>
+          <p>
+            Patients ask AI before they read reviews, and a new patient can be worth years of
+            visits. They ask in plain words, like &ldquo;emergency dentist open Saturday in
+            Charlotte&rdquo;, &ldquo;gentle dentist for anxious patients near me&rdquo; or
+            &ldquo;dentist that takes Delta Dental near me&rdquo;.
+          </p>
+          <p>
+            Track family dentistry, emergencies, implants, Invisalign and cosmetic work as separate
+            prompts. AI often recommends a different practice for each. Health directories and
+            insurance provider lists are common cited sources, so keep your accepted insurance
+            current on your Google Business Profile.
+          </p>
+
+          <h2>Track Google rankings too</h2>
+          <p>
+            AI answers and Google rankings feed each other. Track both for the same client with
+            the <Link href="/uses/rank-tracker-for-local-businesses">rank tracker for local businesses</Link>,
+            and see the agency setup on <Link href="/solutions/agencies">Livesov for agencies</Link>.
           </p>
           <p>
             <Link href="/signup">Start free</Link> and run your first local prompts in a few

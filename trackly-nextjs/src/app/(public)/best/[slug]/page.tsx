@@ -11,7 +11,7 @@ import {
   LongForm,
   PillarLinks,
 } from '@/components/seo/SeoSections';
-import { BEST_CATEGORIES, getCategory, getAllCategorySlugs, bestCategoryMeta } from '@/data/best-categories';
+import { BEST_CATEGORIES, getCategory, getAllCategorySlugs, bestCategoryMeta, isOnTopicCategory } from '@/data/best-categories';
 
 const SUFFIX = '-chatgpt-recommends';
 
@@ -50,6 +50,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     keywords: `best ${category.category} chatgpt, ${category.category} chatgpt recommends, what chatgpt recommends for ${category.category}, top ${category.category} 2026, ai recommended ${category.category}`,
     alternates: { canonical: `/best/${slug}` },
+    // Off-topic categories (CRM, email, help desk...) stay live but noindex.
+    ...(isOnTopicCategory(category.slug) ? {} : { robots: { index: false, follow: true } }),
     openGraph: {
       title,
       description,
@@ -352,7 +354,7 @@ export default async function BestCategoryPage({ params }: PageProps) {
       <PillarLinks
         title="Related AI-recommendation lists"
         links={[
-          ...BEST_CATEGORIES.filter((c) => c.slug !== category.slug)
+          ...BEST_CATEGORIES.filter((c) => c.slug !== category.slug && isOnTopicCategory(c.slug))
             .slice(0, 5)
             .map((c) => ({
               href: `/best/${c.slug}${SUFFIX}`,

@@ -16,6 +16,7 @@ import {
 import type { Alternative } from '@/data/alternatives';
 import { alternatives, comparisonDisclaimer } from '@/data/alternatives';
 import { buildShortlist } from '@/data/competitor-roster';
+import { getVsForAlternative } from '@/data/vs-comparisons';
 import '@/styles/site-templates.css';
 
 // Livesov's own capabilities are the same on every alternative page, so they
@@ -78,6 +79,9 @@ export default function AlternativePage({ data }: { data: Alternative }) {
   // seven. buildShortlist rotates the window per subject so the nine
   // alternative pages do not publish an identical list.
   const shortlist = buildShortlist(data.name, 7);
+  // The old /vs/{tool} page 301s here; its honest "when to pick them" content
+  // is rendered below so one URL per competitor carries both intents.
+  const vs = getVsForAlternative(data.slug);
 
   const itemListSchema = {
     '@context': 'https://schema.org',
@@ -95,13 +99,6 @@ export default function AlternativePage({ data }: { data: Alternative }) {
   };
 
   const relatedLinks: Array<{ href: string; label: string; description: string }> = [];
-  if (data.vsHref && data.vsLabel) {
-    relatedLinks.push({
-      href: data.vsHref,
-      label: data.vsLabel,
-      description: data.vsDescription || 'The full head-to-head comparison.',
-    });
-  }
   relatedLinks.push(
     { href: '/pricing', label: 'Pricing & plans', description: 'Start free, scale to agency multi-brand tracking.' },
     { href: '/how-it-works', label: 'How Livesov works', description: 'Methodology and data pipeline explained.' },
@@ -186,14 +183,9 @@ export default function AlternativePage({ data }: { data: Alternative }) {
                   <p style={{ marginBottom: 0 }}>
                     <strong>Best for:</strong> {tool.bestFor}
                   </p>
-                  {(tool.alternativeSlug || tool.vsHref) && (
+                  {tool.alternativeSlug && (
                     <p className="ls-tpl-links">
-                      {tool.alternativeSlug && (
-                        <Link href={`/${tool.alternativeSlug}`}>{tool.name} alternatives &rarr;</Link>
-                      )}
-                      {tool.vsHref && (
-                        <Link href={tool.vsHref}>Livesov vs {tool.name} &rarr;</Link>
-                      )}
+                      <Link href={`/${tool.alternativeSlug}`}>{tool.name} alternatives &rarr;</Link>
                     </p>
                   )}
                 </div>
@@ -229,6 +221,25 @@ export default function AlternativePage({ data }: { data: Alternative }) {
         />
         <p className="ls-tpl-note">{comparisonDisclaimer(data)}</p>
       </Section>
+
+      {vs && (
+        <Section pad="0 24px 80px">
+          <SectionHeader
+            label="The honest case"
+            title={`When ${data.name} is the better pick`}
+            subtitle={vs.chooseIntro}
+          />
+          <FeatureGrid items={vs.competitorFit} columns={3} />
+          <div style={{ height: 32 }} />
+          <LongForm>
+            <ul>
+              {vs.chooseBullets.map(([lead, rest]) => (
+                <li key={lead}><strong>{lead}</strong> {rest}</li>
+              ))}
+            </ul>
+          </LongForm>
+        </Section>
+      )}
 
       <Section background="#fff" pad="80px 24px">
         <SectionHeader label="Where Livesov leads" title="Six reasons teams pick Livesov" />

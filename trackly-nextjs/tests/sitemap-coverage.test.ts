@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import sitemap from '@/app/sitemap';
 import { blogPosts } from '@/data/blog-posts';
 import { getAllTermSlugs } from '@/data/glossary';
-import { getAllCategorySlugs } from '@/data/best-categories';
+import { getAllCategorySlugs, getIndexableCategorySlugs, isOnTopicCategory } from '@/data/best-categories';
 import { getAllCaseStudySlugs } from '@/data/case-studies';
 
 // Every /tools/<slug> route directory that ships a page. Enumerated from the
@@ -37,12 +37,17 @@ describe('sitemap.xml coverage', () => {
     }
   });
 
-  it('contains every best-of category plus the hub', () => {
+  it('lists the hub and the on-topic best-of categories, not the noindexed off-topic ones', () => {
     expect(urls).toContain('/best');
     for (const slug of getAllCategorySlugs()) {
       const path = `/best/${slug}-chatgpt-recommends`;
-      expect(urls, `${path} missing from sitemap`).toContain(path);
+      if (isOnTopicCategory(slug)) {
+        expect(urls, `${path} missing from sitemap`).toContain(path);
+      } else {
+        expect(urls, `${path} is noindex and must stay out of the sitemap`).not.toContain(path);
+      }
     }
+    expect(getIndexableCategorySlugs()).toEqual(['seo-tools', 'ai-visibility-tools']);
   });
 
   it('keeps the illustrative (noindex) case studies out', () => {
@@ -60,14 +65,27 @@ describe('sitemap.xml coverage', () => {
     for (const path of [
       '/uses',
       '/uses/ai-visibility-for-local-businesses',
+      '/uses/rank-tracker-for-local-businesses',
       '/uses/ai-visibility-report-for-agencies',
-      '/uses/ai-visibility-for-hvac-companies',
-      '/uses/ai-visibility-for-plumbers',
-      '/uses/ai-visibility-for-roofers',
-      '/uses/ai-visibility-for-dentists',
     ]) {
       expect(urls, `${path} missing from sitemap`).toContain(path);
     }
+  });
+
+  it('drops every merged page (they 301, see next.config.ts)', () => {
+    const merged = [
+      '/use-cases',
+      '/blog/generative-engine-optimization-guide-saas',
+      '/blog/what-is-generative-engine-optimization-geo',
+      ...['plumbers', 'roofers', 'hvac-companies', 'dentists'].flatMap((t) => [
+        `/uses/rank-tracker-for-${t}`,
+        `/uses/ai-visibility-for-${t}`,
+      ]),
+    ];
+    for (const path of merged) {
+      expect(urls, `${path} was merged and must not be in the sitemap`).not.toContain(path);
+    }
+    expect([...urls].some((u) => u.startsWith('/vs/'))).toBe(false);
   });
 
   it('contains the standalone pages that were previously missing', () => {

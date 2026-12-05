@@ -308,6 +308,22 @@ export function getAllCategorySlugs(): string[] {
   return BEST_CATEGORIES.map((c) => c.slug);
 }
 
+/**
+ * The categories inside the site's topic (SEO and AI visibility). The rest
+ * (CRM, email, help desk, project management, website builders, analytics)
+ * still render, but are noindex, left out of the sitemap and not linked from
+ * the /best hub: they pull the site's topical focus away from local SEO.
+ */
+const ON_TOPIC_SLUGS = new Set(['seo-tools', 'ai-visibility-tools']);
+
+export function isOnTopicCategory(slug: string): boolean {
+  return ON_TOPIC_SLUGS.has(slug);
+}
+
+export function getIndexableCategorySlugs(): string[] {
+  return getAllCategorySlugs().filter(isOnTopicCategory);
+}
+
 const TITLE_MAX = 60;
 const DESC_MIN = 120;
 const DESC_MAX = 158;

@@ -244,9 +244,9 @@ export default function BestAiSearchOptimizationToolsPage() {
       <PillarLinks
         title="Keep comparing"
         links={[
-          { href: '/vs/profound', label: 'Livesov vs Profound', description: 'Self-serve vs enterprise AI visibility.' },
-          { href: '/vs/peec-ai', label: 'Livesov vs Peec AI', description: 'Feature-by-feature AI visibility comparison.' },
-          { href: '/vs/semrush', label: 'Livesov vs Semrush', description: 'Purpose-built vs bolt-on AI toolkit.' },
+          { href: '/profound-alternative', label: 'Profound alternatives', description: 'Self-serve vs enterprise AI visibility.' },
+          { href: '/peec-ai-alternative', label: 'Peec AI alternatives', description: 'Feature-by-feature AI visibility comparison.' },
+          { href: '/rank-tracker', label: 'Rank tracker', description: 'Google rankings by city, next to AI visibility.' },
           { href: '/learn/ai-search-optimization', label: 'AI search optimization guide', description: 'The complete 2026 framework.' },
           { href: '/geo-audit', label: 'Free GEO audit', description: 'Score any page’s AI-citation readiness.' },
           { href: '/pricing', label: 'Pricing & plans', description: 'Plans from $19/mo; all five engines on Agency.' },

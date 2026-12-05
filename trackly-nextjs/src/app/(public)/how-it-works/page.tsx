@@ -360,7 +360,7 @@ export default function HowItWorksPage() {
             description: 'How citation capture works for AI search.',
           },
           {
-            href: '/use-cases',
+            href: '/uses',
             label: 'Use cases',
             description: 'How different teams use Livesov in practice.',
           },
