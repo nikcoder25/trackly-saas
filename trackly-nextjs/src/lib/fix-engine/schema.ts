@@ -113,6 +113,9 @@ export async function ensureFixEngineSchema(): Promise<void> {
   // ship time, and again ~28 days later (set by the outcome cron pass).
   await pool.query(`ALTER TABLE fixes ADD COLUMN IF NOT EXISTS gsc_before JSONB`);
   await pool.query(`ALTER TABLE fixes ADD COLUMN IF NOT EXISTS gsc_after JSONB`);
+  // Early 14-day check: the page's last-14-day GSC metrics once a full
+  // 14 days of post-ship data exists (see runCheck14Pass in outcomes.ts).
+  await pool.query(`ALTER TABLE fixes ADD COLUMN IF NOT EXISTS gsc_check14 JSONB`);
   // Explicit archiving: shipping no longer moves a fix out of the main list;
   // the user clicks Archive when they're done with it. Backfill exactly once
   // (when the column is first created) so fixes shipped before this feature
@@ -234,6 +237,7 @@ export function mapFixRow(r: DbRow): FixRow {
     previewUrl: (r.preview_url as string | null) ?? null,
     gscBefore: (r.gsc_before as Record<string, unknown> | null) ?? null,
     gscAfter: (r.gsc_after as Record<string, unknown> | null) ?? null,
+    gscCheck14: (r.gsc_check14 as Record<string, unknown> | null) ?? null,
     archivedAt: r.archived_at ? String(r.archived_at) : null,
     error: (r.error as string | null) ?? null,
     createdAt: String(r.created_at),
@@ -426,6 +430,7 @@ export async function updateFix(
     approvedBy?: string | null;
     gscBefore?: Record<string, unknown> | null;
     gscAfter?: Record<string, unknown> | null;
+    gscCheck14?: Record<string, unknown> | null;
     /** true → stamp archived_at now; false → clear it (unarchive). */
     archived?: boolean;
     error?: string | null;
@@ -451,6 +456,7 @@ export async function updateFix(
   if (patch.approvedBy !== undefined) { sets.push(`approved_by = $${i++}`); values.push(patch.approvedBy); }
   if (patch.gscBefore !== undefined) { sets.push(`gsc_before = $${i++}`); values.push(patch.gscBefore ? JSON.stringify(patch.gscBefore) : null); }
   if (patch.gscAfter !== undefined) { sets.push(`gsc_after = $${i++}`); values.push(patch.gscAfter ? JSON.stringify(patch.gscAfter) : null); }
+  if (patch.gscCheck14 !== undefined) { sets.push(`gsc_check14 = $${i++}`); values.push(patch.gscCheck14 ? JSON.stringify(patch.gscCheck14) : null); }
   if (patch.archived !== undefined) {
     sets.push(patch.archived ? 'archived_at = NOW()' : 'archived_at = NULL');
   } else if (patch.status !== undefined && !['shipped', 'verified'].includes(patch.status)) {
@@ -1143,6 +1149,38 @@ export async function findFixesDueOutcome(windowDays: number, limit = 20): Promi
     [String(windowDays), limit],
   );
   return res.rows.map(mapFixRow);
+}
+
+/**
+ * Fixes due their early 14-day check: shipped/verified with a GSC baseline,
+ * no 14-day reading yet, no final 28-day reading yet, and shipped at least
+ * `dueAfterDays` ago (14 days of data + GSC's ~2-day reporting lag, so the
+ * trailing window holds post-ship days only).
+ */
+export async function findFixesDueCheck14(dueAfterDays: number, limit = 20): Promise<FixRow[]> {
+  await ensureFixEngineSchema();
+  const res = await pool.query(
+    `SELECT * FROM fixes
+      WHERE status IN ('shipped','verified')
+        AND target_url IS NOT NULL
+        AND gsc_before IS NOT NULL AND gsc_check14 IS NULL AND gsc_after IS NULL
+        AND (gsc_before->>'at')::timestamptz < NOW() - ($1 || ' days')::interval
+      ORDER BY updated_at ASC LIMIT $2`,
+    [String(dueAfterDays), limit],
+  );
+  return res.rows.map(mapFixRow);
+}
+
+/** Live site changes (ships + staged publishes) a brand has made this calendar month (UTC). */
+export async function countShipsThisMonth(brandId: string): Promise<number> {
+  await ensureFixEngineSchema();
+  const res = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM fix_events
+      WHERE brand_id = $1 AND event IN ('shipped','publish.requested')
+        AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+    [brandId],
+  );
+  return Number(res.rows[0]?.n) || 0;
 }
 
 /**

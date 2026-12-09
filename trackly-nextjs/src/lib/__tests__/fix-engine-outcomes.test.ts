@@ -8,6 +8,7 @@ vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: 
 
 const state = vi.hoisted(() => ({
   due: [] as any[],
+  due14: [] as any[],
   stale: [] as any[],
   unverifiedShipped: [] as any[],
   liveMetrics: { clicks: 60, impressions: 1200, ctr: 0.05, position: 8 } as any,
@@ -22,6 +23,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/lib/fix-engine/schema', () => ({
   findFixesDueOutcome: vi.fn(async () => state.due),
+  findFixesDueCheck14: vi.fn(async () => state.due14),
   findStaleVerifiedFixes: vi.fn(async () => state.stale),
   findUnverifiedShippedFixes: vi.fn(async () => state.unverifiedShipped),
   updateFix: vi.fn(async (id: string, patch: any) => { state.updates.push({ id, patch }); }),
@@ -48,11 +50,12 @@ vi.mock('@/lib/fix-engine/page-metrics', () => ({
   fetchSiteMetricsLive: vi.fn(async () => (state.siteMetrics ? { url: 's', ...state.siteMetrics, fetchedAt: 'now' } : null)),
 }));
 
-import { runOutcomePass, runRegressionWatch, runShipVerifyPass } from '@/lib/fix-engine/outcomes';
+import { runOutcomePass, runRegressionWatch, runShipVerifyPass, runCheck14Pass, compareCheck14 } from '@/lib/fix-engine/outcomes';
 import { recheckFix } from '@/lib/fix-engine/engine';
 
 beforeEach(() => {
   state.due = [{ id: 'f1', brandId: 'b1', moduleKey: 'title-rewrite', targetUrl: 'https://a.com/p', gscBefore: { ctr: 0.04, impressions: 1000, at: '2026-06-01' } }];
+  state.due14 = [{ id: 'c1', brandId: 'b1', moduleKey: 'title-rewrite', targetUrl: 'https://a.com/p', gscBefore: { clicks: 56, impressions: 2800, ctr: 0.02, position: 9, at: '2026-06-01' } }];
   state.stale = [{ id: 'v1', brandId: 'b1', moduleKey: 'title-rewrite', targetUrl: 'https://a.com/p', status: 'verified' }];
   state.unverifiedShipped = [{ id: 's1', brandId: 'b1', moduleKey: 'title-rewrite', targetUrl: 'https://a.com/p', status: 'shipped' }];
   state.liveMetrics = { clicks: 60, impressions: 1200, ctr: 0.05, position: 8 };
@@ -189,5 +192,45 @@ describe('runRegressionWatch', () => {
     const ev = state.events.find((e) => e.event === 'regression.detected')!;
     expect(ev.fixId).toBe('v1');
     expect(ev.detail.module).toBe('title-rewrite');
+  });
+});
+
+describe('compareCheck14', () => {
+  it('normalises per day: 28d baseline vs 14d window', () => {
+    // 2 clicks/day before, 3 clicks/day after = +50%.
+    const r = compareCheck14({ clicks: 56, impressions: 2800, ctr: 0.02, position: 9 }, { clicks: 42, impressions: 1400, ctr: 0.03, position: 7 });
+    expect(r.clicksPerDayDelta).toBeCloseTo(0.5);
+    expect(r.impressionsPerDayDelta).toBeCloseTo(0);
+    expect(r.positionDelta).toBe(2);
+    expect(r.verdict).toBe('up');
+  });
+  it('flags a drop', () => {
+    const r = compareCheck14({ clicks: 56, impressions: 2800, position: 5 }, { clicks: 14, impressions: 1400, position: 6 });
+    expect(r.verdict).toBe('down');
+  });
+  it('flat within noise, position breaks the tie', () => {
+    expect(compareCheck14({ clicks: 56, impressions: 2800, position: 5 }, { clicks: 29, impressions: 1400, position: 5.2 }).verdict).toBe('flat');
+    expect(compareCheck14({ clicks: 56, impressions: 2800, position: 8 }, { clicks: 29, impressions: 1400, position: 6.5 }).verdict).toBe('up');
+  });
+  it('thin when impressions are too low or data missing', () => {
+    expect(compareCheck14({ clicks: 1, impressions: 40 }, { clicks: 1, impressions: 20 }).verdict).toBe('thin');
+    expect(compareCheck14(null, { clicks: 1, impressions: 999 }).verdict).toBe('thin');
+  });
+});
+
+describe('runCheck14Pass', () => {
+  it('stores the 14-day reading and logs an event', async () => {
+    state.liveMetrics = { clicks: 42, impressions: 1400, ctr: 0.03, position: 7 };
+    const r = await runCheck14Pass();
+    expect(r).toMatchObject({ checked: 1, up: 1 });
+    const u = state.updates.find((x) => x.id === 'c1');
+    expect(u?.patch.gscCheck14).toMatchObject({ clicks: 42, windowDays: 14, verdict: 'up', positionDelta: 2 });
+    expect(state.events.map((e) => e.event)).toContain('outcome.check14');
+  });
+  it('records unavailable when GSC has no row for the page', async () => {
+    state.liveMetrics = null;
+    const r = await runCheck14Pass();
+    expect(r).toMatchObject({ checked: 1, thin: 1 });
+    expect(state.updates[0].patch.gscCheck14).toMatchObject({ unavailable: true, verdict: 'thin' });
   });
 });

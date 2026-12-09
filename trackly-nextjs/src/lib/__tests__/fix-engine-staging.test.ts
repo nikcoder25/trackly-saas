@@ -60,6 +60,7 @@ vi.mock('@/lib/fix-engine/schema', () => ({
   createBatch: vi.fn(async () => 'b'),
   logFixEvent: vi.fn(async (_f: string, _b: string, _u: unknown, event: string) => { store.events.push(event); }),
   getBatch: vi.fn(async () => null), claimBatchForRunning: vi.fn(async () => true), finalizeBatch: vi.fn(async () => {}),
+  countShipsThisMonth: vi.fn(async () => 0),
   upsertDetectedFix: vi.fn(async () => 'x'), createBatch: vi.fn(async () => 'b'), findStuckQueuedBatches: vi.fn(async () => []),
 }));
 

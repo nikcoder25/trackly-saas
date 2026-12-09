@@ -14,6 +14,7 @@ import type { FixRow } from '@/lib/fix-engine/types';
 const store = vi.hoisted(() => {
   return {
     fixes: new Map<string, Record<string, unknown>>(),
+    shipsThisMonth: 0,
     reserveOk: true,
     refundCalls: [] as Array<{ amount: number }>,
     // Deferred after() callbacks, captured (not run) so tests can assert
@@ -118,6 +119,7 @@ vi.mock('@/lib/fix-engine/schema', () => ({
   // The 'fake' module isn't edge-serveable, so ship always takes the CMS-write
   // path (never the edge fast-path) — these tests pin that path.
   isEdgeServeableModule: vi.fn(() => false),
+  countShipsThisMonth: vi.fn(async () => store.shipsThisMonth),
   // unused-by-these-tests batch helpers, present so the import resolves
   getBatch: vi.fn(async () => null),
   claimBatchForRunning: vi.fn(async () => true),
@@ -145,6 +147,8 @@ function seedFix(over: Partial<FixRow> = {}): string {
 
 beforeEach(() => {
   store.fixes.clear();
+  store.shipsThisMonth = 0;
+  delete process.env.FIX_ENGINE_MONTHLY_SHIP_CAP;
   store.reserveOk = true;
   store.refundCalls = [];
   store.afterCalls = [];
@@ -264,6 +268,20 @@ describe('live changes require a human', () => {
     const id = seedFix({ status: 'approved', generated: { value: 'NEW' } });
     const shipped = await shipFix(id, 'brand1', 'owner1');
     expect(shipped.status).toBe('shipped');
+  });
+
+  it('refuses to ship once the monthly cap is used, without touching the fix', async () => {
+    store.shipsThisMonth = 40;
+    const id = seedFix({ status: 'approved', generated: { value: 'NEW' } });
+    await expect(shipFix(id, 'brand1', 'owner1')).rejects.toThrow(/Monthly limit reached: 40 of 40/);
+    expect(store.fixes.get(id)!.status).toBe('approved');
+  });
+
+  it('monthly cap is configurable and 0 turns it off', async () => {
+    store.shipsThisMonth = 500;
+    process.env.FIX_ENGINE_MONTHLY_SHIP_CAP = '0';
+    const id = seedFix({ status: 'approved', generated: { value: 'NEW' } });
+    expect((await shipFix(id, 'brand1', 'owner1')).status).toBe('shipped');
   });
 
   it('fails before touching the fix, not halfway through', async () => {
