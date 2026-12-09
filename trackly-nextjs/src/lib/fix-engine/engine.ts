@@ -35,6 +35,7 @@ import {
   resetConnectorDelivery,
   logFixEvent,
   isEdgeServeableModule,
+  countShipsThisMonth,
 } from './schema';
 import { getConnection } from './connections';
 import { CmsUnsupportedError } from './cms/types';
@@ -397,6 +398,37 @@ function requireHumanApproval(userId: string | null, action: string): asserts us
   if (!userId) throw new LiveChangeNeedsApprovalError(action);
 }
 
+/**
+ * Monthly cap on live site changes per brand. Keeps AI + review cost per
+ * site predictable and stops a client site being rewritten wholesale in
+ * one month. FIX_ENGINE_MONTHLY_SHIP_CAP overrides; 0 turns the cap off.
+ */
+export const DEFAULT_MONTHLY_SHIP_CAP = 40;
+export function monthlyShipCap(): number {
+  const raw = process.env.FIX_ENGINE_MONTHLY_SHIP_CAP;
+  if (raw == null || raw.trim() === '') return DEFAULT_MONTHLY_SHIP_CAP;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_MONTHLY_SHIP_CAP;
+}
+
+export class MonthlyShipCapError extends Error {
+  constructor(public used: number, public cap: number) {
+    super(`Monthly limit reached: ${used} of ${cap} live changes used this month for this site. It resets on the 1st.`);
+    this.name = 'MonthlyShipCapError';
+  }
+}
+
+export async function getMonthlyShipUsage(brandId: string): Promise<{ used: number; cap: number }> {
+  const cap = monthlyShipCap();
+  const used = await countShipsThisMonth(brandId);
+  return { used, cap };
+}
+
+async function assertUnderMonthlyCap(brandId: string): Promise<void> {
+  const { used, cap } = await getMonthlyShipUsage(brandId);
+  if (cap > 0 && used >= cap) throw new MonthlyShipCapError(used, cap);
+}
+
 export async function shipFix(fixId: string, brandId: string, userId: string | null): Promise<FixRow> {
   requireHumanApproval(userId, 'Shipping a fix');
   const fix = await getFix(fixId, brandId);
@@ -408,6 +440,7 @@ export async function shipFix(fixId: string, brandId: string, userId: string | n
   if (!['approved', 'failed'].includes(fix.status)) {
     throw new Error(`Cannot ship a fix in status '${fix.status}'`);
   }
+  await assertUnderMonthlyCap(brandId);
   if (!(await claimFixTransition(fix.id, fix.status, 'shipping'))) {
     // Another request got there first. Normally that one is mid-flight or
     // already done, and returning the current row is right. But if the row
@@ -608,6 +641,7 @@ export async function publishStagedFix(fixId: string, brandId: string, userId: s
   const fix = await getFix(fixId, brandId);
   if (!fix) throw new Error('Fix not found');
   if (fix.status !== 'staged') throw new Error(`Only a staged fix can be published (status: ${fix.status})`);
+  await assertUnderMonthlyCap(brandId);
   const conn = await getConnection(brandId, 'connector');
   if (!conn || conn.status !== 'active') {
     throw new Error('Publishing a staged draft needs the Connector plugin to be active.');

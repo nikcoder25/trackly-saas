@@ -16,7 +16,7 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess, getUserEffectivePlan } from '@/lib/helpers';
 import { logger } from '@/lib/logger';
 import { listFixes, ensureFixEngineSchema, getAttentionSummary } from '@/lib/fix-engine/schema';
-import { dispatchScan } from '@/lib/fix-engine/engine';
+import { dispatchScan, getMonthlyShipUsage } from '@/lib/fix-engine/engine';
 import { moduleCatalog, getModule, meetsPlan } from '@/lib/fix-engine/registry';
 import { getBrandAiVisibility } from '@/lib/fix-engine/ai-visibility';
 import { getModulePriors, fixWeight } from '@/lib/fix-engine/learning';
@@ -48,6 +48,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const attention = await getAttentionSummary(id);
     const aiVisibility = await getBrandAiVisibility(id);
     const health = computeGeoHealthScore(fixes);
+    const monthlyShips = await getMonthlyShipUsage(id).catch(() => null);
 
     // Page-weighted ranking: enrich each fix with its target page's 28-day
     // GSC impressions (cached; refresh is cheap-noop when GSC isn't linked).
@@ -81,7 +82,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
 
     return Response.json(
-      { fixes: enriched, catalog, plan, enabled: meetsPlan(plan, FIX_ENGINE_MIN_PLAN), attention, aiVisibility, health },
+      { fixes: enriched, catalog, plan, enabled: meetsPlan(plan, FIX_ENGINE_MIN_PLAN), attention, aiVisibility, health, monthlyShips },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (e) {

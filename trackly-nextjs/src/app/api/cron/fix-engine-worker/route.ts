@@ -19,7 +19,7 @@ import { logger } from '@/lib/logger';
 import { findStuckQueuedBatches } from '@/lib/fix-engine/schema';
 import { runScan } from '@/lib/fix-engine/engine';
 import { runConnectorWatchdog } from '@/lib/fix-engine/connector-watchdog';
-import { runOutcomePass, runRegressionWatch, runShipVerifyPass } from '@/lib/fix-engine/outcomes';
+import { runOutcomePass, runRegressionWatch, runShipVerifyPass, runCheck14Pass } from '@/lib/fix-engine/outcomes';
 import { runEdgeAutoConnect } from '@/lib/fix-engine/edge-deploy';
 
 const MAX_PER_TICK = 5;
@@ -69,6 +69,11 @@ export async function GET(request: Request): Promise<Response> {
     try { edgeAuto = await runEdgeAutoConnect(); }
     catch (e) { logger.warn('cron.fix_engine_worker.edge_autoconnect_failed', { err: (e as Error).message }); }
 
+    // Early 14-day check for shipped fixes (each fix is read once, when due).
+    let check14 = { checked: 0, up: 0, down: 0, flat: 0, thin: 0 };
+    try { check14 = await runCheck14Pass(); }
+    catch (e) { logger.warn('cron.fix_engine_worker.check14_failed', { err: (e as Error).message }); }
+
     // Measure 28-day outcomes for shipped fixes with a GSC baseline.
     let outcomes = { measured: 0, improved: 0, declined: 0 };
     try { outcomes = await runOutcomePass(); }
@@ -79,9 +84,9 @@ export async function GET(request: Request): Promise<Response> {
     try { regressions = await runRegressionWatch(); }
     catch (e) { logger.warn('cron.fix_engine_worker.regression_failed', { err: (e as Error).message }); }
 
-    logger.info('cron.fix_engine_worker.done', { stuckFound: stuck.length, claimed, succeeded, failed, watchdog, shipVerify, edgeAuto, outcomes, regressions, durationMs: Date.now() - startedAt });
+    logger.info('cron.fix_engine_worker.done', { stuckFound: stuck.length, claimed, succeeded, failed, watchdog, shipVerify, edgeAuto, check14, outcomes, regressions, durationMs: Date.now() - startedAt });
     return NextResponse.json({
-      ok: true, stuckFound: stuck.length, claimed, succeeded, failed, watchdog, shipVerify, edgeAuto, outcomes, regressions,
+      ok: true, stuckFound: stuck.length, claimed, succeeded, failed, watchdog, shipVerify, edgeAuto, check14, outcomes, regressions,
       errors: errors.slice(0, 5), durationMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
     });

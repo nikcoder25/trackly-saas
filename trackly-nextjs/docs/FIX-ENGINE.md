@@ -804,6 +804,23 @@ Features that make the detect→fix→automate loop scale and prove itself:
   verified on connect — verification spends 1 credit); volume lookups are
   cached 7 days (`fix_keyword_metrics`) to conserve credits.
 
+## 14-day check and monthly cap
+
+**14-day check.** Each shipped fix with a GSC baseline gets one early read
+once 14 full days of post-ship data exist (16 days after ship, because GSC
+lags ~2 days). `runCheck14Pass` (fix-engine-worker cron) pulls the page's
+last 14 days and compares per-day clicks/impressions, CTR and average
+position against the 28-day baseline from ship time. Stored on
+`fixes.gsc_check14` with a verdict (`up` / `down` / `flat` / `thin`), logged
+as `outcome.check14`, shown as a `⏱ 14-DAY` chip on the fix card. A `down`
+verdict notifies the brand. The 28-day pass is still the final result and
+the only one that feeds learning and auto-revert.
+
+**Monthly cap.** `shipFix` and `publishStagedFix` refuse once a brand has
+made `FIX_ENGINE_MONTHLY_SHIP_CAP` live changes this calendar month (UTC,
+default 40, 0 = off). The fix is left untouched. Usage is returned as
+`monthlyShips` from `GET /api/brands/[id]/fixes` and shown as a KPI tile.
+
 ## Testing & ops notes
 
 - **Unit/integration:** ~1,190 Vitest tests cover the engine state machine,

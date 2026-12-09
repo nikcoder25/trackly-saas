@@ -116,12 +116,14 @@ export async function getPageMetrics(brandId: string, urls: string[]): Promise<M
   return out;
 }
 
-/** Fetch a single URL's CURRENT 28-day metrics straight from GSC (no cache). */
-export async function fetchUrlMetricsLive(brandId: string, tenantId: string, url: string): Promise<PageMetrics | null> {
+/** Fetch a single URL's CURRENT metrics (default 28 days) straight from GSC (no cache). */
+export async function fetchUrlMetricsLive(
+  brandId: string, tenantId: string, url: string, windowDays: number = PAGE_METRICS_WINDOW_DAYS,
+): Promise<PageMetrics | null> {
   const token = await getValidAccessToken(brandId, tenantId);
   if (!token || !token.siteUrl) return null;
   try {
-    const { startDate, endDate } = trailingDateRange(PAGE_METRICS_WINDOW_DAYS);
+    const { startDate, endDate } = trailingDateRange(windowDays);
     const rows = await searchAnalytics({
       accessToken: token.accessToken, siteUrl: token.siteUrl,
       startDate, endDate, dimensions: ['page'], rowLimit: 2500,

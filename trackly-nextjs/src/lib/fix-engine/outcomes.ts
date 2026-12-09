@@ -26,6 +26,7 @@
 import { logger } from '@/lib/logger';
 import {
   findFixesDueOutcome,
+  findFixesDueCheck14,
   findStaleVerifiedFixes,
   findUnverifiedShippedFixes,
   updateFix,
@@ -51,6 +52,101 @@ export const SHIP_VERIFY_WINDOW_DAYS = 2;
 // so noise can't un-ship a fine change.
 export const REVERT_CTR_DROP = -0.2;        // ≥20% relative CTR decline
 export const REVERT_MIN_IMPRESSIONS = 300;  // per window
+
+// Early 14-day check. Reads the page's last 14 days once they are all
+// post-ship (GSC lags ~2 days, so the fix must be 16+ days old) and compares
+// per-day clicks/impressions plus CTR and average position against the
+// 28-day baseline captured at ship. An early signal for the client report;
+// the 28-day pass stays the source of truth for learning and auto-revert.
+export const CHECK14_WINDOW_DAYS = 14;
+export const CHECK14_DUE_DAYS = CHECK14_WINDOW_DAYS + 2;
+const CHECK14_MIN_IMPRESSIONS = 50; // per window, below this the verdict is 'thin'
+
+export type Check14Verdict = 'up' | 'down' | 'flat' | 'thin';
+
+export interface Check14Result {
+  clicksPerDayDelta: number | null;      // relative, e.g. 0.25 = +25%
+  impressionsPerDayDelta: number | null; // relative
+  ctrDelta: number | null;               // relative
+  positionDelta: number | null;          // positions gained (positive = better)
+  verdict: Check14Verdict;
+}
+
+type Metrics = { clicks?: number; impressions?: number; ctr?: number; position?: number } | null;
+
+/**
+ * Compare a 14-day post-ship window against the 28-day pre-ship baseline,
+ * normalising volume to per-day so the different window lengths line up.
+ */
+export function compareCheck14(before: Metrics, after: Metrics, beforeDays = PAGE_METRICS_WINDOW_DAYS, afterDays = CHECK14_WINDOW_DAYS): Check14Result {
+  const empty: Check14Result = { clicksPerDayDelta: null, impressionsPerDayDelta: null, ctrDelta: null, positionDelta: null, verdict: 'thin' };
+  if (!before || !after) return empty;
+  const bImp = Number(before.impressions) || 0;
+  const aImp = Number(after.impressions) || 0;
+  const bClk = Number(before.clicks) || 0;
+  const aClk = Number(after.clicks) || 0;
+  const rel = (b: number, a: number) => (b > 0 ? (a - b) / b : null);
+  const impressionsPerDayDelta = rel(bImp / beforeDays, aImp / afterDays);
+  const clicksPerDayDelta = rel(bClk / beforeDays, aClk / afterDays);
+  const ctrDelta = rel(Number(before.ctr) || 0, Number(after.ctr) || 0);
+  const bPos = Number(before.position) || 0;
+  const aPos = Number(after.position) || 0;
+  const positionDelta = bPos > 0 && aPos > 0 ? Math.round((bPos - aPos) * 10) / 10 : null;
+
+  // Thin data: scale the 28-day baseline down to 14 days before judging.
+  if ((bImp * afterDays) / beforeDays < CHECK14_MIN_IMPRESSIONS || aImp < CHECK14_MIN_IMPRESSIONS) {
+    return { clicksPerDayDelta, impressionsPerDayDelta, ctrDelta, positionDelta, verdict: 'thin' };
+  }
+  // Clicks are the outcome that pays; position is the tie-breaker when
+  // clicks barely moved. ±10% / ±1 position counts as flat (noise).
+  let verdict: Check14Verdict = 'flat';
+  if (clicksPerDayDelta != null && clicksPerDayDelta >= 0.1) verdict = 'up';
+  else if (clicksPerDayDelta != null && clicksPerDayDelta <= -0.1) verdict = 'down';
+  else if (positionDelta != null && positionDelta >= 1) verdict = 'up';
+  else if (positionDelta != null && positionDelta <= -1) verdict = 'down';
+  return { clicksPerDayDelta, impressionsPerDayDelta, ctrDelta, positionDelta, verdict };
+}
+
+export interface Check14Summary { checked: number; up: number; down: number; flat: number; thin: number }
+
+export async function runCheck14Pass(limit = 20): Promise<Check14Summary> {
+  const due = await findFixesDueCheck14(CHECK14_DUE_DAYS, limit);
+  const out: Check14Summary = { checked: 0, up: 0, down: 0, flat: 0, thin: 0 };
+  for (const fix of due) {
+    try {
+      if (!fix.targetUrl) continue;
+      const ownerId = await getOwnerId(fix.brandId);
+      if (!ownerId) continue;
+      const after = await fetchUrlMetricsLive(fix.brandId, ownerId, fix.targetUrl, CHECK14_WINDOW_DAYS);
+      const result = compareCheck14(fix.gscBefore as Metrics, after);
+      const gscCheck14 = {
+        ...(after
+          ? { clicks: after.clicks, impressions: after.impressions, ctr: after.ctr, position: after.position }
+          : { unavailable: true }),
+        windowDays: CHECK14_WINDOW_DAYS,
+        at: new Date().toISOString(),
+        ...result,
+      };
+      await updateFix(fix.id, { gscCheck14 });
+      out.checked++;
+      out[result.verdict]++;
+      await logFixEvent(fix.id, fix.brandId, null, 'outcome.check14', {
+        module: fix.moduleKey, targetUrl: fix.targetUrl, before: fix.gscBefore, after: gscCheck14,
+      });
+      if (result.verdict === 'down') {
+        await notifyBrand(fix.brandId, {
+          title: 'Fix Engine — 14-day check: a page is down',
+          description: `${fix.targetUrl} has `
+            + (result.clicksPerDayDelta != null ? `${Math.round(result.clicksPerDayDelta * 100)}% clicks/day` : 'lower rankings')
+            + ` in the 14 days since the ${fix.moduleKey} change. Review it before the 28-day result.`,
+        }).catch(() => undefined);
+      }
+    } catch (e) {
+      logger.warn('fix_engine.check14_fix_failed', { fixId: fix.id, err: (e as Error).message });
+    }
+  }
+  return out;
+}
 
 export interface OutcomeSummary { measured: number; improved: number; declined: number; reverted: number }
 

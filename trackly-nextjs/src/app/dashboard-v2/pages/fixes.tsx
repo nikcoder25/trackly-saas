@@ -35,6 +35,11 @@ interface FixRow {
   learnedSamples?: number;
   gscBefore?: { ctr?: number; impressions?: number } | null;
   gscAfter?: { ctr?: number; impressions?: number; unavailable?: boolean } | null;
+  /** Early 14-day read vs the 28-day baseline (see runCheck14Pass). */
+  gscCheck14?: {
+    unavailable?: boolean; verdict?: 'up' | 'down' | 'flat' | 'thin';
+    clicksPerDayDelta?: number | null; positionDelta?: number | null;
+  } | null;
   /** Set when the user explicitly moved this live fix to the Archive tab. */
   archivedAt?: string | null;
   /** Last live-page verification. See LiveCheck / live-check.ts. */
@@ -381,6 +386,7 @@ export function PageFixes() {
   const [attention, setAttention] = React.useState<{ failed: number; stuckConnector: number; regressed?: number } | null>(null);
   const [aiVis, setAiVis] = React.useState<{ sov: number; at: string } | null>(null);
   const [health, setHealth] = React.useState<{ score: number; openIssues: number } | null>(null);
+  const [monthlyShips, setMonthlyShips] = React.useState<{ used: number; cap: number } | null>(null);
   const [activity, setActivity] = React.useState<{ id: string; event: string; detail: any; createdAt: string }[]>([]);
   const [wizSite, setWizSite] = React.useState('');
   const [wizDetected, setWizDetected] = React.useState<CmsDetected | null>(null);
@@ -461,6 +467,7 @@ export function PageFixes() {
       setAttention(d.attention || null);
       setAiVis(d.aiVisibility || null);
       setHealth(d.health || null);
+      setMonthlyShips(d.monthlyShips || null);
       setSelected(new Set((d.catalog || []).filter((c: CatalogItem) => c.available).map((c: CatalogItem) => c.key)));
     } catch (e) { setError((e as Error).message); } finally { setLoading(false); }
     try { const c = await api(`/api/brands/${id}/connections`); setConnections(c.connections || []); setSupportedCms(c.supportedCms || []); } catch { /* non-fatal */ }
@@ -1074,6 +1081,12 @@ export function PageFixes() {
     { value: String(counts.approved || 0), label: 'Approved', bg: 'var(--info-50)', fg: 'var(--info)' },
     { value: String(archivedCount), label: 'Archived', bg: 'var(--success-50)', fg: 'var(--success)' },
     { value: String(counts.attention || 0), label: 'Attention', bg: 'var(--danger-50)', fg: 'var(--danger)' },
+    ...(monthlyShips && monthlyShips.cap > 0 ? [{
+      value: `${monthlyShips.used}/${monthlyShips.cap}`,
+      label: 'Live changes this month',
+      bg: monthlyShips.used >= monthlyShips.cap ? 'var(--danger-50)' : 'var(--surface)',
+      fg: monthlyShips.used >= monthlyShips.cap ? 'var(--danger)' : 'var(--text)',
+    }] : []),
   ];
   const pipeline = [
     { n: '1', label: 'detect', color: 'var(--text-2)', bg: 'var(--surface)' },
@@ -2834,6 +2847,20 @@ function FixCard({ fix, title, preview, cost, revertable, impact, diagnostic, ev
                 👁 {fix.pageImpressions! >= 1000 ? `${(fix.pageImpressions! / 1000).toFixed(1)}k` : fix.pageImpressions} impressions/28d
               </span>
             )}
+            {fix.gscCheck14 && !fix.gscCheck14.unavailable && !fix.gscAfter && (() => {
+              const c = fix.gscCheck14!;
+              const v = c.verdict || 'thin';
+              const tone = v === 'up' ? 'var(--success)' : v === 'down' ? 'var(--danger)' : 'var(--text-2)';
+              const parts: string[] = [];
+              if (c.clicksPerDayDelta != null) parts.push(`clicks ${c.clicksPerDayDelta > 0 ? '+' : ''}${Math.round(c.clicksPerDayDelta * 100)}%`);
+              if (c.positionDelta != null && c.positionDelta !== 0) parts.push(`pos ${c.positionDelta > 0 ? '↑' : '↓'}${Math.abs(c.positionDelta)}`);
+              const label = v === 'thin' ? 'not enough data yet' : parts.join(' · ') || v;
+              return (
+                <span className="chip" title="Early read: this page's last 14 days vs the 28 days before the fix shipped (per day). The 28-day result is final." style={{ color: tone, borderColor: tone, background: v === 'up' ? 'var(--success-50)' : undefined }}>
+                  ⏱ 14-DAY: {label}
+                </span>
+              );
+            })()}
             {fix.gscBefore && fix.gscAfter && !fix.gscAfter.unavailable && (() => {
               const b = Number(fix.gscBefore.ctr) || 0; const a = Number(fix.gscAfter.ctr) || 0;
               if (!(Number(fix.gscBefore.impressions) >= 100 && Number(fix.gscAfter.impressions) >= 100 && b > 0)) return null;
