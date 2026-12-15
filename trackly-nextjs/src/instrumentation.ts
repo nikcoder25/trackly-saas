@@ -261,6 +261,34 @@ export async function register() {
         setInterval(tickOutbox, OUTBOX_TICK_INTERVAL_MS);
       }, OUTBOX_INITIAL_DELAY_MS);
     }
+    // ─── Rank tracking in-process scheduler ─────────────────────────────
+    //
+    // The GitHub Actions */10 schedule for /api/cron/rank-tracking is
+    // throttled to a few runs a day, so due checks and user rechecks sat
+    // for hours. Tick in-process every 10 minutes instead; the cron lock in
+    // runRankCronJob keeps it to one pod at a time. RANK_INPROCESS_WORKER=
+    // disabled turns it off.
+    if (!isTest && process.env.RANK_INPROCESS_WORKER !== 'disabled') {
+      const RANK_INITIAL_DELAY_MS = 60_000;
+      const RANK_TICK_INTERVAL_MS = 10 * 60_000;
+      let rankRunning = false;
+      const tickRank = async () => {
+        if (rankRunning) return;
+        rankRunning = true;
+        try {
+          const { runRankCronJob } = await import('./lib/rank-tracking/cron-job');
+          await runRankCronJob();
+        } catch (err) {
+          console.error('[RankWorker] tick failed:', (err as Error)?.message || String(err));
+        } finally {
+          rankRunning = false;
+        }
+      };
+      setTimeout(() => {
+        tickRank();
+        setInterval(tickRank, RANK_TICK_INTERVAL_MS);
+      }, RANK_INITIAL_DELAY_MS);
+    }
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {
