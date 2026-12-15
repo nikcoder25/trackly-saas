@@ -9,83 +9,18 @@ import {
   brandBrief, competitorSummary, mentionList, questionSummary, sourceSummary, visibilitySummary, ENGINES,
 } from './summarize';
 
+import {
+  type ApiResponse, type McpContext, BRAND_ID, apiError, allBrands, resolveBrandId, loadBrand, NOT_SCANNED,
+  pct, pts, signed, WEBSITE, resolveWebsiteId, rankText, moveText,
+} from './helpers';
+import { MANAGE_TOOLS } from './tools-manage';
+import { FIX_TOOLS } from './tools-fixes';
+import { AUDIT_TOOLS } from './tools-audits';
+import { RANK_TOOLS } from './tools-rank';
+
+export type { ApiResponse, McpContext } from './helpers';
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export interface ApiResponse { status: number; data: any }
-export interface McpContext {
-  api: (method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) => Promise<ApiResponse>;
-}
-
-const BRAND_ID = {
-  type: 'string',
-  description: 'Brand id from list_brands. Optional when the account has exactly one brand.',
-};
-
-function apiError(res: ApiResponse, fallback: string): never {
-  const msg = (res.data && typeof res.data.error === 'string' && res.data.error) || fallback;
-  throw new ToolError(msg);
-}
-
-async function allBrands(ctx: McpContext): Promise<any[]> {
-  const res = await ctx.api('GET', '/api/brands');
-  if (res.status !== 200) apiError(res, 'Could not load your brands.');
-  return [...(res.data.brands || []), ...(res.data.sharedBrands || [])];
-}
-
-/** Resolves the brand id argument, defaulting to the only brand. */
-async function resolveBrandId(ctx: McpContext, raw: unknown): Promise<string> {
-  if (typeof raw === 'string' && raw.trim()) return raw.trim();
-  const brands = await allBrands(ctx);
-  if (brands.length === 1) return String(brands[0].id);
-  if (brands.length === 0) throw new ToolError('This account has no brands yet. Add one in the Livesov dashboard first.');
-  throw new ToolError(`This account has ${brands.length} brands. Pass brand_id (from list_brands): ${brands.map(b => `${b.name} = ${b.id}`).join('; ')}`);
-}
-
-async function loadBrand(ctx: McpContext, rawId: unknown): Promise<any> {
-  const id = await resolveBrandId(ctx, rawId);
-  const res = await ctx.api('GET', `/api/brands/${encodeURIComponent(id)}`);
-  if (res.status === 404) throw new ToolError(`No brand with id ${id} on this account. Call list_brands to see valid ids.`);
-  if (res.status !== 200) apiError(res, 'Could not load that brand.');
-  return res.data.brand;
-}
-
-const NOT_SCANNED = (name: string) => `${name} has not been scanned yet. Call start_scan to run the first scan.`;
-
-const pct = (n: number | null | undefined) => (n == null ? 'n/a' : `${n}%`);
-const pts = (n: number) => `${n} pt${Math.abs(n) === 1 ? '' : 's'}`;
-const signed = (n: number | null | undefined) => (n == null ? 'no earlier scan' : n === 0 ? 'no change' : `${n > 0 ? '+' : '-'}${pts(Math.abs(n))}`);
-
-/* ─── Rank tracking helpers ─── */
-
-const WEBSITE = {
-  type: 'string',
-  description: 'Website id or domain (like example.com) from list_rank_websites. Optional when only one website is tracked.',
-};
-
-const bareDomain = (s: string) => s.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#]/)[0];
-
-async function rankWebsites(ctx: McpContext): Promise<{ id: string; domain: string }[]> {
-  const res = await ctx.api('GET', '/api/rank-tracking/websites');
-  if (res.status !== 200) apiError(res, 'Could not load your tracked websites.');
-  return res.data.websites || [];
-}
-
-/** Website id from an id, a domain or nothing (the only website). */
-async function resolveWebsiteId(ctx: McpContext, raw: unknown): Promise<string> {
-  const sites = await rankWebsites(ctx);
-  const v = typeof raw === 'string' ? raw.trim() : '';
-  if (v) {
-    const hit = sites.find(s => s.id === v) || sites.find(s => bareDomain(s.domain) === bareDomain(v));
-    if (hit) return hit.id;
-    throw new ToolError(`No tracked website matches "${v}". Tracked: ${sites.map(s => s.domain).join(', ') || 'none yet'}. Add keywords with add_rank_keywords to start tracking a site.`);
-  }
-  if (sites.length === 1) return sites[0].id;
-  if (!sites.length) throw new ToolError('No websites are tracked yet. Call add_rank_keywords with a domain and keywords to start.');
-  throw new ToolError(`This account tracks ${sites.length} websites. Pass website: ${sites.map(s => s.domain).join(', ')}`);
-}
-
-const rankText = (r: number | null | undefined) => (r == null ? 'not in results' : `#${r}`);
-const moveText = (c: number) => (c === 0 ? 'no change' : c > 0 ? `up ${c}` : `down ${-c}`);
-
 export const TOOLS: ToolDef<McpContext>[] = [
   {
     name: 'list_brands',
@@ -270,9 +205,9 @@ export const TOOLS: ToolDef<McpContext>[] = [
       if (res.status !== 200) apiError(res, 'Could not load accuracy data.');
       const all: any[] = Array.isArray(res.data.issues) ? res.data.issues : [];
       const issues = all.filter(i => args.include_fixed === true || !i.fixed).map(i => ({
-        engine: i.platform, fact: i.fact_key, aiSaid: i.found, truth: i.expected, severity: i.severity, question: i.query || null, fixed: !!i.fixed,
+        id: String(i.id), engine: i.platform, fact: i.fact_key, aiSaid: i.found, truth: i.expected, severity: i.severity, question: i.query || null, fixed: !!i.fixed,
       }));
-      const lines = issues.slice(0, 25).map(i => `- [${i.severity}] ${i.engine} says ${i.fact} is "${i.aiSaid}" (truth: "${i.truth}")${i.fixed ? ' [fixed]' : ''}`);
+      const lines = issues.slice(0, 25).map(i => `- [${i.severity}] (id ${i.id}) ${i.engine} says ${i.fact} is "${i.aiSaid}" (truth: "${i.truth}")${i.fixed ? ' [fixed]' : ''}`);
       const rate = res.data.accuracyRate;
       return textResult(
         `Accuracy rate: ${rate == null ? 'not checked yet' : `${rate}%`}. ${all.filter(i => !i.fixed).length} open issue(s).${lines.length ? '\n' + lines.join('\n') : ''}`,
@@ -397,7 +332,7 @@ export const TOOLS: ToolDef<McpContext>[] = [
       const limit = Math.min(500, Math.max(1, Number(args.limit) || 100));
       const all = (d.keywords || []).filter((k: any) => !filter || String(k.keyword).toLowerCase().includes(filter));
       const rows = all.slice(0, limit).map((k: any) => ({
-        keyword: k.keyword, rank: k.rank, change: k.change, best: k.best, url: k.url, location: k.city || k.locationName,
+        id: k.id, keyword: k.keyword, rank: k.rank, change: k.change, best: k.best, url: k.url, location: k.city || k.locationName,
         device: k.device, depth: k.depth, checkedAt: k.checkedAt, nextCheckAt: k.nextCheckAt, pending: !!k.pending, error: k.error || null,
       }));
       const lines = rows.map((k: any) => `- ${k.keyword}: ${k.pending ? 'first check pending' : k.error ? `check failed (${k.error})` : `${rankText(k.rank)} (${moveText(k.change || 0)})`}${k.url ? ` ${k.url}` : ''}`);
@@ -468,4 +403,8 @@ export const TOOLS: ToolDef<McpContext>[] = [
       return textResult(`Rank tracking: ${out.committedPerMonth} of ${out.allowance} credits a month in use (${out.left} free), ${out.usedThisMonth} charged this month. Daily checks ${out.dailyChecks ? 'on' : 'off'}, top 100 ${out.top100 ? 'on' : 'off'}. Resets ${out.resetsAt}.`, out);
     },
   },
+  ...MANAGE_TOOLS,
+  ...FIX_TOOLS,
+  ...AUDIT_TOOLS,
+  ...RANK_TOOLS,
 ];

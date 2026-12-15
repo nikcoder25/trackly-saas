@@ -10,6 +10,37 @@
  */
 import { normalizeDomain } from '../domain';
 import { ProviderError, type SerpProvider } from './types';
+import cities from '../data/cities.json';
+
+/** Country name (lower case) to ISO code, from the bundled city list. */
+let countryIso: Map<string, string> | null = null;
+export function serperCountryCode(country: string): string | undefined {
+  if (!countryIso) {
+    countryIso = new Map();
+    for (const [name, iso] of cities as [string, string][]) {
+      const c = name.split(',').pop()!.trim().toLowerCase();
+      if (!countryIso.has(c)) countryIso.set(c, iso.toLowerCase());
+    }
+    countryIso.set('united kingdom', 'gb');
+    countryIso.set('uk', 'gb');
+    countryIso.set('united states', 'us');
+    countryIso.set('usa', 'us');
+  }
+  return countryIso.get(country.trim().toLowerCase());
+}
+
+/**
+ * Serper rejects (HTTP 400) a location whose country does not match gl,
+ * and gl defaults to "us". So gl always follows the location's country,
+ * and a country-only location is sent as gl alone.
+ */
+export function serperGeo(locationName: string): { gl?: string; location?: string } {
+  const parts = locationName.split(',').map((s) => s.trim()).filter(Boolean);
+  const country = parts[parts.length - 1] || 'United States';
+  const gl = serperCountryCode(country);
+  if (parts.length <= 1) return { gl: gl || 'us' };
+  return gl ? { gl, location: parts.join(', ') } : { location: parts.join(', ') };
+}
 
 const COST = Number(process.env.SERPER_COST_PER_PAGE) || 0.001;
 
@@ -23,7 +54,6 @@ export const serperProvider: SerpProvider = {
   async fetchSerpPage(req) {
     const key = process.env.SERPER_API_KEY;
     if (!key) throw new ProviderError('serper', 'not configured', false);
-    const country = req.locationName.split(',').map((s) => s.trim()).pop() || 'United States';
     let res: Response;
     try {
       res = await fetch('https://google.serper.dev/search', {
@@ -31,8 +61,7 @@ export const serperProvider: SerpProvider = {
         headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           q: req.keyword,
-          location: req.locationName.split(',').map((s) => s.trim()).join(', ') || undefined,
-          gl: country.toLowerCase() === 'united states' ? 'us' : undefined,
+          ...serperGeo(req.locationName),
           hl: req.language || 'en',
           num: 10,
           page: req.page,
@@ -42,7 +71,12 @@ export const serperProvider: SerpProvider = {
     } catch (e) {
       throw new ProviderError('serper', `request failed: ${(e as Error).message}`);
     }
-    if (!res.ok) throw new ProviderError('serper', `HTTP ${res.status}`, res.status === 429 || res.status >= 500);
+    if (!res.ok) {
+      const detail = await res.text().then((t) => {
+        try { return String((JSON.parse(t) as { message?: unknown }).message || ''); } catch { return t; }
+      }).catch(() => '');
+      throw new ProviderError('serper', `HTTP ${res.status}${detail ? ` (${detail.slice(0, 120)})` : ''}`, res.status === 429 || res.status >= 500);
+    }
     const j = (await res.json()) as { organic?: SerperOrganic[] };
     const offset = (req.page - 1) * 10;
     const organic = (j.organic || [])

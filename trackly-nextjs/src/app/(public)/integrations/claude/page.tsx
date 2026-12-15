@@ -35,6 +35,12 @@ const features = [
   { icon: '💬', title: 'AI answer excerpts', description: 'Real mentions with position, tone and cited sources, filterable by engine.' },
   { icon: '🛠', title: 'Fix list', description: 'Recommendations sorted by severity. Claude can mark a fix in progress, done or ignored.' },
   { icon: '▶️', title: 'Start scans', description: 'Kick off a new scan from chat and check its progress. Scans use your plan credits.' },
+  { icon: '⚙️', title: 'Manage brands', description: 'Create brands, edit settings, add or remove tracked questions, discover new ones and save brand facts.' },
+  { icon: '🧰', title: 'Fix Engine', description: 'Scan your site, generate fixes, stage previews, ship, verify or revert, and set automation.' },
+  { icon: '📍', title: 'Audits', description: 'Run regional AI audits and NAP citation audits, then read the results in chat.' },
+  { icon: '📈', title: 'Rank tracking', description: 'Track, edit, recheck and remove Google keywords, see rank history and set rank alerts.' },
+  { icon: '🔔', title: 'Alerts and reports', description: 'Create visibility alerts, schedule PDF reports, read notifications and your activity log.' },
+  { icon: '🧭', title: 'Deeper analysis', description: 'Competitors by engine, past answers per question and the AI search fan-out behind each answer.' },
 ];
 
 const steps = [
@@ -60,6 +66,57 @@ const tools = [
   ['get_rank_positions', 'Google position, change and ranking URL for each keyword', 'Read'],
   ['add_rank_keywords', 'Start tracking keywords on Google (uses rank credits)', 'Write'],
   ['get_rank_credits', 'Rank tracking credits used and left', 'Read'],
+  ['get_brand', 'A brand\'s settings, questions, competitors and engines', 'Read'],
+  ['create_brand', 'Add a new brand to track', 'Write'],
+  ['update_brand', 'Change brand settings, competitors, engines, goal or schedule', 'Write'],
+  ['delete_brand', 'Delete a brand and its data (asks for confirm)', 'Write'],
+  ['add_questions', 'Add tracked buyer questions', 'Write'],
+  ['remove_questions', 'Stop tracking questions', 'Write'],
+  ['discover_questions', 'Find new buyer questions with AI', 'Write'],
+  ['get_discovered_questions', 'Results of a question discovery job', 'Read'],
+  ['get_brand_facts', 'True facts saved for the brand', 'Read'],
+  ['set_brand_facts', 'Add or update brand facts', 'Write'],
+  ['set_accuracy_issue_fixed', 'Mark a wrong-fact issue fixed or open', 'Write'],
+  ['recheck_accuracy', 'Re-check one fact against an engine', 'Write'],
+  ['list_alerts', 'AI visibility alert rules', 'Read'],
+  ['create_alert', 'Add an AI visibility alert', 'Write'],
+  ['update_alert', 'Turn an alert on or off, rename or change it', 'Write'],
+  ['delete_alert', 'Delete an alert', 'Write'],
+  ['get_competitor_analysis', 'Rivals named per AI engine, all time', 'Read'],
+  ['get_question_history', 'Past answers per question and engine', 'Read'],
+  ['get_fanout', 'Sub-searches AI engines ran behind the answers', 'Read'],
+  ['get_report_schedule', 'Automatic PDF report schedule', 'Read'],
+  ['set_report_schedule', 'Turn the weekly or monthly PDF report on or off', 'Write'],
+  ['get_notifications', 'Latest in-app notifications', 'Read'],
+  ['mark_notifications_read', 'Mark notifications read', 'Write'],
+  ['get_activity_log', 'Recent account activity', 'Read'],
+  ['list_team', 'Team members and roles', 'Read'],
+  ['list_fixes', 'Fix Engine website fixes, modules and GEO health', 'Read'],
+  ['get_fix', 'One fix with its generated change and history', 'Read'],
+  ['scan_for_fixes', 'Crawl the site to detect fixes', 'Write'],
+  ['get_fix_scan_status', 'Progress of a fix scan', 'Read'],
+  ['fix_action', 'Generate, approve, stage, ship, verify, revert or dismiss a fix', 'Write'],
+  ['update_fix', 'Note, assignee or archive a fix', 'Write'],
+  ['get_automation', 'Fix Engine automation settings', 'Read'],
+  ['update_automation', 'Change Fix Engine automation', 'Write'],
+  ['list_regional_audits', 'Regional AI audits', 'Read'],
+  ['start_regional_audit', 'Ask AI engines from chosen regions (spends credits)', 'Write'],
+  ['get_regional_audit', 'Regional audit results per region', 'Read'],
+  ['cancel_regional_audit', 'Stop a running regional audit', 'Write'],
+  ['list_nap_audits', 'NAP citation audits', 'Read'],
+  ['start_nap_audit', 'Check name, address and phone on listing URLs', 'Write'],
+  ['get_nap_audit', 'NAP audit score and mismatches', 'Read'],
+  ['rerun_nap_audit', 'Run a NAP audit again', 'Write'],
+  ['set_nap_audit_schedule', 'Re-run a NAP audit weekly or monthly', 'Write'],
+  ['get_rank_history', 'Every Google check for one keyword', 'Read'],
+  ['update_rank_keywords', 'Star, group, relocate or change keyword settings', 'Write'],
+  ['remove_rank_keywords', 'Stop tracking keywords', 'Write'],
+  ['recheck_rank_keywords', 'Check keyword positions now', 'Write'],
+  ['search_rank_locations', 'Find Google locations to track from', 'Read'],
+  ['list_rank_alerts', 'Rank alert rules and recent alerts', 'Read'],
+  ['create_rank_alert', 'Add a rank alert', 'Write'],
+  ['delete_rank_alert', 'Delete a rank alert', 'Write'],
+  ['remove_rank_website', 'Stop tracking a whole website (asks for confirm)', 'Write'],
 ];
 
 const faqs = [
@@ -89,7 +146,7 @@ export default function ClaudeIntegrationPage() {
       />
 
       <Section background="var(--bg-section, #f7f5f1)" pad="72px 24px">
-        <SectionHeader label="What Claude can do" title="Your Livesov dashboard, inside the chat" subtitle="Sixteen tools over a secure MCP connection." />
+        <SectionHeader label="What Claude can do" title="Your Livesov dashboard, inside the chat" subtitle={`${tools.length} tools over a secure MCP connection.`} />
         <FeatureGrid items={features} columns={3} />
       </Section>
 
