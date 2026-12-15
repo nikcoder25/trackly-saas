@@ -4,18 +4,17 @@
  * GET /api/cron/rank-tracking
  * Auth: `Authorization: Bearer $CRON_SECRET`.
  *
- * Hit every 10 minutes by .github/workflows/cron-rank-tracking.yml. Each
+ * Hit by .github/workflows/cron-rank-tracking.yml (a backup: GitHub runs
+ * it only a few times a day) and, every 10 minutes, by the in-process
+ * scheduler in instrumentation.ts. Each
  * tick collects finished SERP tasks, starts due checks (a bounded number,
  * so checks spread across the day), runs the "mentioned by AI" alert rule
  * and sends scheduled reports on their day. See lib/rank-tracking/scheduler.ts.
  */
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
-import { runRankTick } from '@/lib/rank-tracking/scheduler';
-import { evaluateAiMentionRules } from '@/lib/rank-tracking/alerts';
-import { sendDueReports } from '@/lib/rank-tracking/reports';
+import { runRankCronJob } from '@/lib/rank-tracking/cron-job';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -29,19 +28,10 @@ export async function GET(request: Request): Promise<Response> {
   const ok = !!token && token.length === cronSecret.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(cronSecret));
   if (!ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const lock = await acquireCronLock('rank_tracking', 9);
-  if (!lock) return NextResponse.json({ skipped: true, reason: 'locked' });
-  const startedAt = Date.now();
   try {
-    const tick = await runRankTick();
-    const aiAlerts = await evaluateAiMentionRules(2);
-    const reports = await sendDueReports();
-    logger.info('cron.rank_tracking.done', { ...tick, aiAlerts, reports, durationMs: Date.now() - startedAt });
-    return NextResponse.json({ ok: true, ...tick, aiAlerts, reports, durationMs: Date.now() - startedAt });
+    return NextResponse.json(await runRankCronJob());
   } catch (e) {
     logger.error('cron.rank_tracking.failed', { error: (e as Error).message });
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
-  } finally {
-    await lock.release();
   }
 }
