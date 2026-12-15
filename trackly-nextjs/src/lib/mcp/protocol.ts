@@ -13,13 +13,15 @@
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
 
-export const SERVER_INFO = { name: 'livesov', title: 'Livesov', version: '1.0.0' };
+export const SERVER_INFO = { name: 'livesov', title: 'Livesov', version: '1.1.0' };
 
 export const SERVER_INSTRUCTIONS =
   'Livesov tracks how often AI engines (ChatGPT, Claude, Gemini, Perplexity, Grok) name a brand when people ask buying questions. ' +
   'Start with list_brands, then pass a brand_id to the other tools (it can be left out when the account has one brand). ' +
   'Share of voice (SOV) is the percent of AI answers in the latest scan that named the brand. ' +
-  'start_scan spends the account\'s scan credits, so only call it when the user asks for a fresh scan.';
+  'Beyond reading data, the tools cover the whole app: brand settings and tracked questions, brand facts and accuracy, alerts, reports, the Fix Engine (scan, generate, stage, ship, verify, revert), regional and NAP audits, and Google rank tracking. ' +
+  'start_scan, start_regional_audit, scan_for_fixes, add_rank_keywords and recheck_rank_keywords spend credits, and fix_action ship/publish/revert change the live website, ' +
+  'so only call them when the user asks. delete_brand and remove_rank_website need confirm: true.';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [k: string]: JsonValue };
 
