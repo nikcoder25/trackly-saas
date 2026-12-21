@@ -23,6 +23,7 @@
  *     as 'error' within the 10-min threshold regardless of cron cadence)
  */
 import { pool } from './db';
+import { compactRuns } from './run-history';
 import { logger } from './logger';
 import { isRedirectCitationHost } from './citation-hosts';
 import { computeSovFromResults } from './run-sov';
@@ -400,7 +401,7 @@ async function finalizeStaleRow(
       watchdogReap: true,
       crashError: reason,
     });
-    if (data.runs.length > 30) data.runs = data.runs.slice(-30);
+    data.runs = compactRuns(data.runs);
     data.updatedAt = nowIso;
 
     await client.query(
