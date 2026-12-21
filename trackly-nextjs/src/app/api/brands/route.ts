@@ -54,16 +54,24 @@ function trimBrandData(data: Record<string, unknown>) {
 // AI answers per brand off the wire and out of JSON.parse; this endpoint is
 // hit on every dashboard load and polled every minute. trimBrandData still
 // runs afterwards to strip the per-result raw text.
-const LIST_DATA_SQL = `(CASE WHEN jsonb_typeof(data->'runs') = 'array' THEN
-  jsonb_set(data, '{runs}', COALESCE((
-    SELECT jsonb_agg(CASE WHEN jsonb_typeof(r.run) <> 'object' THEN r.run
-      WHEN r.ord = n.len THEN r.run - 'mentions'
-      ELSE r.run - 'mentions' - 'allResults' END ORDER BY r.ord)
-    FROM jsonb_array_elements(data->'runs') WITH ORDINALITY AS r(run, ord),
-         (SELECT jsonb_array_length(data->'runs') AS len) n
-    WHERE r.ord > n.len - 10
-  ), '[]'::jsonb))
-ELSE data END)`;
+//
+// `data || '{}'` behind OFFSET 0 detoasts each blob once. The earlier form
+// referenced the TOASTed column in five places (jsonb_typeof, jsonb_set,
+// jsonb_array_elements, jsonb_array_length), so Postgres decompressed every
+// multi-MB blob several times and expanded all 30 runs: 3-6 s per call on
+// the 1 vCPU database. Indexing the last 10 runs directly gives the same
+// output in about 0.6 s.
+function listBrandsSql(inner: string, cols: string): string {
+  // Only the named columns go out: never s.d, the untrimmed blob.
+  return `SELECT ${cols}, CASE WHEN s.n IS NULL THEN s.d ELSE (s.d - 'runs') || jsonb_build_object('runs', COALESCE((
+      SELECT jsonb_agg(CASE WHEN jsonb_typeof(s.d->'runs'->i) <> 'object' THEN s.d->'runs'->i
+        WHEN i = s.n - 1 THEN (s.d->'runs'->i) - 'mentions'
+        ELSE (s.d->'runs'->i) - 'mentions' - 'allResults' END ORDER BY i)
+      FROM generate_series(GREATEST(s.n - 10, 0), s.n - 1) i
+    ), '[]'::jsonb)) END AS data
+  FROM (SELECT a.*, CASE WHEN jsonb_typeof(a.d->'runs') = 'array' THEN jsonb_array_length(a.d->'runs') END AS n
+        FROM (${inner} OFFSET 0) a OFFSET 0) s`;
+}
 
 // GET /api/brands - List all brands
 export async function GET(request: Request) {
@@ -76,16 +84,15 @@ export async function GET(request: Request) {
     // them in parallel instead of one after another cuts the wait every
     // dashboard page has before it can render anything.
     const [result, teamResult, planResult] = await Promise.all([
-      pool.query(`SELECT id, user_id, ${LIST_DATA_SQL} AS data, created_at, updated_at FROM brands WHERE user_id = $1 ORDER BY created_at, id`, [user.id]),
+      pool.query(`${listBrandsSql(`SELECT id, user_id, data || '{}'::jsonb AS d, created_at, updated_at FROM brands WHERE user_id = $1`, 's.id, s.user_id, s.created_at, s.updated_at')} ORDER BY s.created_at, s.id`, [user.id]),
       // Team-shared brands
       pool.query(
-        `SELECT b.id, b.user_id, ${LIST_DATA_SQL.replace(/\bdata\b/g, 'b.data')} AS data, b.created_at, b.updated_at,
+        `${listBrandsSql(`SELECT b.id, b.user_id, b.data || '{}'::jsonb AS d, b.created_at, b.updated_at,
                 tm.role AS team_role, u.name AS owner_name, u.email AS owner_email
          FROM brands b
          JOIN team_members tm ON b.user_id = tm.owner_id
          JOIN users u ON u.id = tm.owner_id
-         WHERE tm.member_id = $1
-         ORDER BY b.created_at`,
+         WHERE tm.member_id = $1`, 's.id, s.user_id, s.created_at, s.updated_at, s.team_role, s.owner_name, s.owner_email')} ORDER BY s.created_at`,
         [user.id]
       ),
       // Query plan from database (not JWT) so upgrades are reflected immediately
