@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { compactRuns } from '@/lib/run-history';
 import { pool, auditLog, ensureColumns } from '@/lib/db';
 import { isRedirectCitationHost } from '@/lib/citation-hosts';
 import { requireVerifiedAuth } from '@/lib/auth';
@@ -1448,7 +1449,7 @@ async function executeRunBackgroundInner(
         citations: citationCounts, competitors: competitorCounts,
       });
     }
-    if (brandData.runs.length > 30) brandData.runs = brandData.runs.slice(-30);
+    brandData.runs = compactRuns(brandData.runs);
 
     if (!brandData.sovHistory) brandData.sovHistory = [];
     const today = new Date().toISOString().split('T')[0];
@@ -1576,7 +1577,7 @@ async function executeRunBackgroundInner(
             competitors: aggregateCompetitorCounts(allResults),
           });
         }
-        if (brandData.runs.length > 30) brandData.runs = brandData.runs.slice(-30);
+        brandData.runs = compactRuns(brandData.runs);
         brandData.updatedAt = new Date().toISOString();
         await pool.query('UPDATE brands SET data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(brandData), brandId]);
       } catch (e) {

@@ -6,6 +6,7 @@
  * Start this as a separate process: npx tsx src/lib/run-worker.ts
  */
 import { Worker, Job } from 'bullmq';
+import { compactRuns } from './run-history';
 import IORedis from 'ioredis';
 import { pool } from './db';
 import { queryAI, getDefaultModel, estimateCost, resolveChatGPTModel, withCacheAndRetry, withDeepRetry, type AiError } from './ai-platforms';
@@ -515,7 +516,7 @@ async function processRun(job: Job<BrandRunJobData>) {
         citations: citationCounts, competitors: competitorCounts,
       });
     }
-    if (brandData.runs.length > 30) brandData.runs = brandData.runs.slice(-30);
+    brandData.runs = compactRuns(brandData.runs);
 
     if (!brandData.sovHistory) brandData.sovHistory = [];
     const today = new Date().toISOString().split('T')[0];
