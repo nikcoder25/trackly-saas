@@ -162,10 +162,11 @@ export default function PlatformsPage() {
         <KPIRail items={[
           { k: 'Active engines', v: `${activePlatforms}/${totalPlatforms}` },
           { k: 'Healthy', v: `${healthyCount}`, info: `of ${activePlatforms} active` },
-          { k: 'Overall SOV', v: overallScore && overallScore.sov != null ? `${overallScore.sov}` : (overallScore && overallScore.asked > 0 ? formatScore(overallScore) : '0'), suffix: overallScore && overallScore.sov == null && overallScore.asked > 0 ? '' : '%', term: 'sov', info: `${totalMentions} of ${totalQueries} answers${overallNote ? `. ${overallNote}` : ''}` },
+          { k: 'Overall SOV', v: overallScore && overallScore.sov != null ? `${overallScore.sov}` : (overallScore && overallScore.asked > 0 ? formatScore(overallScore) : '0'), suffix: overallScore && overallScore.sov == null && overallScore.asked > 0 ? '' : '%', term: 'sov', info: `${totalMentions} of ${totalQueries}` },
           { k: 'Mentions', v: `${totalMentions}`, term: 'mention', info: `of ${totalQueries} answers` },
           { k: 'Errors', v: `${totalErrors}`, danger: totalErrors > 0, info: totalErrors === 0 ? 'none' : 'total' },
         ]} />
+        {overallNote && <p className="mono" data-testid="score-failed-note" style={{ fontSize: 12, color: 'var(--mute)', margin: '-6px 0 14px' }}>{overallNote}.</p>}
 
         {best && worst && best.name !== worst.name && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
