@@ -1,4 +1,7 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import PromptsTab from '@/components/dashboard/v3/pa/PromptsTab';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -144,7 +147,7 @@ function buildGroups(rows: PromptRow[]): TopicGroup[] {
   });
 }
 
-export default function TrackedPromptsPage() {
+function TrackedPromptsPageClassic() {
   const { user } = useAuth();
   const { brands, refreshBrands, loading: brandsLoading } = useBrands();
   const { startRun, live } = useRun();
@@ -813,4 +816,11 @@ export default function TrackedPromptsPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function TrackedPromptsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><PromptsTab /></Suspense>;
+  return <TrackedPromptsPageClassic />;
 }

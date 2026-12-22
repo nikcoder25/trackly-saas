@@ -4,14 +4,20 @@ import {
   V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, V3_REDIRECTS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
   v3RedirectFor,
 } from '@/lib/dashboard-nav-v3';
+import { PA_LEGACY_REDIRECTS } from '@/lib/prompts-answers';
 
 describe('v3 dashboard nav', () => {
   it('covers every visible classic sidebar page exactly once', () => {
-    // A classic page is either a v3 tab or redirects to one.
+    // A classic page is either a v3 tab or redirects to one: Competitors
+    // folds (V3_REDIRECTS) and Prompts & answers merges (PA_LEGACY_REDIRECTS).
     const classic = allNavItems.filter(i => !i.hidden).map(i => i.href);
     for (const href of classic) {
-      const target = V3_REDIRECTS[href] ?? href;
+      const target = V3_REDIRECTS[href] ?? PA_LEGACY_REDIRECTS[href] ?? href;
       expect(V3_ALL_HREFS, href).toContain(target);
+    }
+    for (const m of ['/dashboard/query-tracker', '/dashboard/results']) {
+      expect(classic).toContain(m);
+      expect(V3_ALL_HREFS).not.toContain(m);
     }
     const v3Only = V3_ALL_HREFS.filter(h => !classic.includes(h)).sort();
     expect(v3Only).toEqual([
@@ -19,7 +25,13 @@ describe('v3 dashboard nav', () => {
       '/dashboard/competitors/engines', '/dashboard/competitors/trend',
     ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(27);
+    expect(V3_ALL_HREFS.length).toBe(25);
+  });
+
+  it('shows Prompts & answers as 4 tabs in order', () => {
+    const s = V3_SECTIONS.find(x => x.id === 'prompts')!;
+    expect(s.tabs.map(t => t.label)).toEqual(['Prompts', 'Answers', 'Proof', 'Hidden searches']);
+    expect(s.tabs.map(t => t.href)).toEqual(['/dashboard/prompts', '/dashboard/mentions', '/dashboard/proof', '/dashboard/fanout']);
   });
 
   it('folds Competitors into three tabs and redirects the old URLs with their query', () => {
@@ -54,7 +66,7 @@ describe('v3 dashboard nav', () => {
     expect(v3TabForPath('/dashboard/nap-audits/abc')?.tab.href).toBe('/dashboard/audits/listings');
     expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.href).toBe('/dashboard/audits');
     expect(v3TabForPath('/dashboard/audits/city')?.tab.label).toBe('By city');
-    expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/query-tracker');
+    expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/prompts');
     expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/billing');
     expect(v3TabForPath('/dashboard/admin/runs')?.section.id).toBe('settings');
     expect(v3TabForPath('/login')).toBeNull();
@@ -72,7 +84,7 @@ describe('v3 dashboard nav', () => {
   });
 
   it('gives every page header an eyebrow and a sentence', () => {
-    expect(v3PageMeta('/dashboard/mentions')).toEqual({ eyebrow: 'Prompts & answers · Mentions', blurb: V3_PAGE_BLURBS['/dashboard/mentions'] });
+    expect(v3PageMeta('/dashboard/mentions')).toEqual({ eyebrow: 'Prompts & answers · Answers', blurb: V3_PAGE_BLURBS['/dashboard/mentions'] });
     expect(v3PageMeta('/dashboard/citations').eyebrow).toBe('Sources AI cites');
     expect(v3PageMeta('/dashboard/geo-audits/abc').eyebrow).toBe('Audits · By city');
     expect(v3PageMeta('/dashboard/nap-audits/abc').eyebrow).toBe('Audits · Listings');

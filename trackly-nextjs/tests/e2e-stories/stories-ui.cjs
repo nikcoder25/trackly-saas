@@ -260,10 +260,11 @@ story('UI-25', 'Dashboard UI', 'As a user, Platform Status does not show engines
   await page.goto(BASE + '/dashboard/platforms'); await settle(page);
   expect(!/0 of \d+ responses/i.test(await bodyText(page)), '"0 of N responses" shown');
 });
-story('UI-26', 'Dashboard UI', 'As a user with an old bookmark, /dashboard/query-performance lands on Query Tracker', ['#766'], async ({ page }) => {
+story('UI-26', 'Dashboard UI', 'As a user with an old bookmark, /dashboard/query-performance lands on the prompts page', ['#766'], async ({ page }) => {
   await login(page);
   await page.goto(BASE + '/dashboard/query-performance');
-  await page.waitForURL(/query-tracker/, { timeout: 15000 });
+  // v3 merged Query Tracker into the Prompts tab; classic keeps Query Tracker.
+  await page.waitForURL(/\/dashboard\/(prompts|query-tracker)(\?|$)/, { timeout: 15000 });
 });
 story('PUBUI-01', 'Public UI', 'As a visitor, public pages hydrate without React mismatch errors', ['#766'], async ({ page }) => {
   const w = watch(page);

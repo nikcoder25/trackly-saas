@@ -688,7 +688,7 @@ function BuyerQuestions({ grid, engineNames }: { grid: { q: string; engines: Rec
       <div className="v3-card-head">
         <div>
           <h2 id="v3-q-t" className="v3-card-title">Buyer questions</h2>
-          <p className="v3-card-sub">Winning means AI named you in at least {WINNING_RATE}% of answers in the last scan.</p>
+          <p className="v3-card-sub">Winning means AI named you in at least {WINNING_RATE}% of answers in the last scan. <Link href="/dashboard/prompts" className="v3-link">Prompts</Link> shows the 30-day rate.</p>
         </div>
         <div className="v3-seg" role="group" aria-label="Question filter">
           <button type="button" aria-pressed={mode === 'win'} className={mode === 'win' ? 'on' : ''} onClick={() => { setMode('win'); setAll(false); }}>Winning {counts.win}</button>
@@ -697,7 +697,7 @@ function BuyerQuestions({ grid, engineNames }: { grid: { q: string; engines: Rec
       </div>
       {total > 0 && (
         <div className="v3-qsum" data-testid="questions-summary">
-          <span className="v3-qsum-t">You win {counts.win} of {plural(total, 'buyer question')}.{counts.miss > 0 ? ` ${counts.miss} to go.` : ''}</span>
+          <span className="v3-qsum-t">You win {counts.win} of {plural(total, 'buyer question')} in the last scan.{counts.miss > 0 ? ` ${counts.miss} to go.` : ''}</span>
           <span className="v3-qsum-bar" role="img" aria-label={`${counts.win} of ${total} buyer questions won`}><i className="v3-fill" style={{ width: `${(counts.win / total) * 100}%` }} /></span>
           <span className="v3-qsum-n">{counts.win}/{total}</span>
         </div>
@@ -898,7 +898,7 @@ export default function OverviewV3() {
   }).length;
   const wins: { icon: 'trophy' | 'check-circle' | 'target' | 'arrow-up'; text: string }[] = [];
   if (meIdx === 0 && leadsRivals(d.competitors)) wins.push({ icon: 'trophy', text: `#1 of ${d.competitors.length} against your rivals` });
-  if (won > 0) wins.push({ icon: 'check-circle', text: `${plural(won, 'buyer question')} won` });
+  if (won > 0) wins.push({ icon: 'check-circle', text: `${plural(won, 'buyer question')} won in the last scan` });
   if (d.accuracyRate != null && Math.round(d.accuracyRate) >= 90) wins.push({ icon: 'check-circle', text: `Facts right ${Math.round(d.accuracyRate)}%` });
   if (goal > 0 && !noAnswers && d.sov >= goal) wins.push({ icon: 'target', text: `Goal of ${goal}% hit` });
 

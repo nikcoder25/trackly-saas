@@ -76,7 +76,8 @@ function arm() { guard.armed = true; }
 
 let storageState = null;
 // One saved session for every context; each context gets its own client IP
-// so the 300 calls a minute API limiter sees separate browsers (see rank.cjs).
+// so the 300 calls a minute API limiter (per IP and session) sees separate
+// browsers; otherwise a 429 on /api/brands can leave a tab with no client.
 let ctxCount = 0;
 async function open(browser, vp, url, opts = {}) {
   ctxCount++;

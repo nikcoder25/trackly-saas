@@ -1,4 +1,7 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import HiddenTab from '@/components/dashboard/v3/pa/HiddenTab';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
@@ -32,7 +35,7 @@ const WINDOWS = [
 /** Engines that report the sub-queries they issued. */
 const FANOUT_PLATFORMS = ['Gemini', 'Perplexity'];
 
-export default function FanoutPage() {
+function FanoutPageClassic() {
   const { brand, loading } = useBrandData();
   const { plan } = useBrands();
   const [data, setData] = useState<FanoutResponse | null>(null);
@@ -187,4 +190,11 @@ export default function FanoutPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function FanoutPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><HiddenTab /></Suspense>;
+  return <FanoutPageClassic />;
 }

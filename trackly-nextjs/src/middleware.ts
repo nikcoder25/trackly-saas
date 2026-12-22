@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { paLegacyRedirect } from '@/lib/prompts-answers';
+import { UI_FLAG_KEY } from '@/lib/ui-flag';
 
 const authPaths = ['/login', '/signup', '/reset-password'];
 
@@ -568,6 +570,18 @@ export async function middleware(request: NextRequest) {
     const redirect = NextResponse.redirect(loginUrl);
     applyCspHeaders(redirect, nonce, csp, requestId);
     return redirect;
+  }
+
+  // v3 merged six Prompts & answers tabs into four: old tab URLs go to the
+  // tab that replaced them, keeping ?brand= and every other parameter. The
+  // classic design keeps all six pages.
+  if (request.method === 'GET' && pathname.startsWith('/dashboard/')) {
+    const target = paLegacyRedirect(pathname, request.nextUrl.search, request.cookies.get(UI_FLAG_KEY)?.value);
+    if (target) {
+      const redirect = NextResponse.redirect(new URL(target, request.url), 307);
+      applyCspHeaders(redirect, nonce, csp, requestId);
+      return redirect;
+    }
   }
 
   const next = NextResponse.next({ request: { headers: requestHeaders } });
