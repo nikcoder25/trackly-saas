@@ -95,7 +95,8 @@ describe('fix templates', () => {
     // The client is never listed as its own rival.
     expect(f.steps.join(' ')).not.toContain('Cool Breeze HVAC (');
     expect(f.where).toContain('yelp.com');
-    expect(f.proof?.href).toMatch(/^\/dashboard\/results\?model=ChatGPT&mentioned=no&from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d&brand=brand_a$/);
+    // Proof opens Answers on that scan, that engine, Not named.
+    expect(f.proof?.href).toBe(`/dashboard/mentions?run=${encodeURIComponent(String(S2.id))}&engine=ChatGPT&filter=not_named&brand=brand_a`);
   });
 
   it('an engine that failed every answer gets no score and no fake steps', () => {
@@ -104,7 +105,7 @@ describe('fix templates', () => {
     expect(f.steps).toEqual([]);
     expect(f.noSteps).toMatch(/No steps/);
     expect(f.title).not.toMatch(/%/);
-    expect(f.proof?.href).toContain('mentioned=failed');
+    expect(f.proof?.href).toMatch(/^\/dashboard\/mentions\?.*engine=Perplexity&filter=failed&brand=brand_a$/);
   });
 
   it('decline is absolute points between the first and last scan of the range', () => {
@@ -188,7 +189,10 @@ describe('fix list order and progress', () => {
   });
 
   it('answer links always carry the client', () => {
-    expect(answersHref('b1', {})).toBe('/dashboard/results?brand=b1');
+    expect(answersHref('b1', {})).toBe('/dashboard/mentions?brand=b1');
+    // Answers that name the client open their quotes on Proof.
+    expect(answersHref('b1', { mentioned: 'yes', run: 'r1', engine: 'Claude' })).toBe('/dashboard/proof?run=r1&engine=Claude&brand=b1');
+    expect(answersHref('b1', { mentioned: 'no', run: 'r1', prompt: 'a b' })).toBe('/dashboard/mentions?run=r1&prompt=a+b&filter=not_named&brand=b1');
   });
 });
 

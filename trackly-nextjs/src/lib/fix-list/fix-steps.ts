@@ -105,14 +105,6 @@ export function fmtDay(iso: unknown, timeZone?: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(timeZone ? { timeZone } : {}) });
 }
 
-/** Local YYYY-MM-DD, the format the answers page filters on. */
-function localDay(iso: unknown): string {
-  const d = new Date(String(iso ?? ''));
-  if (isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 export function scanTime(s: ScanLike): string {
   return String(s.time || s.date || s.created_at || '');
 }
@@ -220,16 +212,29 @@ function citesOwn(r: ScanRow, ownHost: string): boolean {
   return asList(r.citations).some(c => { const h = hostOf(c); return h === ownHost || h.endsWith('.' + ownHost); });
 }
 
-/** Link to the answers behind a fix, scoped to this client. */
-export function answersHref(brandId: string, f: { engine?: string; mentioned?: 'yes' | 'no' | 'failed'; prompt?: string; from?: string; to?: string }): string {
+/** The scan id the Answers and Proof tabs open (their ?run=). */
+function runOf(s: ScanLike | undefined): string {
+  return s && s.id != null ? String(s.id) : '';
+}
+
+/**
+ * Link to the answers behind a fix, scoped to this client, on the Prompts &
+ * answers tabs: answers that name the client open Proof (their quotes), the
+ * rest open Answers with its filter (Not named, Failed), engine, prompt and scan.
+ */
+export function answersHref(brandId: string, f: { engine?: string; mentioned?: 'yes' | 'no' | 'failed'; prompt?: string; run?: string }): string {
   const p = new URLSearchParams();
-  if (f.engine) p.set('model', f.engine);
+  if (f.run) p.set('run', f.run);
+  if (f.engine) p.set('engine', f.engine);
+  if (f.mentioned === 'yes') {
+    p.set('brand', brandId);
+    return `/dashboard/proof?${p.toString()}`;
+  }
   if (f.prompt) p.set('prompt', f.prompt);
-  if (f.mentioned) p.set('mentioned', f.mentioned);
-  if (f.from) p.set('from', f.from);
-  if (f.to) p.set('to', f.to);
+  if (f.mentioned === 'no') p.set('filter', 'not_named');
+  if (f.mentioned === 'failed') p.set('filter', 'failed');
   p.set('brand', brandId);
-  return `/dashboard/results?${p.toString()}`;
+  return `/dashboard/mentions?${p.toString()}`;
 }
 
 function factValue(facts: FixContext['facts'], keys: string[]): string {
@@ -266,7 +271,7 @@ const platformGap: Template = (rec, ctx, scans) => {
   const others = all.filter(r => engineOf(r) !== engine);
   const es = scoreAnswers(mine as never);
   const os = scoreAnswers(others as never);
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   const ownHost = hostOf(ctx.website);
   if (es.answered === 0) {
     return {
@@ -276,7 +281,7 @@ const platformGap: Template = (rec, ctx, scans) => {
         : `${engine} was not asked in ${lastScanLabel(latest)}, so there is no score to fix.`,
       steps: [],
       noSteps: `No steps: there are no ${engine} answers in the last scan to learn from.`,
-      proof: mine.length > 0 ? { href: answersHref(ctx.brandId, { engine, mentioned: 'failed', from: day, to: day }), label: `See the failed ${engine} answers` } : null,
+      proof: mine.length > 0 ? { href: answersHref(ctx.brandId, { engine, mentioned: 'failed', run: day }), label: `See the failed ${engine} answers` } : null,
     };
   }
   const missed = answered(mine).filter(r => !r.mentioned);
@@ -298,7 +303,7 @@ const platformGap: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? `No steps: ${engine} named you in every answer in the last scan.` : null,
     where: cited.length > 0 ? cited.map(c => c.name).join(', ') : ownHost || null,
-    proof: { href: answersHref(ctx.brandId, { engine, mentioned: 'no', from: day, to: day }), label: `See the ${engine} answers without you` },
+    proof: { href: answersHref(ctx.brandId, { engine, mentioned: 'no', run: day }), label: `See the ${engine} answers without you` },
   };
 };
 
@@ -316,7 +321,7 @@ const visibilityDeclining: Template = (rec, ctx, scans) => {
   if (!r) return NO_SCAN;
   const d = (r.b.sov ?? 0) - (r.a.sov ?? 0);
   const d1 = fmtDay(scanTime(r.first));
-  const lastDay = localDay(scanTime(r.last));
+  const lastDay = runOf(r.last);
   const pts = (n: number) => plural(Math.abs(n), 'point');
   const firstRows = answered(rowsOf(r.first)).filter(x => x.mentioned);
   const lastRows = answered(rowsOf(r.last));
@@ -338,7 +343,7 @@ const visibilityDeclining: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? 'No steps: no answer that named you on the first scan has dropped you since.' : null,
     where: null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', from: lastDay, to: lastDay }), label: 'See the answers without you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', run: lastDay }), label: 'See the answers without you' },
   };
 };
 
@@ -351,7 +356,7 @@ const missingCitations: Template = (rec, ctx, scans) => {
   const citing = new Set(rows.filter(r => asList(r.citations).length > 0).map(engineOf));
   const named = rows.filter(r => r.mentioned && citing.has(engineOf(r)));
   const noLink = named.filter(r => !citesOwn(r, ownHost));
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   const site = ownHost || 'your site';
   if (named.length === 0 || noLink.length === 0) {
     return {
@@ -362,7 +367,7 @@ const missingCitations: Template = (rec, ctx, scans) => {
       steps: [],
       noSteps: 'No steps: there is no answer that named you without a link in the last scan.',
       where: ownHost || null,
-      proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', from: day, to: day }), label: 'See the answers that name you' },
+      proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', run: day }), label: 'See the quotes that name you' },
     };
   }
   const steps: string[] = [];
@@ -383,7 +388,7 @@ const missingCitations: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? 'No steps: add the client website in settings so steps can name it.' : null,
     where: ownHost || null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', from: day, to: day }), label: 'See the answers that name you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', run: day }), label: 'See the quotes that name you' },
   };
 };
 
@@ -420,7 +425,7 @@ const queryBlindSpot: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? 'No steps: the answers to this question cite no sites and name no rivals.' : null,
     where: cited.length > 0 ? cited.map(c => c.name).join(', ') : ownHost || null,
-    proof: { href: answersHref(ctx.brandId, { prompt: question }), label: 'See the answers for this question' },
+    proof: { href: answersHref(ctx.brandId, { prompt: question, run: runOf(last) }), label: 'See the answers for this question' },
   };
 };
 
@@ -438,14 +443,14 @@ const competitorDomination: Template = (rec, ctx, scans) => {
   const steps: string[] = [];
   if (qs.length > 0) steps.push(`Read the ${plural(rivalOnly.length, 'answer')} that name ${rival} but not you, starting with ${quote(qs[0])}.`);
   if (cited.length > 0) steps.push(`Get listed on the sites those answers cite: ${countList(cited)}.`);
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   return {
     title: `Close the gap with ${rival || 'your top rival'}`,
     why: `${rival} was named in ${rc} of ${sc.answered} answers in ${lastScanLabel(latest)}. You were named in ${sc.found}.`,
     steps,
     noSteps: steps.length === 0 ? `No steps: no answer in the last scan named ${rival} without you.` : null,
     where: cited.length > 0 ? cited.map(c => c.name).join(', ') : null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', from: day, to: day }), label: 'See the answers without you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', run: day }), label: 'See the answers without you' },
   };
 };
 
@@ -454,7 +459,7 @@ const negativeSentiment: Template = (rec, ctx, scans) => {
   if (!latest) return NO_SCAN;
   const named = answered(rowsOf(latest)).filter(r => r.mentioned);
   const neg = named.filter(r => String(r.sentiment || '').toLowerCase() === 'negative');
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   const steps: string[] = [];
   if (neg.length > 0) {
     steps.push(`Read the negative answers: ${neg.slice(0, 3).map(r => `${quote(q(r))} on ${engineOf(r)}`).join(', ')}.`);
@@ -467,7 +472,7 @@ const negativeSentiment: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? 'No steps: no answer in the last scan was negative about you.' : null,
     where: null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', from: day, to: day }), label: 'See the answers that name you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', run: day }), label: 'See the quotes that name you' },
   };
 };
 
@@ -486,14 +491,14 @@ const lowVisibility: Template = (rec, ctx, scans) => {
   if (zero.length > 0) steps.push(`Start with the ${plural(zero.length, 'question')} where no engine named you: ${zero.slice(0, 3).map(quote).join(', ')}.`);
   if (cited.length > 0) steps.push(`Get listed on the sites AI cited when it left you out: ${countList(cited)}.`);
   if (rivals.length > 0) steps.push(`Compare your listings with the businesses AI named instead: ${countList(rivals)}.`);
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   return {
     title: `Get named in more answers (${sc.sov ?? 0}% now)`,
     why: `You were named in ${sc.found} of ${sc.answered} answers in ${lastScanLabel(latest)}.`,
     steps,
     noSteps: steps.length === 0 ? 'No steps: the answers that left you out cite no sites and name no rivals.' : null,
     where: cited.length > 0 ? cited.map(c => c.name).join(', ') : null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', from: day, to: day }), label: 'See the answers without you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'no', run: day }), label: 'See the answers without you' },
   };
 };
 
@@ -501,14 +506,14 @@ const lowRank: Template = (rec, ctx, scans) => {
   const latest = scans[scans.length - 1];
   if (!latest) return NO_SCAN;
   const placed = answered(rowsOf(latest)).filter(r => r.mentioned && Number(r.position) > 0);
-  const day = localDay(scanTime(latest));
+  const day = runOf(latest);
   if (placed.length === 0) {
     return {
       title: 'Check your place in AI lists after the next scan',
       why: `No answer in ${lastScanLabel(latest)} listed you with a place number.`,
       steps: [],
       noSteps: 'No steps: there are no listed places in the last scan.',
-      proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', from: day, to: day }), label: 'See the answers that name you' },
+      proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', run: day }), label: 'See the quotes that name you' },
     };
   }
   const avg = placed.reduce((s, r) => s + Number(r.position), 0) / placed.length;
@@ -523,7 +528,7 @@ const lowRank: Template = (rec, ctx, scans) => {
     steps,
     noSteps: steps.length === 0 ? 'No steps: every answer lists you in the top 3.' : null,
     where: null,
-    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', from: day, to: day }), label: 'See the answers that name you' },
+    proof: { href: answersHref(ctx.brandId, { mentioned: 'yes', run: day }), label: 'See the quotes that name you' },
   };
 };
 
@@ -549,7 +554,7 @@ export function buildFix(rec: RecRow, ctx: FixContext, scans = realScans(ctx.sca
   const tpl = TEMPLATES[type];
   const built = tpl ? tpl(rec, ctx, scans) : null;
   const latest = scans[scans.length - 1];
-  const day = latest ? localDay(scanTime(latest)) : '';
+  const day = runOf(latest);
   const payload = payloadOf(rec);
   return {
     id: rec.id,
@@ -561,7 +566,7 @@ export function buildFix(rec: RecRow, ctx: FixContext, scans = realScans(ctx.sca
     steps: built?.steps ?? [],
     noSteps: built ? (built.steps.length === 0 ? built.noSteps || 'No steps for this fix.' : null) : 'There are no step by step instructions for this kind of fix yet.',
     where: built?.where ?? null,
-    proof: built ? built.proof ?? null : latest ? { href: answersHref(ctx.brandId, { from: day, to: day }), label: 'See the answers from the last scan' } : null,
+    proof: built ? built.proof ?? null : latest ? { href: answersHref(ctx.brandId, { run: day }), label: 'See the answers from the last scan' } : null,
     updatedAt: rec.updated_at || null,
     autoClosed: rec.status === 'done' && payload.superseded === true,
   };

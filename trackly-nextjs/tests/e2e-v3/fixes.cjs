@@ -197,7 +197,20 @@ async function common(page, tag) {
         expect(DATE_RE.test(t), 'scan date in why');
         expect(!/9% vs 44% average/.test(t), 'stored remark still shown');
         const href = await gap.locator('a.fx-lk').getAttribute('href');
-        expect(/^\/dashboard\/results\?model=Grok&mentioned=no&.*brand=seed_brand_1$/.test(href || ''), `proof ${href}`);
+        expect(/^\/dashboard\/mentions\?run=[^&]+&engine=Grok&filter=not_named&brand=seed_brand_1$/.test(href || ''), `proof ${href}`);
+        if (vp.width === 1440) {
+          // The link lands on Answers with those filters applied, for this client only.
+          await gap.locator('a.fx-lk').click();
+          await page.waitForURL(/\/dashboard\/mentions\?/, { timeout: 15000 });
+          await page.waitForFunction(() => !document.querySelector('.v3-main [aria-busy="true"], .v3-main .v3-skel'), null, { timeout: 20000 }).catch(() => {});
+          await page.waitForTimeout(800);
+          const t = await mainText(page);
+          expect(!/Aspen Plumbing/.test(t), 'other client on Answers');
+          const engines = await page.locator('.v3-main tbody tr .pa-eng').evaluateAll(els => [...new Set(els.map(e => e.textContent.trim()))]);
+          expect(engines.length > 0 && engines.every(e => e === 'Grok'), `engines on Answers: ${engines.join(', ')}`);
+          await page.goBack();
+          await settle(page);
+        }
         const decl = await page.locator('#rec-fxe_decl').innerText();
         expect(/^(Win back answers you lost \(down \d+ points?\)|Check the trend again)/m.test(decl), `decline: ${decl.slice(0, 80)}`);
         expect(/\(\d+ scans\)/.test(decl), 'decline names its window');
@@ -302,7 +315,7 @@ async function common(page, tag) {
         const p = tiles.find(x => x.n === 'Perplexity');
         expect(p && p.s === 'not-answering' && /Not answering/.test(p.t), `Perplexity ${JSON.stringify(p)}`);
         for (const x of tiles) expect(!/%|worst/i.test(x.t), `${x.n}: ${x.t}`);
-        expect((await page.locator('svg.v3-engine-icon, .v3-engine-icon svg').count()) >= 7, 'engine icons');
+        expect((await page.locator('[data-testid="fx-engine"] .pa-eicon svg').count()) >= 7, 'engine icons');
         const line = await page.locator('[data-testid="fx-checked-line"]').innerText();
         expect(/Facts checked on \d of 7 engines/.test(line), line);
         expect(!/\b\d\/5 platforms/.test(await mainText(page)), 'old 0/5 count');

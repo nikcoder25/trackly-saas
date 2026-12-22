@@ -10,7 +10,7 @@ import { useBrandData } from '@/hooks/useBrandData';
 import { useToast } from '@/components/dashboard/Toast';
 import { defaultRefresh } from '@/app/(dashboard)/dashboard/recommendations/load-recs';
 import { V3Icon } from '../icons';
-import EngineIcon from '../EngineIcon';
+import { EngineIcon } from '../pa/EngineIcon';
 import { canonicalEngine } from '@/lib/engine-status';
 import { fmtWhen, realScans, type ScanLike } from '@/lib/fix-list/fix-steps';
 import { factRows, factLabel, FACT_GROUPS, type FactRow, type StoredFact } from '@/lib/fix-list/facts';
@@ -309,7 +309,7 @@ export default function FactsV3() {
     return (
       <li key={i.id ?? `${i.platform}-${i.fact_key}-${i.found}`} className={'fx-issue' + (i.fixed ? ' fixed' : '')} data-testid="fx-issue">
         <div className="fx-issue-top">
-          <span className="fx-eng"><EngineIcon engine={engine} size={22} />{engine}</span>
+          <span className="fx-eng"><EngineIcon name={engine} size={22} />{engine}</span>
           <span className="fx-issue-fact">{factLabel(i.fact_key.replace(/\s*\([^)]*\)\s*$/, ''))}</span>
           {i.fixed && <span className="v3-pill good">Fixed{i.fixed_at ? ` ${fmtWhen(i.fixed_at)}` : ''}</span>}
         </div>
@@ -408,7 +408,7 @@ export default function FactsV3() {
         <div className="fx-eng-grid">
           {engines.map(e => (
             <div key={e.name} className={`fx-eng-tile s-${e.state}`} data-testid="fx-engine" data-engine={e.name} data-state={e.state}>
-              <span className="fx-eng"><EngineIcon engine={e.name} size={24} />{e.name}</span>
+              <span className="fx-eng"><EngineIcon name={e.name} size={24} />{e.name}</span>
               <span className={`fx-eng-chip s-${e.state}`}>
                 {e.state === 'correct' && <V3Icon name="check" size={12} />}
                 {(e.state === 'not-answering' || e.state === 'wrong') && <WarnIcon />}

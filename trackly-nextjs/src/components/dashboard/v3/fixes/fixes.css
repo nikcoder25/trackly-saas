@@ -207,11 +207,9 @@
 
 .v3 .fx-trend-svg { width: 100%; height: auto; display: block; }
 
-/* engine icons */
-.v3 .v3-engine-icon { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 7px; background: var(--v3-surface); border: 1px solid var(--v3-line-soft); }
-.v3 .v3-engine-icon svg { width: 62%; height: 62%; display: block; }
-.v3 .v3-engine-icon-txt { font-size: 10px; font-weight: 700; color: var(--v3-text-2); }
-.v3 .v3-engine-icon-mode { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; }
+/* engine marks: the one shared v3 icon (pa/EngineIcon); pa.css is not loaded here */
+.v3 .fx-eng .pa-eicon { display: inline-grid; place-items: center; box-sizing: border-box; flex: none; border-radius: 8px; background: var(--v3-surface); border: 1px solid var(--v3-line); }
+.v3 .fx-eng .pa-eicon svg { display: block; }
 
 /* tablet + phone */
 @media (max-width: 1100px) {
