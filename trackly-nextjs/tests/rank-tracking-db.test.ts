@@ -164,7 +164,10 @@ describe.skipIf(!DB)('rank tracking with a database', () => {
   });
 
   it('checks through the Standard queue: one task per keyword, batched, reposted on 40102', async () => {
-    const d = await m.sched.dispatchDue(50);
+    // Only this test's keywords: the database is shared with other tests and
+    // the e2e seed, whose due keywords would otherwise be posted here too.
+    const own = (await m.db.pool.query(`SELECT id FROM rt_keywords WHERE website_id = $1`, [websiteId])).rows.map((r) => r.id);
+    const d = await m.sched.dispatchDue(50, own);
     expect(d.queued).toBe(3);
     expect(posts).toBe(1); // all three keywords in one task_post
     const posted = [...tasks.values()].map((t) => t.task);

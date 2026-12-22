@@ -23,12 +23,14 @@ vi.mock('../src/lib/auth', () => ({
 }));
 
 const listNapAuditsMock = vi.fn(async () => []);
+const listForBrandMock = vi.fn(async () => ({ audits: [], unlinked: [] }));
 const insertNapAuditMock = vi.fn(async () => ({ id: 'a1' }));
 const countNapAuditsMock = vi.fn(async () => 0);
 const processNapAuditMock = vi.fn(async () => null);
 
 vi.mock('../src/lib/nap-audits', () => ({
   listNapAudits: (...args: unknown[]) => listNapAuditsMock(...(args as [])),
+  listNapAuditsForBrand: (...args: unknown[]) => listForBrandMock(...(args as [])),
   insertNapAudit: (...args: unknown[]) => insertNapAuditMock(...(args as [])),
   countNapAudits: (...args: unknown[]) => countNapAuditsMock(...(args as [])),
   processNapAudit: (...args: unknown[]) => processNapAuditMock(...(args as [])),
@@ -46,6 +48,8 @@ beforeEach(() => {
   queryMock.mockImplementation(async () => ({ rows: [] }));
   listNapAuditsMock.mockReset();
   listNapAuditsMock.mockResolvedValue([]);
+  listForBrandMock.mockReset();
+  listForBrandMock.mockResolvedValue({ audits: [], unlinked: [] });
   insertNapAuditMock.mockReset();
   insertNapAuditMock.mockResolvedValue({ id: 'a1' } as never);
   countNapAuditsMock.mockReset();
@@ -59,36 +63,42 @@ describe('GET /api/nap-audits brand scoping', () => {
     expect(resp.status).toBe(200);
     const body = await resp.json();
     expect(body.audits).toEqual([]);
-    expect(listNapAuditsMock).not.toHaveBeenCalled();
+    expect(listForBrandMock).not.toHaveBeenCalled();
   });
 
   it('returns an empty list when the brandId does not belong to the caller', async () => {
     queryMock.mockImplementation(async (sql: string) => {
-      if (/FROM brands WHERE id = \$1 AND user_id = \$2/i.test(sql)) return { rows: [] };
+      if (/FROM brands WHERE user_id = \$1/i.test(sql)) return { rows: [{ id: 'brand-mine', website: null }] };
       return { rows: [] };
     });
     const resp = await GET(new Request('http://localhost/api/nap-audits?brandId=somebody-elses'));
     expect(resp.status).toBe(200);
     const body = await resp.json();
     expect(body.audits).toEqual([]);
-    expect(listNapAuditsMock).not.toHaveBeenCalled();
+    expect(listForBrandMock).not.toHaveBeenCalled();
   });
 
-  it('filters audits strictly by brandId when one is provided', async () => {
+  it('lists only the selected client (plus rows linked to it by domain)', async () => {
     queryMock.mockImplementation(async (sql: string) => {
-      if (/FROM brands WHERE id = \$1 AND user_id = \$2/i.test(sql)) {
-        return { rows: [{ id: 'brand-easypump' }] };
+      if (/FROM brands WHERE user_id = \$1/i.test(sql)) {
+        return { rows: [{ id: 'brand-easypump', website: 'https://easypump.com' }, { id: 'brand-other', website: null }] };
       }
       return { rows: [] };
     });
-    listNapAuditsMock.mockResolvedValueOnce([
-      { id: 'a-easypump', brandId: 'brand-easypump' } as never,
-    ]);
+    listForBrandMock.mockResolvedValueOnce({
+      audits: [{ id: 'a-easypump', brandId: 'brand-easypump' }],
+      unlinked: [{ id: 'a-free', brandId: null }],
+    } as never);
     const resp = await GET(new Request('http://localhost/api/nap-audits?brandId=brand-easypump'));
     expect(resp.status).toBe(200);
     const body = await resp.json();
     expect(body.audits).toEqual([{ id: 'a-easypump', brandId: 'brand-easypump' }]);
-    expect(listNapAuditsMock).toHaveBeenCalledWith('u1', 'brand-easypump');
+    expect(body.unlinked).toEqual([{ id: 'a-free', brandId: null }]);
+    expect(body.brandId).toBe('brand-easypump');
+    expect(listForBrandMock).toHaveBeenCalledWith('u1', 'brand-easypump', [
+      { id: 'brand-easypump', website: 'https://easypump.com' },
+      { id: 'brand-other', website: null },
+    ]);
   });
 });
 

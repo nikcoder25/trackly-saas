@@ -74,28 +74,26 @@ function Mark({ id }: { id: EngineId }) {
   }
 }
 
-/** A white tile with the engine's mark. Decorative: pair it with the name. */
 /**
- * The one engine icon for every v3 page. With a className, label or muted it
- * is wrapped in a span the page can style (Competitors uses cv3-ei), with the
- * label for screen readers and a muted look for engines that did not answer.
+ * A white tile with the engine's mark: the one engine icon in v3.
+ * Decorative by default: pair it with the name. Pass `label` to add a
+ * screen-reader name (and a hover title), and `muted` for an engine that
+ * did not answer.
  */
-export function EngineIcon({ name, size = 28, label, muted, className }: {
-  name: string; size?: number; label?: string; muted?: boolean; className?: string;
-}) {
+export function EngineIcon({ name, size = 28, label, muted }: { name: string; size?: number; label?: string; muted?: boolean }) {
   const id = engineId(name);
   const pad = Math.round(size * 0.14);
-  const icon = (
+  const tile = (
     <span className={`pa-eicon pa-e-${id}`} style={{ width: size, height: size, padding: pad }} aria-hidden="true" data-engine={id}>
       <svg viewBox="0 0 24 24" width={size - pad * 2 - 2} height={size - pad * 2 - 2} focusable="false">
         <Mark id={id} />
       </svg>
     </span>
   );
-  if (!className && !label && !muted) return icon;
+  if (label === undefined && muted === undefined) return tile;
   return (
-    <span className={[className, muted ? 'muted' : ''].filter(Boolean).join(' ')} data-engine-name={name} title={label}>
-      {icon}
+    <span className={'cv3-ei' + (muted ? ' muted' : '')} data-engine-name={name} title={label}>
+      {tile}
       {label && <span className="v3-sr">{label}</span>}
     </span>
   );
