@@ -117,9 +117,22 @@ async function settle(page, id) {
   await page.waitForTimeout(400);
 }
 
+// The suite shares one session across many fast page loads and can pass the
+// app's 300 API calls a minute per session; a 429 on /api/brands then reads
+// as "no brands". When that happens, wait out the window and load again.
 async function open(page, tab, brand) {
-  await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await settle(page, tab.id);
+  let wait = 0;
+  const on429 = (r) => { if (r.status() === 429 && /\/api\//.test(r.url())) wait = Math.max(wait, Number(r.headers()['retry-after']) || 60); };
+  page.on('response', on429);
+  try {
+    await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    try { await settle(page, tab.id); } catch (e) {
+      if (!wait) throw e;
+      await page.waitForTimeout(wait * 1000 + 500);
+      await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await settle(page, tab.id);
+    }
+  } finally { page.off('response', on429); }
 }
 
 const mainText = (page) => page.locator('.v3-main').innerText();

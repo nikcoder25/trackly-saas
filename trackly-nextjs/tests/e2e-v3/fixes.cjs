@@ -88,8 +88,13 @@ async function guard(ctx) {
   });
 }
 
+// Access tokens last 15 minutes and refresh tokens rotate on use, so a saved
+// session goes stale once an earlier context has refreshed it. Log in again
+// every 8 minutes (same rule as run.cjs) instead of failing on a login page.
 let storageState = null;
+let loginAt = 0;
 async function newPage(browser, vp) {
+  if (storageState && Date.now() - loginAt > 8 * 60_000) storageState = null;
   const ctx = await browser.newContext({ viewport: vp, storageState: storageState || undefined });
   await ctx.addInitScript(() => { try { localStorage.setItem('cookie-consent', 'accepted'); } catch { /* */ } });
   await ctx.addCookies([{ name: 'lvx_ui', value: 'v3', url: BASE }]);
@@ -99,6 +104,7 @@ async function newPage(browser, vp) {
     const r = await page.request.post(BASE + '/api/auth/login', { data: { email: 'owner@test.dev', password: 'Passw0rd!Passw0rd' }, headers: { Origin: BASE } });
     if (!r.ok()) throw new Error('login failed ' + r.status());
     storageState = await ctx.storageState();
+    loginAt = Date.now();
   }
   return { ctx, page };
 }
@@ -109,9 +115,21 @@ async function settle(page) {
   await page.waitForTimeout(500);
 }
 
+// One session is shared across many fast page loads; past the app's 300 API
+// calls a minute a 429 on /api/brands reads as "no brands". Wait it out once.
 async function open(page, p, brand) {
-  await page.goto(`${BASE}${p}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await settle(page);
+  let wait = 0;
+  const on429 = (r) => { if (r.status() === 429 && /\/api\//.test(r.url())) wait = Math.max(wait, Number(r.headers()['retry-after']) || 60); };
+  page.on('response', on429);
+  try {
+    await page.goto(`${BASE}${p}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await settle(page);
+    if (wait) {
+      await page.waitForTimeout(wait * 1000 + 500);
+      await page.goto(`${BASE}${p}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await settle(page);
+    }
+  } finally { page.off('response', on429); }
 }
 
 const mainText = (page) => page.locator('.v3-main').innerText();
