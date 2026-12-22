@@ -400,6 +400,7 @@ html[data-ui="v3"] body {
 .v3 .v3-hero-num { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 4px; flex-wrap: wrap; }
 .v3 .v3-hero-num b { font: 700 64px/0.95 var(--v3-display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--v3-ink); }
 .v3 .v3-hero-num b small { font-size: 32px; letter-spacing: -0.02em; color: var(--v3-text-3); font-weight: 600; margin-left: 2px; }
+.v3 .v3-hero-num b.v3-hero-none { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
 .v3 .v3-hero-line { margin: 0; font-size: 15px; color: var(--v3-text-2); }
 .v3 .v3-hero-line strong { color: var(--v3-ink); font-weight: 600; }
 .v3 .v3-goalbar { margin-top: 18px; }
@@ -597,6 +598,7 @@ a.v3-engine:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0, 0
   .v3 .v3-hero-k, .v3 .v3-hero-num, .v3 .v3-badges { justify-content: center; }
   .v3 .v3-goalbar-top { text-align: left; }
   .v3 .v3-hero-num b { font-size: 56px; }
+  .v3 .v3-hero-num b.v3-hero-none { font-size: 24px; }
   .v3 .v3-ring-legend { text-align: left; }
   .v3 .v3-ring-legend b { font-size: 17px; }
   .v3 .v3-engines { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

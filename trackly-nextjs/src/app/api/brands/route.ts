@@ -32,7 +32,7 @@ function trimBrandData(data: Record<string, unknown>) {
           })};
         }
       }
-      // Older runs stored a score that left failed answers out of the total.
+      // Scores are rebuilt on read with the shared rule (run-sov): named / answers that came back.
       normalizeRunScores(runs[ri]);
     }
     d.runs = runs;

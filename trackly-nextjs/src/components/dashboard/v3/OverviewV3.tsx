@@ -15,6 +15,7 @@ import { getPlanPlatforms, PLATFORM_COLORS } from '@/lib/constants';
 import { V3Icon } from './icons';
 import { useOpenRecommendations, RECS_UPDATED_EVENT } from './hooks';
 import { leadsRivals } from '@/lib/rival-standing';
+import { failedAnswersNote } from '@/lib/run-sov';
 import { promptStatus, WINNING_RATE } from '@/lib/prompt-status';
 import {
   ALL_ENGINES, applyEngineAccess, bestEngine, engineStateLabel, trackedEngines, weakestEngine,
@@ -169,7 +170,7 @@ function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]
               {showDetail && it.detail && <p className="v3-why-detail"><span>Provider said:</span> {it.detail}</p>}
             </div>
           ))}
-          <p className="v3-why-foot">Failed answers count as not named in your score until the engine answers again.</p>
+          <p className="v3-why-foot">Failed answers are not counted in your score. They count again once the engine answers.</p>
           <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
         </div>
       )}
@@ -286,16 +287,18 @@ function HeroCard({
             )}
           </div>
           <div className="v3-hero-num">
-            <b aria-label={`${sov}%`}>{shown}<small>%</small></b>
+            {noAnswers
+              ? <b className="v3-hero-none" data-testid="v3-hero-score">No answers in this scan</b>
+              : <b aria-label={`${sov}%`} data-testid="v3-hero-score">{shown}<small>%</small></b>}
             {!noAnswers && <Delta v={delta} first={first} />}
           </div>
           <div className="v3-hero2-lines">
             <p className="v3-hero-line">
-              {noAnswers ? 'Your last scan returned no answers.' : <>AI names you in <strong>{mentions} of {total}</strong> answers.</>}
+              {noAnswers ? 'Every answer in your last scan failed, so there is no score.' : <>AI names you in <strong>{mentions} of {total}</strong> answers that came back.</>}
             </p>
             {failed > 0 && (
-              <p className="v3-hero-fail">
-                {plural(failed, 'answer')} failed{failEngines.length > 0 && ` (${listShort(failEngines)})`}
+              <p className="v3-hero-fail" data-testid="v3-hero-failed">
+                {failedAnswersNote({ failed })}{failEngines.length > 0 && ` (${listShort(failEngines)})`}.
                 {failItems.length > 0
                   ? <WhyPopover items={failItems} showDetail={showDetail} />
                   : <Link href="/dashboard/platforms" className="v3-link">See why</Link>}
@@ -310,9 +313,9 @@ function HeroCard({
               <button type="button" className="v3-btn v3-btn-secondary v3-btn-sm" onClick={() => { setEditing(false); setErr(null); }} disabled={saving}>Cancel</button>
               {err && <p className="v3-err">{err}</p>}
             </form>
-          ) : hasGoal ? (
+          ) : hasGoal && !noAnswers ? (
             <GoalBar sov={sov} goal={goal} toGo={toGo} onEdit={() => { setDraft(String(goal)); setEditing(true); }} />
-          ) : brandId && (
+          ) : brandId && !hasGoal && (
             <p className="v3-goal-none">No goal set. <button type="button" className="v3-link-btn" onClick={() => { setDraft(''); setEditing(true); }}>Set a goal</button></p>
           )}
           {since && (
@@ -321,10 +324,10 @@ function HeroCard({
             </p>
           )}
         </div>
-        <ScoreRing sov={sov} goal={goal} mentions={mentions} total={total} />
+        {!noAnswers && <ScoreRing sov={sov} goal={goal} mentions={mentions} total={total} />}
       </div>
       <dl className="v3-hero2-stats">
-        <div><dt>Visibility</dt><dd>{sov}%{hasGoal && <> <small>of {goal}%</small></>}</dd></div>
+        <div><dt>Visibility</dt><dd>{noAnswers ? <small>No answers</small> : <>{sov}%{hasGoal && <> <small>of {goal}%</small></>}</>}</dd></div>
         <div><dt>Facts right</dt><dd>{accuracy != null ? `${Math.round(accuracy)}%` : <small>Not checked</small>}</dd></div>
         <div><dt>Positive tone</dt><dd>{positive != null ? `${positive}%` : <small>No data</small>}</dd></div>
       </dl>
@@ -868,7 +871,8 @@ export default function OverviewV3() {
   const failItems: WhyItem[] = noAnswerEngines.map(e => ({ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }));
 
   const hasPrev = d.hasPrev ?? d.runCount >= 2;
-  const noAnswers = d.answersOk === 0;
+  // Shared score rule (run-sov): no answer came back means no score.
+  const noAnswers = d.score ? d.score.sov == null && d.score.asked > 0 : d.answersOk === 0;
   const trendLine = noAnswers
     ? 'Your last scan returned no answers. Check Engine details and run it again.'
     : !hasPrev
@@ -896,7 +900,7 @@ export default function OverviewV3() {
   if (meIdx === 0 && leadsRivals(d.competitors)) wins.push({ icon: 'trophy', text: `#1 of ${d.competitors.length} against your rivals` });
   if (won > 0) wins.push({ icon: 'check-circle', text: `${plural(won, 'buyer question')} won` });
   if (d.accuracyRate != null && Math.round(d.accuracyRate) >= 90) wins.push({ icon: 'check-circle', text: `Facts right ${Math.round(d.accuracyRate)}%` });
-  if (goal > 0 && d.sov >= goal) wins.push({ icon: 'target', text: `Goal of ${goal}% hit` });
+  if (goal > 0 && !noAnswers && d.sov >= goal) wins.push({ icon: 'target', text: `Goal of ${goal}% hit` });
 
   return (
     <div className="v3-page v3-ov">
@@ -925,7 +929,7 @@ export default function OverviewV3() {
           noAnswers={noAnswers}
           mentions={d.mentionsOk ?? d.totalM}
           total={d.answersTotal ?? d.totalQ}
-          failed={d.answersTotal != null && d.answersOk != null ? d.answersTotal - d.answersOk : 0}
+          failed={d.answersFailed ?? 0}
           failEngines={failEngines}
           failItems={failItems}
           accuracy={d.accuracyRate}

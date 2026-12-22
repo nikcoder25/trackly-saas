@@ -97,7 +97,12 @@ export interface ReportData {
   scanned: boolean;
   sov: number;
   named: number;
+  /** Answers that came back: the score's total. */
   total: number;
+  /** Failed answers, not counted in the score. */
+  failed: number;
+  /** True when no answer of the scan came back (no score). */
+  noAnswers: boolean;
   goal: number | null;
   target: number;            // goal, or a suggested next target when no goal is set
   dots: { perDot: number; filled: number; count: number };
@@ -139,8 +144,8 @@ function dotField(named: number, total: number) {
 }
 
 export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): ReportData {
-  // Scores on runs saved before the all-answers fix left failed answers out
-  // of the total; rebuild them on a copy so every number here agrees.
+  // Rebuild stored scores on a copy with the shared rule (run-sov), so every
+  // number here agrees with the dashboard. Stored data is not changed.
   const brand: AnyObj = rawBrand && Array.isArray(rawBrand.runs)
     ? normalizeBrandRunScores(structuredClone(rawBrand))
     : rawBrand;
@@ -154,7 +159,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
 
   const empty: ReportData = {
     brand: name, site, location, scanDate: fmtReportDate(Date.now()), scanned: false,
-    sov: 0, named: 0, total: 0, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
+    sov: 0, named: 0, total: 0, failed: 0, noAnswers: false, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
     best: null, gap: null, engines: [], engineNotes: [], columns: [], questions: [],
     competitors: [], rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
     citationsOwn: 0, listingCitations: 0, tone: { positive: 0, neutral: 0, negative: 0 }, steps: [],
@@ -162,15 +167,18 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
   if (!last || !vis.scanned) return empty;
 
   const ok = results(last).filter(r => !r.error);
-  const sov: number = vis.shareOfVoice;
+  // Shared score rule (run-sov), via the same summary the MCP uses.
+  const noAnswers = vis.shareOfVoice == null;
+  const sov: number = vis.shareOfVoice ?? 0;
   const named: number = vis.answersNamingBrand;
   const total: number = vis.answersTotal;
+  const failed: number = vis.failedAnswers || 0;
 
   // ── engines (page 2): every engine in the scan, high to low ──
   const answeredBy = new Map<string, number>();
   for (const r of ok) { const e = engineName(r.platform); if (e) answeredBy.set(e, (answeredBy.get(e) || 0) + 1); }
   const engines: EngineRow[] = (vis.engines as AnyObj[]).map(e => ({
-    engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: answeredBy.get(e.engine) || 0, band: band(e.sov ?? 0),
+    engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: e.answered ?? answeredBy.get(e.engine) ?? 0, band: band(e.sov ?? 0),
   }));
   // Engines that answered but have no per-platform score stored still count.
   for (const [e, n] of answeredBy) {
@@ -180,7 +188,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
       engines.push({ engine: e, sov: v, change: null, answered: n, band: band(v) });
     }
   }
-  engines.sort((a, b) => b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
+  engines.sort((a, b) => Number(b.answered > 0) - Number(a.answered > 0) || b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
   const answering = engines.filter(e => e.answered > 0);
   const best = (answering[0] || engines[0]) ?? null;
   const gap = (answering[answering.length - 1] || engines[engines.length - 1]) ?? null;
@@ -247,7 +255,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
 
   const data: ReportData = {
     brand: name, site, location, scanDate: fmtReportDate(vis.lastScanAt), scanned: true,
-    sov, named, total, goal, target, dots: dotField(named, total), best, gap, engines,
+    sov, named, total, failed, noAnswers, goal, target, dots: dotField(named, total), best, gap, engines,
     engineNotes: [], columns, questions,
     competitors, rank, rivals: others.length, leadText, leader, sources,
     citationsTotal: src.totalCitations, citationsOwn: src.ownSiteCitations, listingCitations, tone, steps: [],

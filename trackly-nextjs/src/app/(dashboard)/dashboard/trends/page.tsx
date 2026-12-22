@@ -17,8 +17,9 @@ import {
   LineChart,
   type LineSeries,
 } from '@/app/dashboard-v2/ui';
+import { scoreRun, scoreEngine } from '@/lib/run-sov';
 
-interface SovPoint { date: string; overall: number; platforms?: Record<string, number>; }
+interface SovPoint { date: string; overall: number; platforms?: Record<string, number>; noAnswers?: boolean }
 interface Run { date?: string; time?: string; sov?: number; platforms?: Record<string, { sov?: number }> }
 interface Brand { id: string; name: string; sovHistory?: SovPoint[]; runs?: Run[]; }
 
@@ -32,19 +33,26 @@ export default function TrendsPage() {
   const { brand: rawBrand, loading } = useBrandData();
   const brand = rawBrand as Brand | null;
 
+  // Shared score rule (run-sov): past scans are scored from their stored
+  // answers on read; a scan where nothing came back has no point.
   const history: SovPoint[] = useMemo(() => {
     if (brand?.sovHistory?.length) {
-      return brand.sovHistory.map(h => ({ ...h, overall: Number(h.overall) || 0 }));
+      return brand.sovHistory
+        .filter(h => !h.noAnswers)
+        .map(h => ({ ...h, overall: Number(h.overall) || 0 }));
     }
     return (brand?.runs || [])
-      .filter(r => r.date && r.sov != null && !isNaN(Number(r.sov)))
-      .map(r => ({
-        date: r.date!,
-        overall: Number(r.sov) || 0,
-        platforms: r.platforms
-          ? Object.fromEntries(Object.entries(r.platforms).map(([k, v]) => [k, Number(v.sov) || 0]))
-          : {},
-      }));
+      .filter(r => r.date)
+      .map(r => ({ r, sc: scoreRun(r as Record<string, unknown>) }))
+      .filter(({ sc }) => sc.sov != null)
+      .map(({ r, sc }) => {
+        const platforms: Record<string, number> = {};
+        for (const k of Object.keys(r.platforms || {})) {
+          const es = scoreEngine(r as Record<string, unknown>, k);
+          if (es.sov != null) platforms[k] = es.sov;
+        }
+        return { date: r.date!, overall: sc.sov as number, platforms };
+      });
   }, [brand]);
 
   const allPlatforms = useMemo(() => {

@@ -36,6 +36,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     );
 
     const rows = result.rows;
+    // Shared score rule (run-sov): only answers that came back are counted.
+    // Failed ones are reported separately so the page can say so.
+    const failedRes = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM prompt_runs
+       WHERE brand_id = $1 AND success = false AND created_at >= NOW() - INTERVAL '30 days'`,
+      [id]
+    ).catch(() => ({ rows: [{ n: 0 }] }));
+    const failedQueries = Number(failedRes.rows[0]?.n) || 0;
     const totalQueries = rows.length;
     const brandMentions = rows.filter((r: { mentioned: boolean }) => r.mentioned).length;
 
@@ -139,6 +147,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       competitors: competitorStats,
       platforms,
       totalQueries,
+      failedQueries,
       brandMentions,
       brandPercentage: totalQueries > 0 ? Math.round((brandMentions / totalQueries) * 100) : 0,
       brandTrend,

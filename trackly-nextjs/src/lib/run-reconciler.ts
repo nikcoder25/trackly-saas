@@ -339,19 +339,18 @@ async function finalizeStaleRow(
     for (const plat of configuredPlatforms) {
       const platResults = trimmedResults.filter(r => (r as { platform?: unknown }).platform === plat);
       const platTotal = platResults.length;
-      const platMentions = platResults.filter(r => (r as { mentioned?: boolean }).mentioned).length;
+      const platMentions = platResults.filter(r => (r as { mentioned?: boolean }).mentioned && !(r as { error?: boolean }).error).length;
       const platErrors = platResults.filter(r => (r as { error?: boolean }).error).length;
       platformStats[plat] = {
         queries: platTotal,
         mentions: platMentions,
-        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
+        sov: computeSovFromResults(platResults as Array<{ error?: boolean; mentioned?: boolean }>),
         errors: platErrors,
       };
     }
 
-    // Overall SOV - all-answers formula (found / every answer). When
-    // received is 0 (worker died before any result was flushed) the
-    // helper returns 0 by definition.
+    // Overall score - shared rule (named / answers that came back). When
+    // nothing came back the helper returns 0 and readers show "No answers".
     const sov = computeSovFromResults(
       trimmedResults as Array<{ error?: boolean; mentioned?: boolean }>,
     );
