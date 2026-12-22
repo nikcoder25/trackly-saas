@@ -6,11 +6,12 @@
  * changes another client's reports, prompts, quotes, fixes or schedule.
  */
 
+import { cleanStoredQuote, quoteFor } from './quote';
 import { pool } from './db';
 import { safeFetch } from './safe-fetch';
 import { RUN_KEY_SQL } from './prompt-run-counts';
 import { promptMentionRate } from './prompt-status';
-import { promptKey } from './prompts-answers';
+import { nameList, promptKey } from './prompts-answers';
 import { getBranding, logoSrc } from './rank-tracking/reports';
 import { ensureReportSchema, getSchedule, listHistory } from './report-builder';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
@@ -64,16 +65,30 @@ export interface SavedQuote { id: string; engine: string; prompt: string; quote:
 /**
  * Quotes saved for this brand with "Add to report" (report_items, kind
  * mention). Newer items store `quote`; older ones the answer text.
+ *
+ * Every saved quote passes through lib/quote at read time, so the panel, the
+ * PDF and the scheduled report all show a whole sentence: quotes saved before
+ * the sentence fix were cut at "(5." and could repeat the client's name, and
+ * an old item's full answer becomes the sentence that names the client.
+ * Stored rows are not rewritten.
  */
 export async function savedQuotes(brandId: string): Promise<SavedQuote[]> {
   await ensureReportSchema();
-  const r = await pool.query(
-    `SELECT id, payload, created_at FROM report_items WHERE brand_id = $1 AND kind = 'mention' ORDER BY position ASC, created_at ASC`,
-    [brandId],
-  );
+  const [r, b] = await Promise.all([
+    pool.query(
+      `SELECT id, payload, created_at FROM report_items WHERE brand_id = $1 AND kind = 'mention' ORDER BY position ASC, created_at ASC`,
+      [brandId],
+    ),
+    pool.query(`SELECT data->>'name' AS name, data->'aliases' AS aliases FROM brands WHERE id = $1`, [brandId])
+      .catch(() => ({ rows: [] as Array<{ name: string | null; aliases: unknown }> })),
+  ]);
+  const brow = (b.rows[0] || {}) as { name?: string | null; aliases?: unknown };
+  const names = nameList(String(brow.name || ''), Array.isArray(brow.aliases) ? (brow.aliases as unknown[]).filter((a): a is string => typeof a === 'string') : []);
   return (r.rows as Array<{ id: string; payload: Record<string, unknown>; created_at: Date }>).map(row => {
     const p = row.payload || {};
-    const quote = String(p.quote || p.answer || '').trim();
+    const quote = p.quote
+      ? cleanStoredQuote(p.quote, names, QUOTE_MAX)
+      : (names.length && quoteFor(String(p.answer || ''), names, QUOTE_MAX)) || cleanStoredQuote(p.answer, names, QUOTE_MAX);
     const at = p.scanAt || p.date || row.created_at;
     return {
       id: String(row.id), engine: String(p.platform || ''), prompt: String(p.query || ''), quote,
@@ -81,6 +96,9 @@ export async function savedQuotes(brandId: string): Promise<SavedQuote[]> {
     };
   }).filter(q => q.quote);
 }
+
+/** Longest quote the PDF prints; longer ones are cut at a sentence or word end. */
+const QUOTE_MAX = 600;
 
 export interface FixDone { title: string; at: string }
 

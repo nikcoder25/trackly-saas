@@ -4,6 +4,7 @@
  * data-driven markup. Fonts are inlined as base64 so Chrome never falls back.
  */
 
+import { clipQuote } from '../quote';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WINNING_RATE } from '@/lib/prompt-status';
@@ -268,7 +269,7 @@ const QUOTES_PER_PAGE = 6;
 function quotesPage(d: ReportData, rows: ReportData['quotes'], first: boolean, n: number, total: number): string {
   const items = rows.map(q => {
     const meta = [q.engine, q.prompt ? `asked “${q.prompt}”` : '', q.at ? fmtReportDate(q.at) : ''].filter(Boolean).join(', ');
-    return `<div class="qt"><blockquote>${e(q.quote.length > 600 ? q.quote.slice(0, 597).trimEnd() + '...' : q.quote)}</blockquote><p>${e(meta)}</p></div>`;
+    return `<div class="qt"><blockquote>${e(clipQuote(q.quote, 600))}</blockquote><p>${e(meta)}</p></div>`;
   }).join('');
   return `<div class="page">
  ${head(d, first ? 'What AI says about you' : 'What AI says about you (continued)', `${d.quotes.length} quote${d.quotes.length === 1 ? '' : 's'} from real AI answers, saved for this report.`)}

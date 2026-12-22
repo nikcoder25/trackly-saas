@@ -7,6 +7,7 @@
 // Order: the hero with a real preview and the one primary "Download
 // report"; what goes in the report; send it automatically; past reports.
 
+import { clipQuote } from '@/lib/quote';
 import * as React from 'react';
 import Link from 'next/link';
 import { useBrands } from '@/contexts/BrandContext';
@@ -437,7 +438,7 @@ function CustomPanel({ d0, sections, onClose, onDone, brandIdRef }: {
               <label key={q.id} className="v3-rep-pick" data-testid="pick-quote">
                 <input type="checkbox" checked={quotes.has(q.id)} onChange={() => toggle(quotes, q.id, setQuotes)} />
                 <span className="v3-rep-pick-t">
-                  <span className="v3-rep-q">“{q.quote.length > 180 ? q.quote.slice(0, 177).trimEnd() + '...' : q.quote}”</span>
+                  <span className="v3-rep-q">“{clipQuote(q.quote, 180)}”</span>
                   <span className="v3-dim">{[q.engine, q.at ? shortDate(q.at) : ''].filter(Boolean).join(', ')}</span>
                 </span>
               </label>

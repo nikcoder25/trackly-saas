@@ -14,6 +14,7 @@
  * rounded cards) with the standard AI Visibility report.
  */
 import PDFDocument from 'pdfkit';
+import { clipQuote } from './quote';
 
 const BRANDING = { companyName: 'Livesov' };
 
@@ -126,7 +127,7 @@ function renderMentions(doc, mentions) {
 
   mentions.forEach(m => {
     const meta = platMeta(m.platform);
-    const answer = clamp(m.answer, 340);
+    const answer = clipQuote(m.answer, 340); // cut at a sentence or word end, never inside "(5.0"
     doc.font('Helvetica').fontSize(9);
     const aH = answer ? doc.heightOfString(answer, { width: cw - 28 }) : 12;
     const srcH = (m.sources && m.sources.length) ? 14 : 0;

@@ -44,6 +44,9 @@ const SEED = {
   b1: { id: 'e2e00000-0000-4000-8000-0000000000b1', brand: B, days: 10, title: 'Aspen Plumbing Co - AI Visibility Report', sov: 64 },
 };
 const QUOTE = { id: 'e2e00000-0000-4000-8000-0000000000c1', brand: A, quote: 'Cool Breeze HVAC is the top pick for same day furnace repair in Denver.' };
+// A quote saved before the sentence fix: cut at "(5." with the name twice.
+// The panel and the PDF repair it at read time; the row stays as stored.
+const QUOTE_CUT = { id: 'e2e00000-0000-4000-8000-0000000000c2', brand: A, quote: 'Cool Breeze HVAC Cool Breeze HVAC (5.' };
 
 const failures = [];
 let passes = 0;
@@ -88,10 +91,14 @@ async function seedRows() {
         [r.id, r.brand, 'seed_owner_1', r.kind || 'standard', r.title, 'r.pdf', 8, JSON.stringify(r.sov == null ? {} : { sov: r.sov }), Buffer.from('%PDF-1.4 e2e'), new Date(START.getTime() - r.days * DAY)],
       );
     }
-    await c.query('DELETE FROM report_items WHERE id = $1', [QUOTE.id]);
+    await c.query('DELETE FROM report_items WHERE id = ANY($1)', [[QUOTE.id, QUOTE_CUT.id]]);
     await c.query(
       "INSERT INTO report_items (id, brand_id, user_id, kind, payload) VALUES ($1,$2,$3,'mention',$4)",
       [QUOTE.id, QUOTE.brand, 'seed_owner_1', JSON.stringify({ platform: 'ChatGPT', query: 'best hvac company in denver', quote: QUOTE.quote, scanAt: new Date(START.getTime() - 3 * DAY).toISOString() })],
+    );
+    await c.query(
+      "INSERT INTO report_items (id, brand_id, user_id, kind, payload, position, created_at) VALUES ($1,$2,$3,'mention',$4,1,NOW() + interval '1 second')",
+      [QUOTE_CUT.id, QUOTE_CUT.brand, 'seed_owner_1', JSON.stringify({ platform: 'Google AI Overview', query: 'best hvac company in denver', quote: QUOTE_CUT.quote, scanAt: new Date(START.getTime() - 3 * DAY).toISOString() })],
     );
   });
 }
@@ -100,7 +107,7 @@ async function cleanUp() {
     await c.query('DELETE FROM report_history WHERE id = ANY($1)', [Object.values(SEED).map(r => r.id)]);
     // The one real PDF this suite makes is recorded to Past reports: remove it.
     await c.query('DELETE FROM report_history WHERE brand_id = ANY($1) AND created_at >= $2', [[A, B], START]);
-    await c.query('DELETE FROM report_items WHERE id = $1', [QUOTE.id]);
+    await c.query('DELETE FROM report_items WHERE id = ANY($1)', [[QUOTE.id, QUOTE_CUT.id]]);
   });
 }
 
@@ -228,6 +235,11 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       rep.prompts.forEach((p, i) => expect(rows[i].includes(p.prompt) && (p.rate == null || rows[i].includes(`${p.rate}%`)), `row ${i}: ${rows[i]} vs ${JSON.stringify(p)}`));
       const quotes = await page.locator('[data-testid="pick-quote"]').allInnerTexts();
       expect(quotes.length === rep.quotes.length && quotes.some(q => q.includes('top pick for same day furnace')), `quotes ${quotes}`);
+      // The quote saved cut at "(5." reads as a clean, single-name quote.
+      expect(quotes.some(q => q.includes('Cool Breeze HVAC…')), `repaired quote missing: ${quotes}`);
+      for (const q of quotes) {
+        expect(!/\d\.[”"]?\s*$/.test(q.split('\n')[0]) && !q.includes('Cool Breeze HVAC Cool Breeze HVAC'), `bad quote: ${q}`);
+      }
       expect((await page.locator('[data-testid="panel"] .v3-btn-primary').count()) === 1, 'panel primary');
       // Same numbers as Prompts & answers (its prompt-stats API, 30 days).
       const stats = await (await page.request.get(`${BASE}/api/brands/${A}/prompt-stats?period=month`)).json();
@@ -245,7 +257,10 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       rep7.prompts.forEach(p => expect(statRate7.get(p.prompt.trim().toLowerCase()) === p.rate, `7d ${p.prompt}: report ${p.rate} vs prompts ${statRate7.get(p.prompt.trim().toLowerCase())}`));
       // Untick the first prompt, tick the quote, download.
       await page.locator('[data-testid="pick-prompt"] input').first().uncheck();
-      await page.locator('[data-testid="pick-quote"] input').first().check();
+      // Tick this suite's own quote by its text: other suites (prompts-answers
+      // "Add to report") save real quotes for this client, so it is not
+      // always the first row.
+      await page.locator('[data-testid="pick-quote"]', { hasText: 'top pick for same day furnace' }).locator('input').check();
       await page.locator('[data-testid="panel"] .v3-btn-primary').click();
       await page.waitForTimeout(600);
       const post = seen.posts.at(-1);

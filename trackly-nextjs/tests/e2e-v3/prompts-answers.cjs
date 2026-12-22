@@ -266,6 +266,29 @@ async function common(page, tab, tag) {
       expect((await q.locator('mark').first().innerText()).includes(B1.name), 'no highlighted name');
       expect(/Same as last scan|Up \d+ points|Down \d+ points|First scan/.test(await page.locator('.pa-cards').innerText()), 'change label');
     });
+    // Quotes are whole sentences: never cut inside "(5.0 stars)" (ending in a
+    // digit and a dot), end with a sentence end or an ellipsis, and name the
+    // client once even when the answer repeats it.
+    const quoteChecks = async (label) => {
+      const qs = await page.locator('.pa-featured .pa-quote, .pa-pq-q').allInnerTexts();
+      expect(qs.length > 0, 'no quotes');
+      for (const q of qs.map(x => x.trim())) {
+        expect(!/\d\.$/.test(q), `${label}: cut after a digit: ${q}`);
+        expect(/[.!?…]["'”’)\]]*$/.test(q), `${label}: no sentence end: ${q}`);
+        expect((q.split(B1.name).length - 1) <= 1, `${label}: name doubled: ${q}`);
+      }
+      return qs;
+    };
+    await check(`${tag} Proof: quotes end cleanly (all engines)`, () => quoteChecks('all'));
+    await check(`${tag} Proof: AI Overview card quote keeps (5.0 stars) whole`, async () => {
+      await page.getByLabel('Engine').selectOption('Google AI Overview');
+      await page.waitForTimeout(300);
+      const qs = await quoteChecks('AI Overview');
+      expect(qs.some(q => q.includes(`${B1.name} (5.0 stars) is praised by Dr. Lee and other U.S. customers for fast, honest repairs.`)), `quote: ${qs[0]}`);
+      expect(/\.$/.test((await page.locator('.pa-featured .pa-quote').innerText()).trim()), 'featured does not end with a full stop');
+      await page.getByLabel('Engine').selectOption('');
+      await page.waitForTimeout(200);
+    });
     if (vp.width === 1440) {
       await check(`${tag} Proof: Add to report posts for this client`, async () => {
         const post = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes(`/api/brands/${B1.id}/report/items`));
