@@ -1,5 +1,17 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs';
+import { V3_REDIRECTS } from './src/lib/dashboard-nav-v3';
+
+// v3 folds SOV Trends, AI Volatility and Platform Status into the
+// Competitors tabs. The old URLs redirect there (query, e.g. ?brand=, kept)
+// unless the user chose the classic design: ?ui=classic or lvx_ui=classic.
+// Same precedence as lib/ui-flag: URL param, then cookie, then v3.
+const V3_ON = '(?:v3|new)';
+const v3FoldRedirects = Object.entries(V3_REDIRECTS).flatMap(([source, destination]) => [
+  { source, destination, permanent: false, has: [{ type: 'query' as const, key: 'ui', value: V3_ON }] },
+  { source, destination, permanent: false, missing: [{ type: 'query' as const, key: 'ui' }], has: [{ type: 'cookie' as const, key: 'lvx_ui', value: V3_ON }] },
+  { source, destination, permanent: false, missing: [{ type: 'query' as const, key: 'ui' }, { type: 'cookie' as const, key: 'lvx_ui' }] },
+]);
 
 const nextConfig: NextConfig = {
     reactStrictMode: true,
@@ -21,6 +33,7 @@ const nextConfig: NextConfig = {
                 ],
     },
     redirects: async () => [
+      ...v3FoldRedirects,
       {
         source: '/home',
         destination: '/',

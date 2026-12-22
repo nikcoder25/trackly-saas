@@ -255,7 +255,7 @@ function SectionTabs() {
   if (tabs.length < 2) return null;
   return (
     // Rank tracking keeps its tabs in view while the long keyword list scrolls.
-    <div className={'v3-tabs-wrap' + (match.section.id === 'rankings' || match.section.id === 'fixes' ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
+    <div className={'v3-tabs-wrap' + (['rankings', 'competitors', 'fixes'].includes(match.section.id) ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
       <nav className="v3-tabs" aria-label={match.section.label}>
         {tabs.map(t => (
           <Link key={t.href} href={t.href} className={'v3-tab' + (t.href === match.tab.href ? ' on' : '')}
