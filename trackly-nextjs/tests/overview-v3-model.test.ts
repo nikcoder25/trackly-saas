@@ -52,6 +52,13 @@ describe("today's moves", () => {
     expect(todaysMoves(open, done, now).map(m => m.id)).toEqual(['x', 'a', 'b']);
     expect(todaysMoves(open, [], now).map(m => m.id)).toEqual(['a', 'b', 'd']);
   });
+  it('keeps a lower ranked move done today instead of dropping it', () => {
+    const open = [rec('a', 'critical'), rec('b', 'high'), rec('c', 'high')];
+    const done = [rec('low', 'low', 'done', '2026-12-22T09:00:00')];
+    const moves = todaysMoves(open, done, now);
+    expect(moves.map(m => m.id)).toEqual(['a', 'b', 'low']);
+    expect(moves.filter(m => m.status === 'done')).toHaveLength(1);
+  });
   it('lists engines briefly', () => {
     expect(listShort(['Perplexity', 'Grok'])).toBe('Perplexity and Grok');
     expect(listShort(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C and 2 more');

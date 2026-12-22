@@ -98,18 +98,18 @@ function sameLocalDay(iso: string | undefined, now: Date): boolean {
 }
 
 /**
- * Today's three moves: the most severe fixes, open ones plus any marked done
- * today (so a ticked move stays on the list and counts toward "1 of 3 done").
+ * Today's three moves: fixes marked done today keep their slot (so a ticked
+ * move stays on the list and counts toward "1 of 3 done", even one ticked on
+ * the fixes page), the rest are the most severe open fixes.
  */
 export function todaysMoves(open: MoveRec[], done: MoveRec[], now = new Date()): MoveRec[] {
-  const doneToday = done.filter(r => r.status === 'done' && sameLocalDay(r.updated_at, now));
-  const seen = new Set<string>();
-  const all = [...doneToday, ...open.filter(r => r.status === 'open')].filter(r => (seen.has(r.id) ? false : (seen.add(r.id), true)));
-  return all
-    .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9)
-      || String(b.created_at || '').localeCompare(String(a.created_at || ''))
-      || a.id.localeCompare(b.id))
-    .slice(0, 3);
+  const order = (a: MoveRec, b: MoveRec) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9)
+    || String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    || a.id.localeCompare(b.id);
+  const doneToday = done.filter(r => r.status === 'done' && sameLocalDay(r.updated_at, now)).sort(order).slice(0, 3);
+  const seen = new Set(doneToday.map(r => r.id));
+  const rest = open.filter(r => r.status === 'open' && !seen.has(r.id)).sort(order).slice(0, 3 - doneToday.length);
+  return [...doneToday, ...rest].sort(order);
 }
 
 /** "Perplexity and Grok", "A, B and 2 more". */
