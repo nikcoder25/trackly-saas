@@ -11,6 +11,7 @@ import { keywordAiStatus, shareOfVoice } from './ai';
 import { monthlyCommitment, rankCreditsForPlan, DAILY_PLANS, TOP100_PLANS, type Frequency } from './credits';
 import { providerChain } from './providers';
 import { matchesDomain } from './domain';
+import { publicCheckError } from './errors';
 import type { ComparePeriod, GroupSummary, KeywordDto, KeywordHistory, RankCreditStatus, RankOverview, RankSummary, WebsiteDetail, WebsiteSummary } from './types';
 
 export function parsePeriod(v: string | null | undefined): ComparePeriod {
@@ -141,7 +142,7 @@ function toDto(k: RawKw, ai: Map<string, import('./ai').AiStatus>): KeywordDto {
     locationName: k.location_name, locationCode: k.location_code, city: shortCity(k.location_name), device: k.device,
     frequency: k.frequency, depth: k.depth, volume: k.volume, ai: ai.get(k.keyword.toLowerCase()) ?? null,
     checkedAt: k.checked_at ? new Date(k.checked_at).toISOString() : null, nextCheckAt: new Date(k.next_check_at).toISOString(),
-    pending: !!k.pending_provider, error: k.last_error, spark: k.spark || [],
+    pending: !!k.pending_provider, error: publicCheckError(k.last_error), spark: k.spark || [],
   };
 }
 

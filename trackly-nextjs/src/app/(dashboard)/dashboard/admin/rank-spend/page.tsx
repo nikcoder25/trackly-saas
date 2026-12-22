@@ -13,6 +13,7 @@ interface SpendData {
   topAccounts: { accountId: string; email: string | null; cost: number }[];
   providers: { name: string; costPerPage: number }[];
   locations: number;
+  failures?: { reason: string; keywords: number; provider: string | null; outOfCredits: boolean }[];
 }
 
 const usd = (n: number | null | undefined) => `$${(Number(n) || 0).toFixed(4)}`;
@@ -42,6 +43,8 @@ export default function RankSpendPage() {
   const [notAdmin, setNotAdmin] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [reloadMsg, setReloadMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryMsg, setRetryMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +75,19 @@ export default function RankSpendPage() {
     }
   }
 
+  async function retryFailing() {
+    setRetrying(true);
+    setRetryMsg(null);
+    try {
+      const r = await rtFetch<{ ok: boolean; retried: number }>('/api/rank-tracking/admin/spend', 'POST', { action: 'retry_failing' });
+      setRetryMsg({ ok: true, text: `${num(r.retried)} keywords are due now. They are checked over the next runs (every 10 minutes).` });
+    } catch (e) {
+      setRetryMsg({ ok: false, text: (e as Error).message || 'Could not queue the retry.' });
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   if (notAdmin) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 16px' }}>
@@ -83,6 +99,9 @@ export default function RankSpendPage() {
       </div>
     );
   }
+
+  const failures = data?.failures || [];
+  const broke = [...new Set(failures.filter((f) => f.outOfCredits).map((f) => f.provider || 'a provider'))];
 
   // Total cost per day, shown on the first row of each day.
   const byDay = new Map<string, number>();
@@ -121,6 +140,37 @@ export default function RankSpendPage() {
               <Tile label="Keywords tracked" value={num(data.queue?.keywords)} />
             </div>
           </section>
+
+          {failures.length > 0 && (
+            <section aria-labelledby="sp-failures" style={{ ...cardStyle, padding: '18px 20px' }}>
+              <h2 id="sp-failures" style={h2}>Why checks are failing</h2>
+              {broke.length > 0 && (
+                <div role="alert" style={{ margin: '0 0 12px', padding: '10px 12px', borderRadius: 8, border: `1px solid ${RT.down}`, color: RT.down, fontSize: 14, fontWeight: 600 }}>
+                  Out of credits: {broke.join(', ')}. Top up the account, then press Retry failing checks.
+                </div>
+              )}
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 420 }}>
+                  <thead><tr>
+                    <th scope="col" style={th}>Provider error</th><th scope="col" style={{ ...th, textAlign: 'right' }}>Keywords</th>
+                  </tr></thead>
+                  <tbody>
+                    {failures.map((f) => (
+                      <tr key={f.reason}>
+                        <td style={{ ...td, whiteSpace: 'normal', color: f.outOfCredits ? RT.down : RT.ink }}>{f.reason}</td>
+                        <td style={{ ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{num(f.keywords)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p style={{ margin: '12px 0', fontSize: 13, color: RT.muted }}>Customers do not see these errors. They see &quot;Check delayed. We will retry it automatically.&quot;</p>
+              <button type="button" style={{ ...btnPrimary, opacity: retrying ? 0.6 : 1 }} onClick={retryFailing} disabled={retrying}>
+                {retrying ? 'Queuing…' : 'Retry failing checks'}
+              </button>
+              {retryMsg && <div role="status" style={{ marginTop: 10, fontSize: 14, color: retryMsg.ok ? RT.up : RT.down }}>{retryMsg.text}</div>}
+            </section>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
             <section aria-labelledby="sp-providers" style={{ ...cardStyle, padding: '18px 20px' }}>
