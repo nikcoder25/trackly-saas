@@ -275,6 +275,44 @@ const mainText = (page) => page.locator('.v3-main').innerText();
       await ctx.close();
     }
 
+    // Title vs sticky tabs: at scroll 0 the h1 is fully visible (no overlap
+    // with the tab bar) and the tabs sit right under the top bar (no empty
+    // band); after scrolling, the tabs stay stuck under the top bar.
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1456, height: 829 }, { width: 1024, height: 800 }, { width: 390, height: 844 }]) {
+      const { ctx, page } = await newPage(browser, vp);
+      const pages = [...TABS.map(t => [t, 'seed_brand_1']), [TABS[0], 'seed_brand_3']];
+      for (const [tab, brand] of pages) {
+        await open(page, tab, brand);
+        await check(`[${vp.width}x${vp.height}] ${tab.title}${brand === 'seed_brand_3' ? ' (no site)' : ''}: title clear of sticky tabs`, async () => {
+          const m = await page.evaluate(() => {
+            const main = document.querySelector('.v3-main');
+            main.scrollTop = 0;
+            const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: r.left, right: r.right }; };
+            const tabs = box(document.querySelector('.v3-tabs-sticky'));
+            const h1 = box(document.querySelector('.v3-main h1'));
+            return { tabs, h1, barBottom: parseFloat(getComputedStyle(main).paddingTop) };
+          });
+          const overlap = m.tabs.top < m.h1.bottom && m.h1.top < m.tabs.bottom && m.tabs.left < m.h1.right && m.h1.left < m.tabs.right;
+          expect(!overlap, `tabs ${m.tabs.top}-${m.tabs.bottom} overlap h1 ${m.h1.top}-${m.h1.bottom}`);
+          expect(m.tabs.top - m.barBottom <= 24, `empty band: tabs start at ${m.tabs.top}, top bar ends at ${m.barBottom}`);
+        });
+        await check(`[${vp.width}x${vp.height}] ${tab.title}${brand === 'seed_brand_3' ? ' (no site)' : ''}: tabs stick on scroll`, async () => {
+          const m = await page.evaluate(async () => {
+            const main = document.querySelector('.v3-main');
+            main.scrollTop = 400;
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const top = Math.round(document.querySelector('.v3-tabs-sticky').getBoundingClientRect().top);
+            const scrolled = main.scrollTop;
+            main.scrollTop = 0;
+            return { top, scrolled, pad: parseFloat(getComputedStyle(main).paddingTop) };
+          });
+          if (m.scrolled < 60) return; // page too short to scroll
+          expect(Math.abs(m.top - m.pad) <= 2, `tabs at ${m.top} after scroll, top bar ends at ${m.pad}`);
+        });
+      }
+      await ctx.close();
+    }
+
     // Switching the client in the sidebar swaps every tab's data.
     {
       const { ctx, page } = await newPage(browser, VIEWPORTS[0]);
