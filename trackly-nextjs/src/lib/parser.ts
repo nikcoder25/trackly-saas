@@ -187,6 +187,8 @@ function _makeDomainPhraseRegex(words: string[]): RegExp {
 interface CompetitorMatcher {
   name: string;
   exactRe: RegExp;
+  /** The business name the owner gave this rival, if any. */
+  nameRe: RegExp | null;
   baseDomain: string | null;
   baseDomainClean: string | null;
   baseRe: RegExp | null;
@@ -195,7 +197,34 @@ interface CompetitorMatcher {
   domainPhraseRe: RegExp | null;
 }
 
-function _buildCompetitorMatcher(comp: string): CompetitorMatcher | null {
+/**
+ * A tracked rival saved as a web address ("https://www.bryant.com/en/us",
+ * "aireserv.com/billings", "aireserv.com/") is matched on its host. The
+ * domain check below only looks at the end of the string, so a path or a
+ * trailing slash used to make the value read as a plain name, matched
+ * literally, and it never appeared in any answer.
+ */
+export function rivalHost(value: string): string {
+  const v = String(value || '').toLowerCase().trim()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .replace(/[?#].*$/, '')
+    .replace(/^www\./, '');
+  const host = v.split('/')[0].replace(/:\d+$/, '').replace(/\.+$/, '');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && isDomainLike(host) ? host : '';
+}
+
+/** Word-bounded, case-insensitive match for a business name; spaces, hyphens and ampersands are loose. */
+function _nameRe(name: string): RegExp | null {
+  const n = String(name || '').toLowerCase().trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (n.replace(/[^\p{L}\p{N}]/gu, '').length < 3) return null;
+  const parts = n.split(/[\s\-_]+/).filter(Boolean).map(w => (w === '&' || w === 'and') ? '(?:&|and)' : escapeRe(w));
+  return boundedRe(parts.join("[\\s\\-_.,'\u2019]*"));
+}
+
+function _buildCompetitorMatcher(rawComp: string, displayName?: string): CompetitorMatcher | null {
+  const host = rivalHost(rawComp);
+  // Match on the bare host; the stored value stays the rival's key.
+  const comp = host || rawComp;
   const cLower = comp.toLowerCase().trim();
   if (cLower.length < 2) return null;
   const domainLike = isDomainLike(cLower);
@@ -225,13 +254,15 @@ function _buildCompetitorMatcher(comp: string): CompetitorMatcher | null {
     if (words.length >= 2) domainPhraseRe = _makeDomainPhraseRegex(words);
   }
 
-  return { name: comp, exactRe, baseDomain, baseDomainClean, baseRe, spacedBaseRe, spacedCleanRe, domainPhraseRe };
+  const nameRe = displayName && displayName.trim().toLowerCase() !== cLower ? _nameRe(displayName) : null;
+  return { name: rawComp, exactRe, nameRe, baseDomain, baseDomainClean, baseRe, spacedBaseRe, spacedCleanRe, domainPhraseRe };
 }
 
 function _matchCompetitors(text: string, compMatchers: CompetitorMatcher[]): string[] {
   const found: string[] = [];
   for (const c of compMatchers) {
     if (c.exactRe.test(text)
+      || (c.nameRe && c.nameRe.test(text))
       || (c.baseRe && c.baseRe.test(text))
       || (c.spacedBaseRe && c.spacedBaseRe.test(text))
       || (c.spacedCleanRe && c.spacedCleanRe.test(text))
@@ -249,6 +280,8 @@ export interface BrandInput {
   city?: string;
   nearbyAreas?: string[];
   competitors?: string[];
+  /** Business name per tracked rival, keyed by the stored rival value. */
+  competitorNames?: Record<string, string>;
 }
 
 export interface BrandMatcher {
@@ -346,7 +379,8 @@ export function buildBrandMatcher(brand: BrandInput): BrandMatcher {
   const compRes: CompetitorMatcher[] = [];
   if (brand.competitors?.length) {
     for (const comp of brand.competitors) {
-      const m = _buildCompetitorMatcher(comp);
+      const names = brand.competitorNames && typeof brand.competitorNames === 'object' ? brand.competitorNames : {};
+      const m = _buildCompetitorMatcher(comp, typeof names[comp] === 'string' ? names[comp] : undefined);
       if (m) compRes.push(m);
     }
   }

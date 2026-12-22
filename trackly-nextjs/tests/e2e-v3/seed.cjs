@@ -290,6 +290,7 @@ async function main() {
       [b.id, QUERIES[1]],
     );
   }
+  await seedUrlRivalsBrand(db);
   // Edge-state accounts for the empty, locked and low-balance screens.
   const extra = [
     { id: 'seed_free_1', email: 'free@test.dev', name: 'Fran Free', plan: 'free' },
@@ -316,6 +317,86 @@ async function main() {
 
   await db.end();
   console.log('seeded', EMAIL, 'free@test.dev', 'new@test.dev');
+}
+
+/**
+ * Third owner brand for the Competitors tabs. Its rivals were saved as web
+ * addresses (the real-world bug: they never matched, every rival read 0),
+ * AI cites booking, news and equipment-brand sites next to it, and its
+ * answer rows go back further than the stored scans (the Trend chart used to
+ * start late).
+ */
+const URL_RIVALS = ['bryant.com/en/us', 'aireserv.com/billings', 'aireserv.com/'];
+const BIG_SKY_CITES = {
+  'polarairpros.com': 9, 'book.housecallpro.com': 7, 'markets.financialcontent.com': 5, 'todayshomeowner.com': 4,
+  'www.lennox.com': 4, 'frostyairbillings.com': 3, 'yelp.com': 6, 'bigskyheating.com': 8,
+};
+async function seedUrlRivalsBrand(db) {
+  const id = 'seed_brand_3';
+  const name = 'Big Sky Heating';
+  for (const t of ['recommendations', 'accuracy_issues', 'alert_rules', 'brand_facts', 'citations', 'prompt_runs']) {
+    await db.query(`DELETE FROM ${t} WHERE brand_id = $1`, [id]).catch(() => {});
+  }
+  await db.query('DELETE FROM brands WHERE id = $1', [id]);
+  const engines = ENGINES.filter(e => e !== 'Grok');
+  const answer = (j, q, e, k) => {
+    // Bryant is named in a third of answers, Aire Serv of Billings in a quarter.
+    const bryant = (j + e.length) % 3 === 0;
+    const aire = (j + e.length) % 4 === 0;
+    const me = ((j * 7 + e.length) % 10) < 2 + (k % 5);
+    const names = [me && `**${name}**`, bryant && 'Bryant', aire && 'Aire Serv of Billings'].filter(Boolean);
+    return { mentioned: me, text: names.length ? `For "${q}", AI suggests ${names.join(', ')}.` : 'Several local firms serve Billings.' };
+  };
+  const mkRun = (k, daysAgo) => {
+    const time = new Date(Date.now() - daysAgo * 86400_000 - 3 * 3600_000).toISOString();
+    const allResults = [];
+    let j = k;
+    for (const e of ENGINES) {
+      for (const q of QUERIES.slice(0, 4)) {
+        j++;
+        if (e === 'Grok') {
+          allResults.push({ query: q, platform: e, mentioned: false, response: '', error: true, errorMessage: 'Grok request failed (HTTP 429): rate limit' });
+          continue;
+        }
+        const a = answer(j, q, e, k);
+        allResults.push({ query: q, platform: e, mentioned: a.mentioned, response: a.text, raw: a.text, competitorMentions: [], citations: [] });
+      }
+    }
+    const m = allResults.filter(r => r.mentioned).length;
+    return { id: `run_bigsky_${k}`, time, date: time, sov: Math.round((m / allResults.length) * 100), totalM: m, totalQ: allResults.length, platforms: {}, competitors: {}, citations: {}, allResults };
+  };
+  // Stored scans: the last 4 (every 3 days). Older scans exist only as answer rows.
+  const runs = [9, 6, 3, 0].map((d, k) => mkRun(k + 10, d));
+  const data = {
+    name, website: 'bigskyheating.com', city: 'Billings', industry: 'HVAC', goal: 60,
+    queries: QUERIES.slice(0, 4), competitors: URL_RIVALS, platforms: ENGINES,
+    runs, mentions: [], queryStats: {}, sovHistory: runs.map(r => ({ date: r.time, sov: r.sov })), schedule: 72,
+  };
+  await db.query(`INSERT INTO brands (id, user_id, data, created_at) VALUES ($1, $2, $3, NOW() - interval '29 days')`, [id, USER_ID, JSON.stringify(data)]);
+  let pr = 0;
+  const addRows = async (batch, time, results) => {
+    for (const r of results) {
+      await db.query(
+        `INSERT INTO prompt_runs (id, brand_id, prompt, platform, model, mentioned, success, error_message, batch_id, response_raw, status, created_at)
+         VALUES ($1, $2, $3, $4, 'm', $5, $6, $7, $8, $9, 'done', $10)`,
+        [`pr_${id}_${pr++}`, id, r.query, r.platform, !!r.mentioned, !r.error, r.error ? r.errorMessage : null, batch, r.error ? null : r.response, time],
+      );
+    }
+  };
+  // Archived scans 27, 21 and 15 days ago (not in the stored blob any more).
+  for (const [k, d] of [[1, 27], [2, 21], [3, 15]]) { const r = mkRun(k, d); await addRows(r.id, r.time, r.allResults); }
+  for (const r of runs) await addRows(r.id, r.time, r.allResults);
+  let c = 0;
+  for (const [host, n] of Object.entries(BIG_SKY_CITES)) {
+    for (let i = 0; i < n; i++) {
+      await db.query(
+        `INSERT INTO citations (id, prompt_run_id, brand_id, prompt, platform, url, domain, position, created_at)
+         VALUES ($1, $2, $3, 'q', 'ChatGPT', $4, $5, 1, NOW() - ($6 || ' days')::interval)`,
+        [`cit_${id}_${c}`, `pr_${id}_${c}`, id, `https://${host}/p${i}`, host, String(i % 20)],
+      );
+      c++;
+    }
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

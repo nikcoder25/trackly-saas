@@ -59,10 +59,9 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'competitors', label: 'Competitors', short: 'Rivals',
     tabs: [
-      { href: '/dashboard/competitors', label: 'Competitors' },
-      { href: '/dashboard/trends', label: 'SOV Trends' },
-      { href: '/dashboard/volatility', label: 'AI Volatility' },
-      { href: '/dashboard/platforms', label: 'Platform Status' },
+      { href: '/dashboard/competitors', label: 'Rivals' },
+      { href: '/dashboard/competitors/trend', label: 'Trend' },
+      { href: '/dashboard/competitors/engines', label: 'Engine health' },
     ],
   },
   { id: 'sources', label: 'Sources AI cites', short: 'Sources', tabs: [{ href: '/dashboard/citations', label: 'Citations' }] },
@@ -96,6 +95,24 @@ export const V3_SECTIONS: V3Section[] = [
 
 /** Phone bottom tab bar, in order. */
 export const V3_BOTTOM_TABS: V3SectionId[] = ['overview', 'prompts', 'competitors', 'fixes'];
+
+/**
+ * Classic pages that v3 folds into another tab. In v3 the old URL redirects
+ * to the new tab and keeps its query string (?brand= and the rest).
+ */
+export const V3_REDIRECTS: Record<string, string> = {
+  '/dashboard/trends': '/dashboard/competitors/trend',
+  '/dashboard/volatility': '/dashboard/competitors/trend',
+  '/dashboard/platforms': '/dashboard/competitors/engines',
+};
+
+/** Where an old URL lands in v3, with its query kept; null when it does not move. */
+export function v3RedirectFor(path: string, search = ''): string | null {
+  const to = V3_REDIRECTS[path.replace(/\/+$/, '') || path];
+  if (!to) return null;
+  const q = search ? (search.startsWith('?') ? search : `?${search}`) : '';
+  return q === '?' ? to : to + q;
+}
 
 function tabMatches(tab: V3Tab, path: string): boolean {
   if (tab.href === '/dashboard') return path === '/dashboard';
@@ -146,7 +163,9 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/prompt-details': 'One question, every engine, and how the answers changed.',
   '/dashboard/prompts': 'The buyer questions you track for this client, and how often AI engines name the client in the answers.',
   '/dashboard/fanout': 'The follow-up searches AI engines ran behind the scenes to answer your prompts. These are the searches you are really competing in.',
-  '/dashboard/competitors': 'Who AI engines recommend instead of you, and how often.',
+  '/dashboard/competitors': 'Who AI names next to this client, and who is worth tracking.',
+  '/dashboard/competitors/trend': 'How often AI names this client, scan by scan.',
+  '/dashboard/competitors/engines': 'Whether each AI engine answered in the last scan.',
   '/dashboard/trends': 'Your share of voice over time, next to your competitors.',
   '/dashboard/volatility': 'How much the AI answers move from one scan to the next.',
   '/dashboard/platforms': 'Whether each AI engine answered on the last scan, and how it sees you.',

@@ -107,13 +107,13 @@ function Spark({ data }: { data: number[] }) {
 
 /* ─────────────────────────── "See why" popover ─────────────────────────── */
 
-type WhyItem = { engine: string; text: string; detail?: string };
+export type WhyItem = { engine: string; text: string; detail?: string };
 
 /**
  * Small popover with the real reason an engine has no answers. Fixed
  * position so it never widens the page on a phone.
  */
-function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]; label?: string; showDetail: boolean }) {
+export function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]; label?: string; showDetail: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [pos, setPos] = React.useState<{ left: number; top: number; width: number } | null>(null);
   const btn = React.useRef<HTMLButtonElement>(null);
@@ -171,7 +171,7 @@ function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]
             </div>
           ))}
           <p className="v3-why-foot">Failed answers are not counted in your score. They count again once the engine answers.</p>
-          <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
+          <Link href="/dashboard/competitors/engines" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
         </div>
       )}
     </>
@@ -301,7 +301,7 @@ function HeroCard({
                 {failedAnswersNote({ failed })}{failEngines.length > 0 && ` (${listShort(failEngines)})`}.
                 {failItems.length > 0
                   ? <WhyPopover items={failItems} showDetail={showDetail} />
-                  : <Link href="/dashboard/platforms" className="v3-link">See why</Link>}
+                  : <Link href="/dashboard/competitors/engines" className="v3-link">See why</Link>}
               </p>
             )}
           </div>
@@ -469,7 +469,7 @@ function EngineCards({ engines, showDetail }: { engines: EngineSummary[]; showDe
     <section aria-labelledby="v3-eng-t" className="v3-block">
       <div className="v3-block-head">
         <h2 id="v3-eng-t" className="v3-card-title">By AI engine</h2>
-        <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
+        <Link href="/dashboard/competitors/engines" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
       </div>
       <div className="v3-engines2" data-testid="engine-cards">
         {engines.map(e => {
@@ -484,7 +484,7 @@ function EngineCards({ engines, showDetail }: { engines: EngineSummary[]; showDe
           }
           const isBest = best?.name === e.name;
           return (
-            <Link key={e.name} href="/dashboard/platforms" prefetch={false} className={'v3-ecard' + (isBest ? ' best' : '')} data-engine={e.name} data-state="ok">
+            <Link key={e.name} href="/dashboard/competitors/engines" prefetch={false} className={'v3-ecard' + (isBest ? ' best' : '')} data-engine={e.name} data-state="ok">
               {isBest && <span className="v3-ecard-best">Best engine</span>}
               <div className="v3-ecard-top"><EngineMark name={e.name} /><span className="v3-ecard-name">{e.name}</span></div>
               <div className="v3-ecard-v">{e.sov}%</div>
