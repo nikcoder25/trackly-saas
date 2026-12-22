@@ -32,8 +32,7 @@ interface PdfAsk { kind: 'standard' | 'custom'; v3: boolean; sections: SectionKe
 async function readAsk(request: Request): Promise<PdfAsk | Response> {
   const url = new URL(request.url);
   if (request.method === 'POST') {
-    let b: Record<string, unknown>;
-    try { b = await request.json(); } catch { return Response.json({ error: 'Invalid JSON body' }, { status: 400 }); }
+    const b = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b || typeof b !== 'object' || Array.isArray(b)) return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
     const list = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : null);
     return { kind: 'custom', v3: true, sections: parseSections(b.sections ?? []), prompts: list(b.prompts, 200), quoteIds: list(b.quotes, 200), days: parseRange(b.days) };

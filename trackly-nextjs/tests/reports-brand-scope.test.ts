@@ -229,6 +229,12 @@ describe('PDF', () => {
     expect(queries.find(q => /FROM prompt_runs/.test(q.sql))!.params).toEqual(['brand_a', 7]);
   });
 
+  it('a broken POST body is a 400, not a PDF', async () => {
+    const res = await pdfPOST(new Request('http://x/api/brands/brand_a/report/pdf', { method: 'POST', body: 'not json' }), p('brand_a'));
+    expect(res.status).toBe(400);
+    expect(pdfCalls).toHaveLength(0);
+  });
+
   it('client B is refused and no PDF is made', async () => {
     expect((await pdfGET(new Request('http://x/api/brands/brand_b/report/pdf?sections=score'), p('brand_b'))).status).toBe(404);
     expect((await pdfPOST(new Request('http://x/api/brands/brand_b/report/pdf', { method: 'POST', body: '{}' }), p('brand_b'))).status).toBe(404);
