@@ -17,6 +17,7 @@ import { useRun } from '@/contexts/RunContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { useBrands } from '@/contexts/BrandContext';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
+import { computeSovFromResults } from '@/lib/run-sov';
 import { buildRivalRows, cleanCompetitorList, leadsRivals } from '@/lib/rival-standing';
 import { friendlyCompetitorName } from '@/lib/parser';
 import { useAuth } from '@/contexts/AuthContext';
@@ -99,7 +100,9 @@ interface OverviewData {
   grid?: { q: string; engines: Record<string, boolean | null> }[];
   /** Latest run: answers that came back without an error. */
   answersOk?: number;
-  /** Non-error answers of the last scan that named the brand (same array as answersOk). */
+  /** Latest run: every answer the scan asked for, failed ones included (the score's total). */
+  answersTotal?: number;
+  /** Answers of the last scan that named the brand. */
   mentionsOk?: number;
   /** True when a previous scan exists inside the selected range to compare against. */
   hasPrev?: boolean;
@@ -401,22 +404,17 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
   const promptCount = distinctQ || brandQueries.length;
   const engineCount = new Set(results.map(r => r.platform).filter(Boolean)).size || PLATFORMS.length;
 
-  // Share of Voice is mention-rate across the (filtered) result set. With no
-  // filter, prefer the precomputed lastRun.sov for parity with other pages.
-  const okResults = results.filter(r => !r.error);
-  const computedSov = okResults.length > 0
-    ? Math.round((results.filter(r => r.mentioned).length / okResults.length) * 100)
-    : 0;
+  // Share of Voice is mention-rate across the (filtered) result set, out of
+  // every answer the scan asked for (failed answers count as not named).
+  // With no filter, prefer the precomputed lastRun.sov for parity with other pages.
+  const computedSov = computeSovFromResults(results);
   const sov = filtersActive ? computedSov : Math.round(Number(lastRun.sov) || computedSov);
 
   const prevResults: any[] = Array.isArray(prevRun?.allResults) ? prevRun.allResults : [];
   const prevFiltered = filtersActive
     ? prevResults.filter(r => resultMatchesEngine(r, filters.engine) && resultMatchesIntent(r, filters.intent))
     : prevResults;
-  const prevOk = prevFiltered.filter(r => !r.error);
-  const prevSovComputed = prevOk.length > 0
-    ? Math.round((prevFiltered.filter(r => r.mentioned).length / prevOk.length) * 100)
-    : 0;
+  const prevSovComputed = computeSovFromResults(prevFiltered);
   const prevSov = prevRun
     ? (filtersActive ? prevSovComputed : Math.round(Number(prevRun.sov) || prevSovComputed))
     : sov;
@@ -701,6 +699,9 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
     history,
     grid,
     answersOk: allResults.filter(r => !r.error).length,
+    // Every answer the scan asked for (failed included): the total the
+    // score is a percent of, so "43 of 140" and the 31% agree.
+    answersTotal: allResults.length,
     mentionsOk: allResults.filter(r => !r.error && r.mentioned).length,
     hasPrev: !!prevRun,
     positivePct: allSent > 0 ? Math.round((allPos / allSent) * 100) : null,

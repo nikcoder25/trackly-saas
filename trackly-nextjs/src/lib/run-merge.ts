@@ -45,8 +45,7 @@ export function mergeRetryIntoRun(runs: StoredRun[], targetRunId: string, newRow
     const rows = merged.filter(r => r.platform === p);
     const mentions = rows.filter(r => r.mentioned && !r.error).length;
     const errors = rows.filter(r => r.error).length;
-    const ok = rows.length - errors;
-    platformStats[p] = { queries: rows.length, mentions, sov: ok > 0 ? Math.round((mentions / ok) * 100) : 0, errors };
+    platformStats[p] = { queries: rows.length, mentions, sov: rows.length > 0 ? Math.round((mentions / rows.length) * 100) : 0, errors };
   }
 
   const citations: Record<string, number> = {};

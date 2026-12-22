@@ -1329,13 +1329,11 @@ async function executeRunBackgroundInner(
       const platTotal = tasks.filter(t => t.plat === plat).length;
       const platMentions = platMentionCount[plat] || 0;
       const platErrors = allResults.filter((r: { platform: string; error?: boolean }) => r.platform === plat && r.error).length;
-      // Canonical SOV (PR-8): error-EXCLUDED denominator, matching the
-      // Mentions-page formula. Errors are a delivery problem, not a
-      // visibility problem - they shouldn't drag SOV down.
-      const platOk = Math.max(0, platTotal - platErrors);
+      // All-answers SOV: failed answers count as not named, so an engine
+      // outage can never push the score up (see run-sov.computeSovFromResults).
       platformStats[plat] = {
         queries: platTotal, mentions: platMentions,
-        sov: platOk > 0 ? Math.round((platMentions / platOk) * 100) : 0,
+        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
         errors: platErrors,
       };
     }

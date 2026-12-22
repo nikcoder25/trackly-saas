@@ -6,6 +6,7 @@ import { countTrackedPromptsForOwner } from '@/lib/prompt-quota';
 import { rateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { logError, serverError } from '@/lib/api-error';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
+import { normalizeRunScores } from '@/lib/run-sov';
 
 // Trim heavy fields from brand data for list responses
 function trimBrandData(data: Record<string, unknown>) {
@@ -31,6 +32,8 @@ function trimBrandData(data: Record<string, unknown>) {
           })};
         }
       }
+      // Older runs stored a score that left failed answers out of the total.
+      normalizeRunScores(runs[ri]);
     }
     d.runs = runs;
   }

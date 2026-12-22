@@ -349,7 +349,7 @@ async function finalizeStaleRow(
       };
     }
 
-    // Overall SOV - Mentions-page formula (found / non-error). When
+    // Overall SOV - all-answers formula (found / every answer). When
     // received is 0 (worker died before any result was flushed) the
     // helper returns 0 by definition.
     const sov = computeSovFromResults(

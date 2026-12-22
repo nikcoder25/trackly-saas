@@ -5,6 +5,7 @@ import { getBrandWithAccess } from '@/lib/helpers';
 import { getPlanLimits, getEffectivePlan, GOOGLE_AI_ENGINES } from '@/lib/constants';
 import { countTrackedPromptsForOwnerExcluding } from '@/lib/prompt-quota';
 import { logError, serverError } from '@/lib/api-error';
+import { normalizeBrandRunScores } from '@/lib/run-sov';
 import { logger } from '@/lib/logger';
 import { classifyPrompts, selectImportantPages } from '@/lib/prompt-map';
 import {
@@ -27,7 +28,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
-    return Response.json({ brand: access.brand });
+    // Older runs stored a score that left failed answers out of the total.
+    return Response.json({ brand: normalizeBrandRunScores(access.brand) });
   } catch (e) {
     logError('brands.get_failed', e, { brand_id: id });
     return serverError();

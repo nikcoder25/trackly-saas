@@ -439,17 +439,15 @@ async function processRun(job: Job<BrandRunJobData>) {
       const platTotal = queries.length;
       const platMentions = platMentionCount[plat] || 0;
       const platErrors = allResults.filter((r: { platform: string; error?: boolean }) => r.platform === plat && r.error).length;
-      // Canonical SOV: error-EXCLUDED denominator. A failed delivery is not a
-      // visibility loss, so it must not drag SOV down (matches the inline /run
-      // path and run-sov.computeSovFromResults).
-      const platOk = Math.max(0, platTotal - platErrors);
+      // All-answers SOV: failed answers count as not named, so an engine
+      // outage can never push the score up (see run-sov.computeSovFromResults).
       platformStats[plat] = {
         queries: platTotal, mentions: platMentions,
-        sov: platOk > 0 ? Math.round((platMentions / platOk) * 100) : 0,
+        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
         errors: platErrors,
       };
     }
-    // Overall SOV likewise excludes failed queries from the denominator.
+    // Overall SOV likewise counts every answer, failed ones included.
     const overallSov = computeSovFromResults(allResults);
     const totalErrors = allResults.filter((r: { error?: boolean }) => r.error).length;
     const durationMs = Date.now() - startTime;

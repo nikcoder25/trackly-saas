@@ -4,6 +4,7 @@ import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
 import { sendReportEmail, type ScheduledReportSummary } from '@/lib/email';
 import { runDueReportSchedules } from '@/lib/report-schedule';
+import { normalizeBrandRunScores } from '@/lib/run-sov';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -80,7 +81,8 @@ export async function GET(request: Request) {
           date?: string;
           allResults?: Array<{ platform: string; mentioned: boolean }>;
         }
-        const data = (row.data || {}) as { name?: string; runs?: BrandRun[] };
+        // Older runs stored a score that left failed answers out of the total.
+        const data = normalizeBrandRunScores((row.data || {}) as Record<string, unknown>) as { name?: string; runs?: BrandRun[] };
         const runs: BrandRun[] = data.runs || [];
         if (!runs.length) continue;
 

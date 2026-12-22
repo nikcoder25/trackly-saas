@@ -111,8 +111,8 @@ function streakOf(history: { sov: number }[]): number {
   return n;
 }
 
-function HeroCard({ sov, delta, first, noAnswers, answers, accuracy, positive, history, brandId, brandGoal, onSaved }: {
-  sov: number; delta: number; first: boolean; noAnswers: boolean; answers: string; accuracy: number | null; positive: number | null;
+function HeroCard({ sov, delta, first, noAnswers, answers, failed = 0, accuracy, positive, history, brandId, brandGoal, onSaved }: {
+  sov: number; delta: number; first: boolean; noAnswers: boolean; answers: string; failed?: number; accuracy: number | null; positive: number | null;
   history: { t: number; sov: number }[]; brandId?: string; brandGoal: number; onSaved: () => void | Promise<void>;
 }) {
   // Same fallback the classic GoalCard uses when the brand has no saved goal.
@@ -162,7 +162,7 @@ function HeroCard({ sov, delta, first, noAnswers, answers, accuracy, positive, h
           {!noAnswers && <Delta v={delta} first={first} />}
         </div>
         <p className="v3-hero-line">
-          {noAnswers ? 'Your last scan returned no answers.' : <>AI names you in <strong>{answers}</strong> answers.</>}
+          {noAnswers ? 'Your last scan returned no answers.' : <>AI names you in <strong>{answers}</strong> answers.{failed > 0 && <> {failed} failed and count as not named.</>}</>}
         </p>
 
         <div className="v3-goalbar">
@@ -667,7 +667,8 @@ export default function OverviewV3() {
           delta={d.sovDelta}
           first={!hasPrev}
           noAnswers={noAnswers}
-          answers={`${d.mentionsOk ?? d.totalM} of ${d.answersOk ?? d.totalQ}`}
+          answers={`${d.mentionsOk ?? d.totalM} of ${d.answersTotal ?? d.totalQ}`}
+          failed={d.answersTotal != null && d.answersOk != null ? d.answersTotal - d.answersOk : 0}
           accuracy={d.accuracyRate}
           positive={d.positivePct ?? null}
           history={d.history || []}

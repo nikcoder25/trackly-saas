@@ -53,14 +53,14 @@ describe('rival standing', () => {
     expect(leadsRivals([{ sov: 50, me: true }])).toBe(false);
   });
 
-  it('matches competitor names case-insensitively and ignores errored results', () => {
+  it('matches competitor names case-insensitively; errored results count in the total but not as hits', () => {
     const rs = [
       { competitorMentions: ['linear'] },
       { competitorMentions: ['LINEAR', 'asana'] },
       { competitorMentions: [] },
       { error: 'timeout', competitorMentions: ['Linear'] },
     ];
-    expect(rivalMentionRates(['Linear', 'Asana'], rs)).toEqual({ Linear: 67, Asana: 33 });
+    expect(rivalMentionRates(['Linear', 'Asana'], rs)).toEqual({ Linear: 50, Asana: 25 });
   });
 
   it('falls back to the run count map when results carry no per-result mentions', () => {

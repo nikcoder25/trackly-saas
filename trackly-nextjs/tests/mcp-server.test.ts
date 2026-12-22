@@ -24,7 +24,9 @@ const run = (day: number, sov: number, mentions: number, extra: Record<string, u
 });
 const brand = {
   id: 'b1', name: 'Acme', website: 'https://www.acme.com', goal: 40, queries: ['best plumber', 'cheap plumber'],
-  runs: [run(0, 20, 1), run(1, 30, 1), { time: new Date(t0 + 2 * 86400_000).toISOString(), watchdogReap: true, sov: 0 }],
+  // The older run is trimmed like the API serves it (no answers), so its
+  // score is rebuilt from totalM / totalQ: 0 of 4 = 0%.
+  runs: [run(0, 20, 0, { allResults: undefined }), run(1, 30, 1), { time: new Date(t0 + 2 * 86400_000).toISOString(), watchdogReap: true, sov: 0 }],
 };
 
 function fakeCtx(routes: Record<string, ApiResponse>): McpContext & { calls: string[] } {
@@ -96,8 +98,8 @@ describe('MCP tools', () => {
     });
     const res = await call('get_visibility', {}, ctx);
     expect(res.result.isError).toBeUndefined();
-    expect(res.result.structuredContent.shareOfVoice).toBe(30);
-    expect(res.result.structuredContent.changeSinceLastScan).toBe(10);
+    expect(res.result.structuredContent.shareOfVoice).toBe(25);
+    expect(res.result.structuredContent.changeSinceLastScan).toBe(25);
     expect(ctx.calls).toContain('GET /api/brands/b1');
   });
 
@@ -139,9 +141,9 @@ describe('MCP summaries', () => {
     const s = visibilitySummary(brand) as any;
     expect(s.history).toHaveLength(2);
     expect(s.engines.find((e: any) => e.engine === 'ChatGPT')).toMatchObject({ sov: 40, change: 10 });
-    expect(s.answersTotal).toBe(3);
+    expect(s.answersTotal).toBe(4);
     expect(s.failedAnswers).toBe(1);
-    expect(s.pointsToGoal).toBe(10);
+    expect(s.pointsToGoal).toBe(15); // goal 40 - 25%
   });
 
   it('ranks the brand against rivals and names the next one to pass', () => {

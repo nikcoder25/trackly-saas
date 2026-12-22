@@ -170,7 +170,7 @@ function buildLiveRun(
   const found = ok.filter(r => r.mentioned);
   const sov = liveSov != null
     ? liveSov
-    : ok.length ? Math.round((found.length / ok.length) * 100) : 0;
+    : results.length ? Math.round((found.length / results.length) * 100) : 0;
 
   // Aggregate per-platform stats (mirrors the shape used by PlatformsPage + TrendsPage).
   const platforms: Record<string, { sov: number; total: number; mentions: number; errors: number; queries: number }> = {};
@@ -185,8 +185,8 @@ function buildLiveRun(
   }
   for (const key of Object.keys(platforms)) {
     const p = platforms[key];
-    const okCount = p.total - p.errors;
-    p.sov = okCount > 0 ? Math.round((p.mentions / okCount) * 100) : 0;
+    // Failed answers count as not named (same as the overall score).
+    p.sov = p.total > 0 ? Math.round((p.mentions / p.total) * 100) : 0;
   }
 
   // Map live results to the Mention shape the pages consume.

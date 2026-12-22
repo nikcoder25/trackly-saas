@@ -175,9 +175,9 @@ describe('reaper truthful partial entry - received > 0', () => {
     expect(partial.watchdogReap).toBe(true);
     expect(partial.emergencySave).toBe(true);
 
-    // (1) sov is non-zero and reflects the Mentions-page formula.
-    // 15 mentioned of 17 ok = 88 (rounded from 88.235…)
-    expect(partial.sov).toBe(88);
+    // (1) sov is non-zero and counts every answer, failed ones included.
+    // 15 mentioned of 18 = 83 (rounded from 83.33…)
+    expect(partial.sov).toBe(83);
 
     // (2) totalQ / totalM still mirror the columns for the "X/Y"
     // mentions display.
