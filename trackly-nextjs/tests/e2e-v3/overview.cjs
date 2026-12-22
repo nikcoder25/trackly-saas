@@ -138,8 +138,8 @@ async function openOverview(browser, vp, opts = {}) {
 
     await check(`${tag} headline names the failed answers`, async () => {
       const t = await page.locator('.v3-hero2').innerText();
-      expect(/AI names you in \d+ of \d+ answers/.test(t), `headline: ${t.slice(0, 200)}`);
-      expect(new RegExp(`\\d+ answers? failed \\(${FAILED_ENGINE}\\)`).test(t), `failed line: ${t.slice(0, 300)}`);
+      expect(/AI names you in \d+ of \d+ answers that came back/.test(t), `headline: ${t.slice(0, 200)}`);
+      expect(new RegExp(`\\d+ answers? failed and (are|is) not counted \\(${FAILED_ENGINE}\\)`).test(t), `failed line: ${t.slice(0, 300)}`);
     });
 
     await check(`${tag} chart y-axis 0/25/50/75`, async () => {
@@ -216,6 +216,74 @@ async function openOverview(browser, vp, opts = {}) {
         expect((await page.locator(sel).count()) === 0, `${sel} shown`);
       }
       expect(/No goal set/.test(await page.locator('.v3-hero2').innerText()), 'no "Set a goal" prompt');
+    });
+    await ctx.close();
+  }
+
+  // Headline score: answers that named the brand / answers that came back.
+  // Failed answers are not in the total, and the hero says how many failed.
+  {
+    const { ctx, page } = await openOverview(browser, VIEWPORTS[0], { reducedMotion: 'reduce' });
+    await check('[1440] headline score = named / answers that came back, failed shown', async () => {
+      const b = await page.request.get(BASE + '/api/brands/seed_brand_1');
+      const runs = (((await b.json()).brand || {}).runs || []).filter(r => !r.watchdogReap && !r.emergencySave);
+      const t = r => new Date(r.time || r.date || 0).getTime();
+      const last = runs.sort((x, y) => t(x) - t(y))[runs.length - 1];
+      const rows = last.allResults || [];
+      const failed = rows.filter(r => r.error || (typeof r.errorMessage === 'string' && r.errorMessage)).length;
+      const answered = rows.length - failed;
+      const found = rows.filter(r => !(r.error || r.errorMessage) && r.mentioned).length;
+      const want = Math.round((found / answered) * 100);
+      expect(failed > 0, 'seed has no failed answers');
+      expect(want !== Math.round((found / rows.length) * 100), 'seed does not tell the two rules apart');
+      const score = page.locator('[data-testid="v3-hero-score"]');
+      expect((await score.getAttribute('aria-label')) === `${want}%`, `hero ${await score.getAttribute('aria-label')}, want ${want}% (${found}/${answered})`);
+      const hero = await page.locator('.v3-hero2').innerText();
+      expect(hero.includes(`AI names you in ${found} of ${answered} answers`), `headline: ${hero.slice(0, 200)}`);
+      const fail = await page.locator('[data-testid="v3-hero-failed"]').innerText();
+      expect(fail.startsWith(`${failed} answers failed and are not counted`), `failed line: ${fail}`);
+    });
+    await ctx.close();
+  }
+
+  // Every answer of the scan failed: "No answers in this scan", never 0%.
+  // The brand JSON is changed in the browser only; stored data is untouched.
+  {
+    const ctx = await browser.newContext({ viewport: VIEWPORTS[0], storageState: storageState || undefined });
+    await ctx.addInitScript(() => { try { localStorage.setItem('cookie-consent', 'accepted'); } catch { /* */ } });
+    await ctx.addCookies([{ name: 'lvx_ui', value: 'v3', url: BASE }]);
+    const page = await ctx.newPage();
+    await page.route(/\/api\/brands\/[^/]+\/(run|scan|audit|fixes\/scan)/, (route, req) => req.method() === 'GET'
+      ? route.continue()
+      : route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"e2e: blocked"}' }));
+    const failAll = (brand) => {
+      const runs = (brand && brand.runs) || [];
+      const t = r => new Date(r.time || r.date || 0).getTime();
+      const last = [...runs].sort((x, y) => t(x) - t(y))[runs.length - 1];
+      if (last && Array.isArray(last.allResults)) {
+        last.allResults = last.allResults.map(r => ({ ...r, mentioned: false, error: true, errorMessage: 'HTTP 401 quota' }));
+        last.totalM = 0;
+        last.sov = 0;
+        for (const p of Object.values(last.platforms || {})) if (p && typeof p === 'object') { p.mentions = 0; p.errors = p.total || p.queries || 0; p.sov = 0; }
+      }
+    };
+    await page.route(/\/api\/brands(\/seed_brand_1)?(\?.*)?$/, async (route, req) => {
+      if (req.method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      const json = await res.json();
+      if (json.brand && json.brand.id === 'seed_brand_1') failAll(json.brand);
+      if (Array.isArray(json.brands)) json.brands.filter(x => x.id === 'seed_brand_1').forEach(failAll);
+      await route.fulfill({ response: res, json });
+    });
+    await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('[data-testid="v3-hero-score"]', { timeout: 30000 });
+    await page.waitForTimeout(800);
+    await check('[1440] all answers failed shows "No answers in this scan", not 0%', async () => {
+      const score = await page.locator('[data-testid="v3-hero-score"]').innerText();
+      expect(/No answers in this scan/.test(score), `hero: ${score}`);
+      const hero = await page.locator('.v3-hero2').innerText();
+      expect(!/(^|\s)0\s*%/.test(hero), `0% shown: ${hero.slice(0, 300)}`);
+      expect(/\d+ answers failed and are not counted/.test(hero), `failed line: ${hero.slice(0, 300)}`);
     });
     await ctx.close();
   }

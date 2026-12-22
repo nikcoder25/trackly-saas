@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { PLATFORM_COLORS, getPlanPlatforms } from '@/lib/constants';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBrandData } from '@/hooks/useBrandData';
+import { scoreRun, scoreEngine, failedAnswersNote, formatScore } from '@/lib/run-sov';
 
 import { KpiCardsSkeleton, CardsSkeleton } from '@/components/dashboard/Skeleton';
 import {
@@ -102,7 +103,8 @@ export default function PlatformsPage() {
         const n = normPlatform(pd);
         stats[name].totalCalls += n.total;
         stats[name].totalErrors += n.errors;
-        stats[name].sovHistory.push(n.sov);
+        const es = scoreEngine(run as Record<string, unknown>, name);
+        if (es.sov != null) stats[name].sovHistory.push(es.sov);
       });
     });
     return stats;
@@ -115,15 +117,20 @@ export default function PlatformsPage() {
     return pd !== undefined && pd !== null && healthStatus(pd).label === 'Healthy';
   }).length;
   const totalErrors = Object.values(platformData).reduce((s, pd) => s + normPlatform(pd).errors, 0);
-  const totalMentions = Object.values(platformData).reduce((s, pd) => s + normPlatform(pd).mentions, 0);
-  const totalQueries = Object.values(platformData).reduce((s, pd) => s + normPlatform(pd).total, 0);
-  const overallSov = totalQueries > 0 ? Math.round((totalMentions / totalQueries) * 100) : 0;
+  // Shared score rule (run-sov): named / answers that came back.
+  const overallScore = latestRun ? scoreRun(latestRun as Record<string, unknown>) : null;
+  const totalMentions = overallScore?.found ?? 0;
+  const totalQueries = overallScore?.answered ?? 0;
+  const overallNote = overallScore ? failedAnswersNote(overallScore) : '';
   const totalPlatforms = planPlatforms.length;
 
   // Best & worst performing platform
   const ranked = planPlatforms
-    .map(name => ({ name, ...normPlatform(platformData[name]) }))
-    .filter(p => p.total > 0)
+    .map(name => {
+      const es = latestRun ? scoreEngine(latestRun as Record<string, unknown>, name) : null;
+      return { name, ...normPlatform(platformData[name]), sov: es?.sov ?? 0, answered: es?.answered ?? 0 };
+    })
+    .filter(p => p.answered > 0)
     .sort((a, b) => b.sov - a.sov);
   const best = ranked[0] || null;
   const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
@@ -155,8 +162,8 @@ export default function PlatformsPage() {
         <KPIRail items={[
           { k: 'Active engines', v: `${activePlatforms}/${totalPlatforms}` },
           { k: 'Healthy', v: `${healthyCount}`, info: `of ${activePlatforms} active` },
-          { k: 'Overall SOV', v: `${overallSov}`, suffix: '%', term: 'sov', info: `${totalMentions} of ${totalQueries}` },
-          { k: 'Mentions', v: `${totalMentions}`, term: 'mention', info: `of ${totalQueries}` },
+          { k: 'Overall SOV', v: overallScore && overallScore.sov != null ? `${overallScore.sov}` : (overallScore && overallScore.asked > 0 ? formatScore(overallScore) : '0'), suffix: overallScore && overallScore.sov == null && overallScore.asked > 0 ? '' : '%', term: 'sov', info: `${totalMentions} of ${totalQueries} answers${overallNote ? `. ${overallNote}` : ''}` },
+          { k: 'Mentions', v: `${totalMentions}`, term: 'mention', info: `of ${totalQueries} answers` },
           { k: 'Errors', v: `${totalErrors}`, danger: totalErrors > 0, info: totalErrors === 0 ? 'none' : 'total' },
         ]} />
 
@@ -173,6 +180,7 @@ export default function PlatformsPage() {
             const tile = platformTileFor(name);
             const raw = platformData[name];
             const n = normPlatform(raw);
+            const es = latestRun ? scoreEngine(latestRun as Record<string, unknown>, name) : null;
             const hasData = raw !== undefined && raw !== null;
             const health = healthStatus(raw);
             const stats = platformStats[name];
@@ -203,10 +211,13 @@ export default function PlatformsPage() {
                   <div className="plat-grid">
                     <div>
                       <div className="eyebrow">Share of voice</div>
-                      <div className="kpi-v mono" style={{ fontSize: 22 }}>{n.sov}<i>%</i></div>
+                      {es && es.sov == null && es.asked > 0
+                        ? <div className="kpi-v mono" style={{ fontSize: 14 }}>No answers in this scan</div>
+                        : <div className="kpi-v mono" style={{ fontSize: 22 }}>{es?.sov ?? n.sov}<i>%</i></div>}
                       {sovHistory.length >= 2
                         ? <Spark data={sovHistory} width={140} height={28} color={color} fill />
-                        : <div className="mono" style={{ fontSize: 11, color: 'var(--mute)' }}>{n.mentions} mention{n.mentions === 1 ? '' : 's'} / {n.total} responses</div>}
+                        : <div className="mono" style={{ fontSize: 11, color: 'var(--mute)' }}>{es?.found ?? n.mentions} mention{(es?.found ?? n.mentions) === 1 ? '' : 's'} / {es?.answered ?? n.total} answers</div>}
+                      {es && es.failed > 0 && <div className="mono" style={{ fontSize: 11, color: 'var(--mute)' }}>{failedAnswersNote(es)}</div>}
                     </div>
                     <div>
                       <div className="eyebrow">Success rate</div>

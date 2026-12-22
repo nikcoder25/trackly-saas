@@ -90,6 +90,12 @@ describe('Overview data for a scan where two engines failed', () => {
     expect(Object.keys(data.grid?.[0].engines || {}).sort()).toEqual([...engines, 'Perplexity', 'Grok'].sort());
     expect(data.engines?.map(e => e.name)).toHaveLength(7);
     expect(data.engines?.filter(e => e.state === 'no-answers').map(e => e.name)).toEqual(['Perplexity', 'Grok']);
-    expect(data.answersTotal).toBe(140);
+    // Shared rule: failed answers are not in the total.
+    expect(data.answersTotal).toBe(100);
+    expect(data.answersFailed).toBe(40);
+  });
+  it('the headline score is named / answers that came back (45 of 100)', () => {
+    expect(data.sov).toBe(45);
+    expect(data.score).toMatchObject({ found: 45, answered: 100, failed: 40, asked: 140, sov: 45 });
   });
 });

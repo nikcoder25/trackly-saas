@@ -11,7 +11,7 @@ import { useBrandData } from '@/hooks/useBrandData';
 import { friendlyCompetitorName as friendlyName } from '@/lib/parser';
 import { isRedirectCitationHost } from '@/lib/citation-hosts';
 import { isNonCompetitorHost, normalizeCompetitorHost } from '@/lib/non-competitor-hosts';
-import { computeShareOfVoice, formatCountWithRate } from '@/lib/run-sov';
+import { computeShareOfVoice, formatCountWithRate, failedAnswersNote } from '@/lib/run-sov';
 import { Card, PageHead, Badge, Bar, StackBar, Spark } from '@/app/dashboard-v2/ui';
 
 const COMP_COLORS = ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ec4899', '#14b8a6', '#6366f1', '#ef4444'];
@@ -23,6 +23,7 @@ interface CompetitorStatsData {
   competitors: CompetitorStat[];
   platforms: Record<string, { total: number; competitors: Record<string, number> }>;
   totalQueries: number;
+  failedQueries?: number;
   brandMentions: number;
   brandPercentage: number;
   brandTrend?: number[];
@@ -108,6 +109,7 @@ export default function CompetitorsPage() {
 
   // Use API data for stats (aggregated across all runs in last 30 days)
   const totalQueries = compStatsData?.totalQueries || 0;
+  const failedNote = failedAnswersNote({ failed: compStatsData?.failedQueries || 0 });
   const hasData = compStatsData?.hasData || false;
 
   // Build compStats map from API data
@@ -404,8 +406,9 @@ export default function CompetitorsPage() {
             title="Share of Voice"
             info="sov"
             lede="Each brand's share of all mentions in AI answers, across all engines. Shares add up to 100%. Your bar is highlighted."
-            right={<span className="mono dim" style={{ fontSize: 11 }}>30D · {totalQueries} QUERIES</span>}
+            right={<span className="mono dim" style={{ fontSize: 11 }}>30D · {totalQueries} ANSWERS</span>}
           >
+            {failedNote && <p className="dim" style={{ fontSize: 12, margin: '0 0 10px' }}>{failedNote}.</p>}
             <StackBar items={leaderboard.filter(c => c.sov > 0).map(c => ({ label: c.name, value: c.sov, color: c.color }))} height={32} />
             <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', fontSize: 11, fontFamily: 'var(--mono)', color: 'var(--mute)' }}>
               {leaderboard.map(c => (

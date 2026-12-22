@@ -26,6 +26,6 @@ describe('getBrandAiVisibility', () => {
   it('recomputes SOV from results when stored sov is 0', async () => {
     dbState.data = { runs: [{ sov: 0, date: '2026-06-20', allResults: [{ mentioned: true }, { mentioned: false }, { error: true }] }] };
     const snap = await getBrandAiVisibility('b1');
-    expect(snap?.sov).toBe(33); // 1 of 3 answers named (the failed one counts as not named)
+    expect(snap?.sov).toBe(50); // 1 of 2 answers that came back (the failed one is not counted)
   });
 });

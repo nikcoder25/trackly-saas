@@ -4,7 +4,7 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
 import { getEffectivePlan } from '@/lib/constants';
 import { generateReport, reportFilename } from '@/lib/pdf-report';
-import { normalizeBrandRunScores } from '@/lib/run-sov';
+import { normalizeBrandRunScores, scoreRun } from '@/lib/run-sov';
 import { ensureReportSchema, recordReport } from '@/lib/report-builder';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -46,7 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
 
-    // Older runs stored a score that left failed answers out of the total.
+    // Scores are rebuilt on read with the shared rule (run-sov).
     const brand = normalizeBrandRunScores(access.brand as Record<string, unknown>) as Record<string, unknown> & {
       id: string; name?: string;
     };
@@ -76,8 +76,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // toast for the user even though the PDF rendered fine.
     try {
       const brandRec = brand as Record<string, unknown>;
-      const runs = (Array.isArray(brandRec.runs) ? brandRec.runs : []) as { sov?: number }[];
-      const lastSov = runs.length ? Math.round(runs[runs.length - 1].sov || 0) : 0;
+      const runs = (Array.isArray(brandRec.runs) ? brandRec.runs : []) as Record<string, unknown>[];
+      // Shared score rule (run-sov); null when no answer came back.
+      const lastSov = runs.length ? scoreRun(runs[runs.length - 1]).sov : null;
       await ensureReportSchema();
       await recordReport(id, user.id, 'standard', `${brand.name || 'Brand'} - AI Visibility Report`, filename, buffer, { sov: lastSov });
     } catch (recErr) {
