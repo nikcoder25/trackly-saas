@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { PageHead } from '@/app/dashboard-v2/ui';
 import { RT, RankTabs, rtFetch, fmtDay, activityTag, btnPrimary, btnSecondary, cardStyle, inputStyle, labelStyle } from '@/components/rank-tracking/RankUi';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import AlertsV3 from '@/components/rank-tracking/v3/AlertsV3';
 
 type RuleType = 'changes_by' | 'enters_top' | 'leaves_top' | 'gains' | 'loses' | 'new_best' | 'new_worst' | 'ai_mentioned';
 
@@ -289,10 +291,16 @@ function AlertsInner() {
   );
 }
 
-export default function RankAlertsPage() {
+function RankAlertsPageClassic() {
   return (
     <Suspense fallback={null}>
       <AlertsInner />
     </Suspense>
   );
+}
+
+/** v3 shows the client-scoped redesign; classic stays as it was. */
+export default function RankAlertsPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <AlertsV3 /> : <RankAlertsPageClassic />;
 }

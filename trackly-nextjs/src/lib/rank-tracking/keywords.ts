@@ -6,6 +6,7 @@ import { uid } from '@/lib/helpers';
 import { logger } from '@/lib/logger';
 import { ensureRankSchema } from './schema';
 import { normalizeDomain } from './domain';
+import { linkUnlinkedSites } from './brand-scope';
 import { canAddKeywords, addRefusalMessage, monthlyCreditsFor, type Frequency, type AddCheck } from './credits';
 import { creditStatus } from './queries';
 import { resolveLocation, type LocationOption } from './locations';
@@ -25,15 +26,26 @@ export async function ownWebsite(accountId: string, websiteId: string): Promise<
   return r.rows[0] || null;
 }
 
-export async function getOrCreateWebsite(accountId: string, domainInput: string): Promise<{ id: string; domain: string } | null> {
+/**
+ * The account's website for this domain, created when new. A new or
+ * unlinked website is linked to `brandId` when given (the client picked in
+ * the sidebar), else to the brand with the same domain (brand-scope.ts).
+ */
+export async function getOrCreateWebsite(accountId: string, domainInput: string, brandId?: string | null): Promise<{ id: string; domain: string; brandId: string | null } | null> {
   await ensureRankSchema();
   const domain = normalizeDomain(domainInput);
   if (!domain || !domain.includes('.')) return null;
   const r = await pool.query(
-    `INSERT INTO rt_websites (id, account_id, domain) VALUES ($1, $2, $3)
-     ON CONFLICT (account_id, domain) DO UPDATE SET domain = EXCLUDED.domain RETURNING id, domain`,
-    [uid(), accountId, domain]);
-  return r.rows[0];
+    `INSERT INTO rt_websites (id, account_id, domain, brand_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (account_id, domain) DO UPDATE SET brand_id = COALESCE(rt_websites.brand_id, EXCLUDED.brand_id)
+     RETURNING id, domain, brand_id`,
+    [uid(), accountId, domain, brandId || null]);
+  if (!r.rows[0].brand_id) {
+    await linkUnlinkedSites(accountId);
+    const b = await pool.query(`SELECT brand_id FROM rt_websites WHERE id = $1`, [r.rows[0].id]);
+    return { id: r.rows[0].id, domain: r.rows[0].domain, brandId: b.rows[0]?.brand_id ?? null };
+  }
+  return { id: r.rows[0].id, domain: r.rows[0].domain, brandId: r.rows[0].brand_id };
 }
 
 export async function deleteWebsite(accountId: string, websiteId: string): Promise<boolean> {
@@ -64,6 +76,8 @@ export interface AddKeywordsInput {
   checkAi?: boolean;
   /** Check a keyword that names a place ("ai consulting austin") from that place. Default on. */
   localize?: boolean;
+  /** The client the website belongs to (a new or unlinked website is linked to it). */
+  brandId?: string | null;
 }
 
 export type AddKeywordsResult =
@@ -76,7 +90,8 @@ export async function addKeywords(input: AddKeywordsInput): Promise<AddKeywordsR
   if (!words.length) return { ok: false, status: 400, error: 'Add at least one keyword, one per line.' };
   const loc = await resolveLocation(input.location);
   if (!loc) return { ok: false, status: 400, error: 'Pick the city, state or country to check from in the list.' };
-  const site = await getOrCreateWebsite(input.accountId, input.domain);
+  const site = await getOrCreateWebsite(input.accountId, input.domain, input.brandId);
+  if (site && input.brandId && site.brandId !== input.brandId) return { ok: false, status: 403, error: 'That website belongs to another client.' };
   if (!site) return { ok: false, status: 400, error: 'Enter the website domain, like example.com.' };
 
   // Each keyword's location: the place it names, else the one picked.

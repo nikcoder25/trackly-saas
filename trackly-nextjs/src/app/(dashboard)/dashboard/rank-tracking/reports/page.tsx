@@ -4,6 +4,8 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PageHead } from '@/app/dashboard-v2/ui';
 import { RT, RankTabs, rtFetch, btnPrimary, btnSecondary, cardStyle, inputStyle, labelStyle } from '@/components/rank-tracking/RankUi';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ReportsV3 from '@/components/rank-tracking/v3/ReportsV3';
 
 type Format = 'csv' | 'csv_changes' | 'html' | 'html_graphs' | 'pdf' | 'pdf_graphs';
 const FORMATS: { value: Format; label: string }[] = [
@@ -285,10 +287,16 @@ function ReportsInner() {
   );
 }
 
-export default function RankReportsPage() {
+function RankReportsPageClassic() {
   return (
     <Suspense fallback={null}>
       <ReportsInner />
     </Suspense>
   );
+}
+
+/** v3 shows the client-scoped redesign; classic stays as it was. */
+export default function RankReportsPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <ReportsV3 /> : <RankReportsPageClassic />;
 }

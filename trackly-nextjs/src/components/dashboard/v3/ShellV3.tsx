@@ -251,7 +251,8 @@ function SectionTabs() {
   const tabs = v3VisibleTabs(match.section, isAdmin);
   if (tabs.length < 2) return null;
   return (
-    <div className="v3-tabs-wrap" ref={wrapRef}>
+    // Rank tracking keeps its tabs in view while the long keyword list scrolls.
+    <div className={'v3-tabs-wrap' + (match.section.id === 'rankings' ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
       <nav className="v3-tabs" aria-label={match.section.label}>
         {tabs.map(t => (
           <Link key={t.href} href={t.href} className={'v3-tab' + (t.href === match.tab.href ? ' on' : '')}

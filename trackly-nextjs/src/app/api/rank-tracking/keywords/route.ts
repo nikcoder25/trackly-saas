@@ -6,7 +6,8 @@
 import { after } from 'next/server';
 import { logger } from '@/lib/logger';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
-import { rankCaller, jsonBody, str, strList } from '@/lib/rank-tracking/http';
+import { rankCaller, jsonBody, str, strList, brandScope } from '@/lib/rank-tracking/http';
+import { keywordIdsInScope, siteInScope } from '@/lib/rank-tracking/brand-scope';
 import { addKeywords, deleteKeywords, ownWebsite, parseKeywordList, updateKeywords, type BulkUpdate } from '@/lib/rank-tracking/keywords';
 import { startFirstChecks } from '@/lib/rank-tracking/scheduler';
 
@@ -23,10 +24,17 @@ export async function POST(request: Request): Promise<Response> {
     ip: { max: 120, windowMs: 60 * 60 * 1000 },
   });
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter);
+  const scope = await brandScope(request, c);
+  if (scope instanceof Response) return scope;
   const b = await jsonBody(request);
   if (!b) return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   let domain = str(b.domain, 255);
-  if (!domain && typeof b.websiteId === 'string') domain = (await ownWebsite(c.accountId, b.websiteId))?.domain || '';
+  if (typeof b.websiteId === 'string' && b.websiteId) {
+    if (!siteInScope(scope, b.websiteId)) return Response.json({ error: 'Website not found' }, { status: 404 });
+    domain = (await ownWebsite(c.accountId, b.websiteId))?.domain || '';
+  }
+  // A client with no website yet: its own website is the one added.
+  if (scope && !domain) domain = scope.domain;
   const keywords = Array.isArray(b.keywords) ? parseKeywordList(strList(b.keywords).join('\n')) : parseKeywordList(str(b.keywords, 200_000));
   try {
     const r = await addKeywords({
@@ -37,6 +45,7 @@ export async function POST(request: Request): Promise<Response> {
       groupName: str(b.groupName, 80) || null,
       checkAi: b.checkAi === true,
       localize: b.localize !== false,
+      brandId: scope ? scope.brandId : null,
     });
     if (!r.ok) return Response.json({ error: r.error, credit: r.credit }, { status: r.status });
     if (r.added.length) {
@@ -54,8 +63,10 @@ export async function POST(request: Request): Promise<Response> {
 export async function PATCH(request: Request): Promise<Response> {
   const c = await rankCaller(request);
   if (c instanceof Response) return c;
+  const scope = await brandScope(request, c);
+  if (scope instanceof Response) return scope;
   const b = await jsonBody(request);
-  const ids = strList(b?.ids, 5000);
+  const ids = scope ? await keywordIdsInScope(c.accountId, scope, strList(b?.ids, 5000)) : strList(b?.ids, 5000);
   if (!b || !ids.length) return Response.json({ error: 'ids is required' }, { status: 400 });
   const u: BulkUpdate = {};
   if (typeof b.starred === 'boolean') u.starred = b.starred;
@@ -80,8 +91,10 @@ export async function PATCH(request: Request): Promise<Response> {
 export async function DELETE(request: Request): Promise<Response> {
   const c = await rankCaller(request);
   if (c instanceof Response) return c;
+  const scope = await brandScope(request, c);
+  if (scope instanceof Response) return scope;
   const b = await jsonBody(request);
-  const ids = strList(b?.ids, 5000);
+  const ids = scope ? await keywordIdsInScope(c.accountId, scope, strList(b?.ids, 5000)) : strList(b?.ids, 5000);
   if (!ids.length) return Response.json({ error: 'ids is required' }, { status: 400 });
   return Response.json({ deleted: await deleteKeywords(c.accountId, ids) });
 }
