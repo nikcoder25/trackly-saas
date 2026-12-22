@@ -1,0 +1,92 @@
+/* /tools hub only: grouped tool cards in the Livesov site design.
+   Scoped under `.ls`; tokens come from livesov-site.css. Column counts are
+   set per group size so no row ends with a lone card. */
+
+.ls .ls-tool-hero.ls-th-hero { padding-bottom: 24px; }
+
+.ls .ls-th-jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ls .ls-th-jump a {
+  font-family: var(--ls-mono-f); font-size: 13px; color: var(--ls-ink-2);
+  padding: 7px 14px; border: 1px solid var(--ls-line); border-radius: 999px; background: #fff;
+  transition: border-color .15s ease, color .15s ease;
+}
+.ls .ls-th-jump a:hover { border-color: var(--ls-line-2); color: var(--ls-accent-ink); }
+
+.ls .ls-th-body { display: flex; flex-direction: column; gap: 64px; padding-top: 24px; padding-bottom: 72px; }
+.ls .ls-th-group { display: flex; flex-direction: column; gap: 20px; scroll-margin-top: 96px; }
+.ls .ls-th-head { display: flex; flex-direction: column; gap: 6px; }
+.ls .ls-th-h2 { font-size: clamp(26px, 2.6vw, 32px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; color: var(--ls-ink); }
+
+/* Grids: one column on phones; per-size layouts above that. */
+.ls .ls-th-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) {
+  .ls .ls-th-grid.n2, .ls .ls-th-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .ls .ls-th-grid.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .ls .ls-th-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Card: the whole card is one link. */
+.ls .ls-th-card {
+  position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  background: #fff; border: 1px solid var(--ls-line); border-radius: 20px; padding: 24px;
+  color: var(--ls-ink); text-decoration: none;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.ls .ls-th-card:hover { color: var(--ls-ink); border-color: var(--ls-line-2); transform: translateY(-2px); }
+.ls .ls-th-card:focus-visible {
+  outline: 2px solid var(--ls-accent); outline-offset: 3px;
+  box-shadow: 0 0 0 5px var(--ls-accent-tint);
+}
+.ls .ls-th-card:hover .ls-th-go, .ls .ls-th-card:focus-visible .ls-th-go { color: var(--ls-accent); }
+
+.ls .ls-th-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.ls .ls-th-ic {
+  flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--ls-accent-tint);
+  color: var(--ls-accent); display: flex; align-items: center; justify-content: center;
+}
+.ls .ls-th-name { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+.ls .ls-th-name.lg { font-size: clamp(24px, 2.4vw, 30px); letter-spacing: -0.03em; }
+.ls .ls-th-desc { font-size: 15px; line-height: 1.55; color: var(--ls-muted); }
+.ls .ls-th-desc.lg { font-size: 17px; max-width: 520px; }
+.ls .ls-th-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--ls-muted); flex: 1; }
+.ls .ls-th-list li { display: flex; gap: 8px; }
+.ls .ls-th-list li::before { content: '·'; color: var(--ls-accent); font-weight: 700; }
+.ls .ls-th-limit { font-family: var(--ls-mono-f); font-size: 12px; color: var(--ls-subtle); }
+.ls .ls-th-go { margin-top: auto; padding-top: 6px; font-family: var(--ls-mono-f); font-size: 13px; color: var(--ls-accent-ink); }
+
+.ls .ls-th-tag {
+  font-family: var(--ls-mono-f); font-size: 11px; line-height: 1.3; padding: 4px 9px; border-radius: 99px;
+  white-space: nowrap; background: var(--ls-lime-tint); color: var(--ls-lime-ink);
+}
+.ls .ls-th-tag.cap { background: var(--ls-amber-tint); color: var(--ls-amber-ink); }
+.ls .ls-th-tag.acct { background: var(--ls-accent-tint); color: var(--ls-accent-deep); }
+
+/* Featured "Start here" card: full row, two columns on wide screens. */
+.ls .ls-th-feat { padding: 32px; gap: 24px; border-color: #DCDDFB; background: var(--ls-accent-tint-2); }
+.ls .ls-th-feat-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ls .ls-th-feat-title { display: flex; align-items: center; gap: 14px; }
+.ls .ls-th-feat-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ls .ls-th-feat .ls-th-list { font-size: 15px; color: var(--ls-ink-2); }
+.ls .ls-th-start {
+  font-family: var(--ls-mono-f); font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ls-accent-ink);
+}
+@media (min-width: 900px) {
+  .ls .ls-th-feat { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: stretch; gap: 40px; }
+  .ls .ls-th-feat-side { padding-left: 32px; border-left: 1px solid #DCDDFB; justify-content: center; }
+}
+
+@media (max-width: 640px) {
+  .ls .ls-th-body { gap: 48px; }
+  .ls .ls-th-card { padding: 20px; }
+  .ls .ls-th-feat { padding: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls .ls-th-card { transition: none; }
+  .ls .ls-th-card:hover { transform: none; }
+}
