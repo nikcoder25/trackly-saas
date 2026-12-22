@@ -3,6 +3,7 @@
 // to copy or add to the client's report.
 
 import * as React from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { answerState, answerTone, formatShortDate, nameList, quoteFor, toneCounts, PA_TABS } from '@/lib/prompts-answers';
 import { EngineIcon } from './EngineIcon';
@@ -27,6 +28,13 @@ export default function ProofTab() {
   const [busy, setBusy] = React.useState(false);
   const note = useNote();
   React.useEffect(() => { setRunId(''); setEngine(''); setResult(''); setAdded(new Set()); }, [brandId]);
+  // Deep link from a fix's Proof link: ?run=<scan>&engine=<name>.
+  const sp = useSearchParams();
+  React.useEffect(() => {
+    const r = sp?.get('run'); const en = sp?.get('engine');
+    if (r) setRunId(r);
+    if (en) setEngine(en);
+  }, [sp]);
 
   const { data, loading, error, reload } = useAnswers(brandId, runId);
   const names = React.useMemo(() => nameList(data?.brand.name || '', data?.brand.aliases), [data]);

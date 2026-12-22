@@ -258,9 +258,9 @@ function SectionTabs() {
   const tabs = v3VisibleTabs(match.section, isAdmin);
   if (tabs.length < 2) return null;
   return (
-    // Rank tracking, Prompts & answers and Competitors keep their tabs in
-    // view while long lists scroll (one shared .v3-tabs-sticky rule).
-    <div className={'v3-tabs-wrap' + (['rankings', 'prompts', 'competitors'].includes(match.section.id) ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
+    // Rank tracking, Prompts & answers, Competitors and Fixes to make keep
+    // their tabs in view while long lists scroll (one shared .v3-tabs-sticky rule).
+    <div className={'v3-tabs-wrap' + (['rankings', 'prompts', 'competitors', 'fixes'].includes(match.section.id) ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
       <nav className="v3-tabs" aria-label={match.section.label}>
         {tabs.map(t => (
           <Link key={t.href} href={t.href} className={'v3-tab' + (t.href === match.tab.href ? ' on' : '')}

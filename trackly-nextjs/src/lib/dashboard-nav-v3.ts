@@ -68,8 +68,8 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'fixes', label: 'Fixes to make', short: 'Fixes',
     tabs: [
-      { href: '/dashboard/recommendations', label: 'Recommendations' },
-      { href: '/dashboard/accuracy', label: 'Accuracy Monitor' },
+      { href: '/dashboard/recommendations', label: 'To do' },
+      { href: '/dashboard/accuracy', label: 'Facts AI gets wrong' },
     ],
   },
   { id: 'reports', label: 'Reports', tabs: [{ href: '/dashboard/reports', label: 'Reports' }] },
