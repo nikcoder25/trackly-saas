@@ -10,6 +10,7 @@ import { pool } from '@/lib/db';
 import { ensureRankSchema } from './schema';
 import { keywordAiStatus } from './ai';
 import { matchesDomain } from './domain';
+import { publicCheckError } from './errors';
 import { keywordRows, shortCity, usedThisMonthByAccount, type RawKw } from './queries';
 import { canSpendCredits, creditsPerCheck, spendRefusalMessage, type SpendCheck } from './credits';
 import { siteKeywordOrder } from './order';
@@ -87,7 +88,7 @@ export function toSiteKeyword(k: RawKw, ai: import('./ai').AiStatus): RankSiteKe
     checkedAt: k.checked_at ? new Date(k.checked_at).toISOString() : null,
     depth: k.depth,
     pending: !!k.pending_provider,
-    error: k.last_error,
+    error: publicCheckError(k.last_error),
   };
 }
 
