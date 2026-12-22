@@ -192,6 +192,34 @@ async function openOverview(browser, vp, opts = {}) {
     await ctx.close();
   }
 
+  // Goal comes from the brand's own "SOV goal (%)" (seed: 70), never a fixed
+  // number; a brand with no goal shows no goal bar, flag, tick or chart line.
+  {
+    const { ctx, page } = await openOverview(browser, VIEWPORTS[0]);
+    await check('[1440] goal bar and chart line use the brand goal (70)', async () => {
+      const b = await page.request.get(BASE + '/api/brands/seed_brand_1');
+      const want = Number(((await b.json()).brand || {}).goal);
+      expect(want === 70, `brand goal from API ${want}`);
+      expect((await page.locator('.v3-goal2').innerText()).includes(`Goal ${want}%`), 'goal bar label');
+      expect((await page.locator('.v3-chart-goal').innerText()).trim() === `Goal ${want}%`, 'chart goal pill');
+      expect((await page.locator('.v3-score-ring-k').innerText()).includes(`Goal ${want}%`), 'ring key');
+      expect(!/Goal 60%/.test(await page.locator('.v3-main').innerText()), 'fixed 60 shown');
+    });
+    await page.goto(BASE + '/dashboard?brand=seed_brand_2', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="engine-cards"]', { timeout: 30000 });
+    await page.waitForFunction(() => /Aspen Plumbing/.test(document.querySelector('.v3-side-col')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    await check('[1440] brand with no goal hides the goal bar and line', async () => {
+      const side = await page.locator('.v3-side-col .v3-brand-name').first().innerText();
+      expect(/Aspen/.test(side), `brand not switched: ${side}`);
+      for (const sel of ['.v3-goal2', '.v3-chart-goal', '.v3-chart-goal-line', '.v3-ring-goal', '.v3-score-ring-k']) {
+        expect((await page.locator(sel).count()) === 0, `${sel} shown`);
+      }
+      expect(/No goal set/.test(await page.locator('.v3-hero2').innerText()), 'no "Set a goal" prompt');
+    });
+    await ctx.close();
+  }
+
   // Reduced motion: final values at once, no count-up.
   {
     const { ctx, page } = await openOverview(browser, VIEWPORTS[0], { reducedMotion: 'reduce' });

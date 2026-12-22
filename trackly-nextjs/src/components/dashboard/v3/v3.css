@@ -1247,3 +1247,4 @@ html[data-ui="v3"] [role="alert"][aria-live="assertive"] { top: 76px !important;
   .v3 .v3-engines2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .v3 .v3-qfoot .v3-btn { width: 100%; }
 }
+.v3 .v3-goal-none { margin: 14px 0 0; font-size: 14px; color: var(--v3-text-2); }

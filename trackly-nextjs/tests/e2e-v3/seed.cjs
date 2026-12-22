@@ -99,7 +99,8 @@ async function main() {
     [USER_ID, EMAIL, hash],
   );
   const brands = [
-    { id: 'seed_brand_1', name: 'Cool Breeze HVAC', city: 'Denver', website: 'coolbreezehvac.com', runs: 8 },
+    { id: 'seed_brand_1', name: 'Cool Breeze HVAC', city: 'Denver', website: 'coolbreezehvac.com', runs: 8, goal: 70 },
+    // Brand 2 has no SOV goal, so the Overview hides the goal bar and line.
     { id: 'seed_brand_2', name: 'Aspen Plumbing Co', city: 'Boulder', website: 'aspenplumbing.com', runs: 3 },
   ];
   for (const b of brands) {
@@ -110,7 +111,7 @@ async function main() {
     await db.query('DELETE FROM brands WHERE id = $1', [b.id]);
     const runs = Array.from({ length: b.runs }, (_, i) => buildRun(i, b.runs, b.name, b.id === 'seed_brand_1' && i === b.runs - 1 ? FAILED_ENGINE : null));
     const data = {
-      name: b.name, website: b.website, city: b.city, industry: 'HVAC', goal: 60,
+      name: b.name, website: b.website, city: b.city, industry: 'HVAC', ...(b.goal ? { goal: b.goal } : {}),
       description: `${b.name} is a family owned home services company.`,
       queries: QUERIES, competitors: RIVALS, platforms: ENGINES,
       runs, mentions: [], queryStats: {}, sovHistory: runs.map(r => ({ date: r.time, sov: r.sov })),

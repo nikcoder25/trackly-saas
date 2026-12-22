@@ -7,7 +7,6 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useOverviewData, downloadBrandReport, type OverviewFilters } from '@/app/dashboard-v2/pages/overview';
-import { useLS } from '@/app/dashboard-v2/ui';
 import { useBrands } from '@/contexts/BrandContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRun } from '@/contexts/RunContext';
@@ -180,6 +179,7 @@ function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]
 
 /* ─────────────────────────── hero ─────────────────────────── */
 
+/** goal 0 means the brand has no goal: no tick, no key. */
 function ScoreRing({ sov, goal, mentions, total }: { sov: number; goal: number; mentions: number; total: number }) {
   const r = 62, c = 2 * Math.PI * r;
   const frac = Math.max(0, Math.min(1, sov / 100));
@@ -188,18 +188,18 @@ function ScoreRing({ sov, goal, mentions, total }: { sov: number; goal: number; 
   return (
     <div className="v3-score-ring">
       <div className="v3-score-ring-box">
-        <svg width={156} height={156} viewBox="0 0 156 156" role="img" aria-label={`Ring chart: ${sov}% visibility, goal ${goal}%`}>
+        <svg width={156} height={156} viewBox="0 0 156 156" role="img" aria-label={`Ring chart: ${sov}% visibility${goal > 0 ? `, goal ${goal}%` : ''}`}>
           <circle cx={78} cy={78} r={r} fill="none" stroke="var(--v3-track)" strokeWidth={14} />
           {frac > 0 && (
             <circle className="v3-ring-arc" cx={78} cy={78} r={r} fill="none" stroke="var(--v3-accent)" strokeWidth={14} strokeLinecap="round"
               strokeDasharray={`${(frac * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 78 78)"
               style={{ ['--v3-ring-c' as string]: c.toFixed(1) } as React.CSSProperties} />
           )}
-          <path d={`M${p(53)}L${p(72)}`} stroke="var(--v3-ink)" strokeWidth={3} strokeLinecap="round" />
+          {goal > 0 && <path className="v3-ring-goal" d={`M${p(53)}L${p(72)}`} stroke="var(--v3-ink)" strokeWidth={3} strokeLinecap="round" />}
         </svg>
         <div className="v3-score-ring-c"><b>{mentions}</b><span>of {total} answers</span></div>
       </div>
-      <div className="v3-score-ring-k"><i aria-hidden="true" />Goal {goal}%</div>
+      {goal > 0 && <div className="v3-score-ring-k"><i aria-hidden="true" />Goal {goal}%</div>}
     </div>
   );
 }
@@ -237,11 +237,12 @@ function HeroCard({
   failItems: WhyItem[]; failEngines: string[]; accuracy: number | null; positive: number | null; history: HistoryPoint[];
   since: ReturnType<typeof sinceLine>; brandId?: string; brandGoal: number; onSaved: () => void | Promise<void>; showDetail: boolean;
 }) {
-  // Same fallback the classic GoalCard uses when the brand has no saved goal.
-  const [lsGoal, setLsGoal] = useLS('lvx_goal', { target: 30, by: '' });
-  const goal = brandGoal > 0 ? brandGoal : lsGoal.target;
+  // The brand's own "SOV goal (%)" from Brand Setup. No goal set: no bar,
+  // no flag, no ring tick, no chart line. Never a made-up default.
+  const goal = brandGoal > 0 ? brandGoal : 0;
+  const hasGoal = goal > 0;
   const [editing, setEditing] = React.useState(false);
-  const [draft, setDraft] = React.useState<string>(String(goal));
+  const [draft, setDraft] = React.useState<string>(hasGoal ? String(goal) : '');
   const [saving, setSaving] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const toGo = Math.max(0, Math.round(goal - sov));
@@ -249,7 +250,9 @@ function HeroCard({
   const shown = useCountUp(sov);
 
   const save = async () => {
-    const n = Math.max(1, Math.min(100, Math.round(Number(draft)) || goal));
+    const v = Math.round(Number(draft));
+    if (!Number.isFinite(v) || v < 1 || v > 100) { setErr('Enter a goal from 1 to 100'); return; }
+    const n = v;
     setErr(null);
     if (brandId) {
       setSaving(true);
@@ -266,7 +269,6 @@ function HeroCard({
       }
       setSaving(false);
     }
-    setLsGoal({ ...lsGoal, target: n });
     setEditing(false);
   };
 
@@ -308,8 +310,10 @@ function HeroCard({
               <button type="button" className="v3-btn v3-btn-secondary v3-btn-sm" onClick={() => { setEditing(false); setErr(null); }} disabled={saving}>Cancel</button>
               {err && <p className="v3-err">{err}</p>}
             </form>
-          ) : (
+          ) : hasGoal ? (
             <GoalBar sov={sov} goal={goal} toGo={toGo} onEdit={() => { setDraft(String(goal)); setEditing(true); }} />
+          ) : brandId && (
+            <p className="v3-goal-none">No goal set. <button type="button" className="v3-link-btn" onClick={() => { setDraft(''); setEditing(true); }}>Set a goal</button></p>
           )}
           {since && (
             <p className={`v3-since ${since.dir}`}>
@@ -320,7 +324,7 @@ function HeroCard({
         <ScoreRing sov={sov} goal={goal} mentions={mentions} total={total} />
       </div>
       <dl className="v3-hero2-stats">
-        <div><dt>Visibility</dt><dd>{sov}% <small>of {goal}%</small></dd></div>
+        <div><dt>Visibility</dt><dd>{sov}%{hasGoal && <> <small>of {goal}%</small></>}</dd></div>
         <div><dt>Facts right</dt><dd>{accuracy != null ? `${Math.round(accuracy)}%` : <small>Not checked</small>}</dd></div>
         <div><dt>Positive tone</dt><dd>{positive != null ? `${positive}%` : <small>No data</small>}</dd></div>
       </dl>
@@ -512,7 +516,7 @@ function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoi
   }, [history.length]);
   const { pts: pts0, empty } = pointsInRange(history, range);
   const H = 260, padL = 44, padR = 16, padT = 16, padB = 28;
-  const peak = Math.max(goal, ...pts0.map(p => p.sov));
+  const peak = Math.max(goal > 0 ? goal : 0, ...pts0.map(p => p.sov));
   const { max: maxY, ticks } = yAxis(peak);
   const n = pts0.length;
   const x = (i: number) => (n <= 1 ? (padL + W - padR) / 2 : padL + (i / (n - 1)) * (W - padL - padR));
@@ -557,7 +561,7 @@ function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoi
                 <text x={padL - 10} y={y(t) + 4} textAnchor="end" className="v3-chart-tick" data-tick={t}>{t}%</text>
               </g>
             ))}
-            <line x1={padL} x2={W - padR} y1={y(goal)} y2={y(goal)} stroke="var(--v3-ink)" strokeDasharray="5 5" strokeWidth={1.25} opacity={0.55} />
+            {goal > 0 && <line className="v3-chart-goal-line" x1={padL} x2={W - padR} y1={y(goal)} y2={y(goal)} stroke="var(--v3-ink)" strokeDasharray="5 5" strokeWidth={1.25} opacity={0.55} />}
             {n > 1 && <path className="v3-chart-line" d={line} fill="none" stroke="var(--v3-accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
             {pts0.map((p, i) => (i === n - 1 || (showLow && i === lowIdx) || n > 30) ? null
               : <circle key={`${p.t}-${i}`} cx={x(i)} cy={y(p.sov)} r={3.5} fill="var(--v3-accent)" />)}
@@ -568,7 +572,7 @@ function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoi
               ? <text key={`x-${p.t}-${i}`} x={x(i)} y={H - 6} textAnchor={n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="v3-chart-tick">{fmtDay(p.t)}</text>
               : null)}
           </svg>
-          <span className="v3-chart-goal" style={{ left: padL + 8, top: y(goal) }}>Goal {goal}%</span>
+          {goal > 0 && <span className="v3-chart-goal" style={{ left: padL + 8, top: y(goal) }}>Goal {goal}%</span>}
           {showLow && <span className="v3-chart-low" style={{ left: x(lowIdx), top: y(pts0[lowIdx].sov) }}>Low {pts0[lowIdx].sov}%</span>}
           {last && <span className="v3-chart-today" style={{ right: Math.max(0, W - x(n - 1) - 12), top: y(last.sov) }}>{last.sov}% {isToday ? 'today' : 'latest'}</span>}
           {hp && <div className="v3-chart-hover" style={{ left: x(hover as number), top: y(hp.sov) - 14 }}><b>{hp.sov}%</b>{fmtDay(hp.t)}</div>}
@@ -793,7 +797,6 @@ export default function OverviewV3() {
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
   const [range, setRange] = React.useState<Range>('21d');
-  const [lsGoal] = useLS('lvx_goal', { target: 30, by: '' });
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const { user } = useAuth();
   const hello = greeting(user?.name);
@@ -881,7 +884,6 @@ export default function OverviewV3() {
   const since = sinceLine(rangePts);
 
   const goal = Number(brandRec?.goal) || 0;
-  const chartGoal = goal > 0 ? goal : Number(lsGoal.target) || 30;
 
   // Wins: only things that are true in the last scan.
   const meIdx = d.competitors.findIndex(c => c.me);
@@ -894,7 +896,7 @@ export default function OverviewV3() {
   if (meIdx === 0 && leadsRivals(d.competitors)) wins.push({ icon: 'trophy', text: `#1 of ${d.competitors.length} against your rivals` });
   if (won > 0) wins.push({ icon: 'check-circle', text: `${plural(won, 'buyer question')} won` });
   if (d.accuracyRate != null && Math.round(d.accuracyRate) >= 90) wins.push({ icon: 'check-circle', text: `Facts right ${Math.round(d.accuracyRate)}%` });
-  if (d.sov > 0 && d.sov >= chartGoal) wins.push({ icon: 'target', text: `Goal of ${chartGoal}% hit` });
+  if (goal > 0 && d.sov >= goal) wins.push({ icon: 'target', text: `Goal of ${goal}% hit` });
 
   return (
     <div className="v3-page v3-ov">
@@ -940,7 +942,7 @@ export default function OverviewV3() {
 
       {engines.length > 0 && <EngineCards engines={engines} showDetail={isAdmin} />}
 
-      <SovChart history={history} goal={chartGoal} range={range} setRange={setRange} sov={d.sov} />
+      <SovChart history={history} goal={goal} range={range} setRange={setRange} sov={d.sov} />
 
       <div className="v3-ov-pair">
         <RankCard rows={d.competitors} website={d.website} />
