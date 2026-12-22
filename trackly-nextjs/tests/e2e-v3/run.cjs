@@ -235,7 +235,7 @@ async function actions(browser, width) {
     const req = waitReq(page, r => r.method() === 'POST' && /\/api\/brands\/[^/]+\/run\?/.test(r.url()));
     if (UI === 'v3') {
       if (phone) await page.locator('.v3-topbar button[aria-controls="v3-drawer"]').click();
-      await page.locator(phone ? '#v3-drawer' : '.v3-side-col').getByRole('button', { name: /Scan all engines now/ }).click();
+      await page.locator(phone ? '#v3-drawer' : '.v3-side-col').getByRole('button', { name: /Scan (all engines )?now/ }).click();
     } else {
       if (width < 1024) await page.locator('.lvx-hamburger').click();
       await page.locator(width < 1024 ? '#lvx-drawer .sb-run' : '.lvx-shell .sb-run').click();
@@ -260,7 +260,7 @@ async function actions(browser, width) {
       return `${total}|${await rows.count()}|${(await rows.allInnerTexts()).join('\n').slice(0, 2000)}`;
     };
     const before = await snapshot();
-    await page.getByRole('button', { name: 'NOT MENTIONED', exact: true }).first().click();
+    await page.getByRole('button', { name: /^not mentioned$/i }).first().click();
     await page.waitForTimeout(600);
     const after = await snapshot();
     const body = await page.locator(MAIN).innerText();
@@ -268,7 +268,7 @@ async function actions(browser, width) {
   });
 
   await step(`${tag} Mentions export downloads a CSV`, async () => {
-    await page.getByRole('button', { name: 'ALL', exact: true }).first().click();
+    await page.getByRole('button', { name: /^all$/i }).first().click();
     const dl = page.waitForEvent('download', { timeout: 10000 });
     await page.getByRole('button', { name: /Export CSV/ }).first().click();
     const d = await dl;
