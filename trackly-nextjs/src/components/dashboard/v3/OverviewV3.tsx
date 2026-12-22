@@ -1,119 +1,241 @@
 'use client';
 // v3 Overview. Every figure comes from useOverviewData (the same hook the
-// classic Overview uses) plus the open-recommendations list; nothing here is
-// invented. Sections that have no backing data show a short empty state.
+// classic Overview uses), the open and done recommendations, and the brand's
+// own settings; nothing here is invented. Sections that have no backing data
+// show a short empty state.
 
 import * as React from 'react';
 import Link from 'next/link';
 import { useOverviewData, downloadBrandReport, type OverviewFilters } from '@/app/dashboard-v2/pages/overview';
-import { PLATFORMS, useLS } from '@/app/dashboard-v2/ui';
+import { useLS } from '@/app/dashboard-v2/ui';
 import { useBrands } from '@/contexts/BrandContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRun } from '@/contexts/RunContext';
 import { useToast } from '@/components/dashboard/Toast';
-import { getPlanPlatforms } from '@/lib/constants';
+import { getPlanPlatforms, PLATFORM_COLORS } from '@/lib/constants';
 import { V3Icon } from './icons';
-import { useOpenRecommendations } from './hooks';
+import { useOpenRecommendations, RECS_UPDATED_EVENT } from './hooks';
 import { leadsRivals } from '@/lib/rival-standing';
 import { promptStatus, WINNING_RATE } from '@/lib/prompt-status';
+import {
+  ALL_ENGINES, applyEngineAccess, bestEngine, engineStateLabel, trackedEngines, weakestEngine,
+  type EngineSummary,
+} from '@/lib/engine-status';
+import {
+  type Range, type HistoryPoint, type MoveRec,
+  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, cleanDomain, rivalLabel, todaysMoves, listShort,
+} from './overview-model';
 
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
-const ENGINE_NAMES = PLATFORMS.map(p => p.name);
-
-type Range = '7d' | '21d' | '90d';
-const RANGE_DAYS: Record<Range, number> = { '7d': 7, '21d': 21, '90d': 90 };
-
-function hostOf(raw?: string | null): string {
-  if (!raw) return '';
-  try { return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.replace(/^www\./, '').toLowerCase(); }
-  catch { return ''; }
-}
+const QUESTIONS_SHOWN = 7;
 
 function pts(n: number) { return `${n} point${Math.abs(n) === 1 ? '' : 's'}`; }
 function plural(n: number, word: string) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
-/** Oxford-free list: "ChatGPT, Claude and Gemini". */
-function listNames(names: string[]) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/* ─────────────────────────── motion ─────────────────────────── */
+
+// The score counts up once per visit, not on every brand switch or re-mount.
+let countedThisVisit = false;
+
+function useCountUp(target: number, ms = 800): number {
+  const [v, setV] = React.useState(() => (countedThisVisit ? target : 0));
+  React.useEffect(() => {
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (countedThisVisit || reduced || typeof requestAnimationFrame === 'undefined') {
+      countedThisVisit = true;
+      setV(target);
+      return;
+    }
+    countedThisVisit = true;
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / ms);
+      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); setV(target); };
+  }, [target, ms]);
+  return v;
 }
 
 /* ─────────────────────────── small parts ─────────────────────────── */
 
-/** Change since the last scan: ▲ green, ▼ red, flat grey. */
-function Delta({ v, first, sm, unit = 'pts' }: { v: number; first?: boolean; sm?: boolean; unit?: string }) {
+/** Change since the last scan: up green, down red, flat grey. */
+function Delta({ v, first, sm }: { v: number; first?: boolean; sm?: boolean }) {
   if (first) return <span className={'v3-delta' + (sm ? ' sm' : '')}>First scan</span>;
   const dir = v > 0 ? 'up' : v < 0 ? 'down' : '';
   return (
     <span className={`v3-delta ${dir}${sm ? ' sm' : ''}`} title="Change since your last scan">
       {v > 0 && <V3Icon name="arrow-up" size={sm ? 11 : 13} />}
       {v < 0 && <V3Icon name="arrow-down" size={sm ? 11 : 13} />}
-      {v === 0 ? 'No change' : `${Math.abs(v)} ${unit}`}
+      {v === 0 ? 'No change' : pts(Math.abs(v))}
     </span>
   );
 }
 
-/** Tiny trend line for an engine card. */
-function Spark({ data, color }: { data: number[]; color: string }) {
-  if (data.length < 2) return null;
-  const W = 72, H = 24, max = Math.max(...data, 1), min = Math.min(...data, 0);
-  const x = (i: number) => (i / (data.length - 1)) * W;
-  const y = (v: number) => H - 2 - ((v - min) / Math.max(1, max - min)) * (H - 4);
-  const d = data.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+function deltaText(e: EngineSummary): string {
+  if (!e.hasPrev) return 'First scan';
+  if (e.delta === 0) return 'No change';
+  return `${e.delta > 0 ? 'Up' : 'Down'} ${pts(Math.abs(e.delta))}`;
+}
+
+/** Engine chip: the live app's brand-coloured mark. */
+function EngineMark({ name, size = 24, muted }: { name: string; size?: number; muted?: boolean }) {
+  const color = PLATFORM_COLORS[name] || 'var(--v3-ink)';
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="v3-spark" aria-hidden="true">
-      <path d={d} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={x(data.length - 1)} cy={y(data[data.length - 1])} r={2.5} fill={color} />
+    <span className={'v3-emark' + (muted ? ' muted' : '')} style={{ width: size, height: size, background: muted ? undefined : color }} aria-hidden="true">
+      {name.charAt(0)}
+    </span>
+  );
+}
+
+/** Real per-scan trend for an engine card, full card width. */
+function Spark({ data }: { data: number[] }) {
+  if (data.length < 2) return <div className="v3-espark" aria-hidden="true" />;
+  const lo = Math.max(0, Math.min(...data) - 5);
+  const hi = Math.min(100, Math.max(...data) + 5);
+  const span = Math.max(1, hi - lo);
+  const d = data.map((v, i) => `${i ? 'L' : 'M'}${((i / (data.length - 1)) * 120).toFixed(1)} ${(26 - ((v - lo) / span) * 24).toFixed(1)}`).join('');
+  return (
+    <svg className="v3-espark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
+      <path d={d} fill="none" stroke="var(--v3-accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-const ENGINE_COLOR: Record<string, string> = {
-  chatgpt: '#10A37F', claude: '#D97757', gemini: '#4285F4', perplexity: '#1F8A96', grok: '#1D1D1F',
-};
+/* ─────────────────────────── "See why" popover ─────────────────────────── */
 
-/* ─────────────────────────── rings ─────────────────────────── */
+type WhyItem = { engine: string; text: string; detail?: string };
 
-/** Three concentric progress rings: visibility against goal, facts right,
- *  positive tone. Each closes at 100% of its own target. */
-function Rings({ rings, size = 188 }: { rings: { v: number | null; of: number; color: string; label: string }[]; size?: number }) {
-  const stroke = 16, gap = 4;
-  const label = rings.map(r => `${r.label} ${r.v == null ? 'not measured' : `${r.v}%`}`).join(', ');
+/**
+ * Small popover with the real reason an engine has no answers. Fixed
+ * position so it never widens the page on a phone.
+ */
+function WhyPopover({ items, label = 'See why', showDetail }: { items: WhyItem[]; label?: string; showDetail: boolean }) {
+  const [open, setOpen] = React.useState(false);
+  const [pos, setPos] = React.useState<{ left: number; top: number; width: number } | null>(null);
+  const btn = React.useRef<HTMLButtonElement>(null);
+  const pop = React.useRef<HTMLDivElement>(null);
+  const id = React.useId();
+
+  const place = React.useCallback(() => {
+    const b = btn.current?.getBoundingClientRect();
+    if (!b) return;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(340, vw - 32);
+    const left = Math.max(16, Math.min(b.left, vw - width - 16));
+    const below = b.bottom + 8;
+    const top = below + 220 > vh && b.top > 240 ? Math.max(16, b.top - 8 - (pop.current?.offsetHeight || 200)) : below;
+    setPos({ left, top, width });
+  }, []);
+
+  React.useLayoutEffect(() => { if (open) place(); }, [open, place]);
+  React.useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+      if (e.type === 'pointerdown' && (pop.current?.contains(e.target as Node) || btn.current?.contains(e.target as Node))) return;
+      setOpen(false);
+      if (e.type === 'keydown') btn.current?.focus();
+    };
+    const move = () => place();
+    document.addEventListener('keydown', close);
+    document.addEventListener('pointerdown', close);
+    window.addEventListener('resize', move);
+    window.addEventListener('scroll', move, true);
+    return () => {
+      document.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', close);
+      window.removeEventListener('resize', move);
+      window.removeEventListener('scroll', move, true);
+    };
+  }, [open, place]);
+
   return (
-    <div className="v3-rings">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
-        <g transform={`rotate(-90 ${size / 2} ${size / 2})`} fill="none" strokeWidth={stroke} strokeLinecap="round">
-          {rings.map((ring, i) => {
-            const r = size / 2 - stroke / 2 - i * (stroke + gap);
-            const c = 2 * Math.PI * r;
-            const frac = ring.v == null ? 0 : Math.max(0, Math.min(1, ring.v / Math.max(1, ring.of)));
-            return (
-              <g key={ring.label}>
-                <circle cx={size / 2} cy={size / 2} r={r} stroke={ring.color} opacity={0.16} />
-                {frac > 0 && <circle className="arc" cx={size / 2} cy={size / 2} r={r} stroke={ring.color} strokeDasharray={`${Math.max(0.001, frac * c)} ${c}`} />}
-              </g>
-            );
-          })}
-        </g>
-      </svg>
-    </div>
+    <>
+      <button ref={btn} type="button" className="v3-link-btn v3-why-btn" aria-expanded={open} aria-controls={open ? id : undefined}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(o => !o); }}>
+        {label}
+      </button>
+      {open && (
+        <div ref={pop} id={id} role="dialog" aria-label="Why there are no answers" className="v3-why-pop"
+          style={pos ? { left: pos.left, top: pos.top, width: pos.width } : { visibility: 'hidden' }}>
+          {items.map(it => (
+            <div key={it.engine} className="v3-why-item">
+              <div className="v3-why-head"><EngineMark name={it.engine} size={20} />{it.engine}</div>
+              <p>{it.text}</p>
+              {showDetail && it.detail && <p className="v3-why-detail"><span>Provider said:</span> {it.detail}</p>}
+            </div>
+          ))}
+          <p className="v3-why-foot">Failed answers count as not named in your score until the engine answers again.</p>
+          <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
+        </div>
+      )}
+    </>
   );
 }
 
 /* ─────────────────────────── hero ─────────────────────────── */
 
-/** Scans in a row (newest backwards) where the score held or rose. */
-function streakOf(history: { sov: number }[]): number {
-  let n = 0;
-  for (let i = history.length - 1; i > 0; i--) {
-    if (history[i].sov >= history[i - 1].sov) n++;
-    else break;
-  }
-  return n;
+function ScoreRing({ sov, goal, mentions, total }: { sov: number; goal: number; mentions: number; total: number }) {
+  const r = 62, c = 2 * Math.PI * r;
+  const frac = Math.max(0, Math.min(1, sov / 100));
+  const a = (Math.max(0, Math.min(100, goal)) / 100) * 2 * Math.PI;
+  const p = (rad: number) => `${(78 + rad * Math.sin(a)).toFixed(1)} ${(78 - rad * Math.cos(a)).toFixed(1)}`;
+  return (
+    <div className="v3-score-ring">
+      <div className="v3-score-ring-box">
+        <svg width={156} height={156} viewBox="0 0 156 156" role="img" aria-label={`Ring chart: ${sov}% visibility, goal ${goal}%`}>
+          <circle cx={78} cy={78} r={r} fill="none" stroke="var(--v3-track)" strokeWidth={14} />
+          {frac > 0 && (
+            <circle className="v3-ring-arc" cx={78} cy={78} r={r} fill="none" stroke="var(--v3-accent)" strokeWidth={14} strokeLinecap="round"
+              strokeDasharray={`${(frac * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 78 78)"
+              style={{ ['--v3-ring-c' as string]: c.toFixed(1) } as React.CSSProperties} />
+          )}
+          <path d={`M${p(53)}L${p(72)}`} stroke="var(--v3-ink)" strokeWidth={3} strokeLinecap="round" />
+        </svg>
+        <div className="v3-score-ring-c"><b>{mentions}</b><span>of {total} answers</span></div>
+      </div>
+      <div className="v3-score-ring-k"><i aria-hidden="true" />Goal {goal}%</div>
+    </div>
+  );
 }
 
-function HeroCard({ sov, delta, first, noAnswers, answers, failed = 0, accuracy, positive, history, brandId, brandGoal, onSaved }: {
-  sov: number; delta: number; first: boolean; noAnswers: boolean; answers: string; failed?: number; accuracy: number | null; positive: number | null;
-  history: { t: number; sov: number }[]; brandId?: string; brandGoal: number; onSaved: () => void | Promise<void>;
+function GoalBar({ sov, goal, toGo, onEdit }: { sov: number; goal: number; toGo: number; onEdit: () => void }) {
+  const now = Math.max(0, Math.min(100, sov));
+  const g = Math.max(0, Math.min(100, goal));
+  // Labels that would collide with the flag drop under the bar.
+  const nowBelow = Math.abs(g - now) < 16 || now < 12;
+  const goalLeft = g > 80;
+  return (
+    <div className="v3-goal2">
+      <div className="v3-goal2-top">
+        <span className="v3-goal2-txt">{toGo > 0 ? `${pts(toGo)} to your ${goal}% goal` : <span className="v3-good">Goal of {goal}% reached</span>}</span>
+        <button type="button" className="v3-link-btn" onClick={onEdit}>Edit goal</button>
+      </div>
+      <div className={'v3-goal2-track' + (nowBelow ? ' now-below' : '')} role="img" aria-label={`${sov}% filled, goal flag at ${goal}%`}>
+        <div className="v3-goal2-rail"><i className="v3-fill" style={{ width: `${now}%` }} /></div>
+        <svg className="v3-goal2-flag" width={16} height={32} viewBox="0 0 16 32" aria-hidden="true" style={{ left: `${g}%` }}>
+          <path d="M1 1v30" stroke="var(--v3-ink)" strokeWidth={2} strokeLinecap="round" />
+          <path d="M2 2h12l-3.5 4.5L14 11H2z" fill="var(--v3-ink)" />
+        </svg>
+        <span className={'v3-goal2-g' + (goalLeft ? ' left' : '')} style={goalLeft ? { right: `calc(${100 - g}% + 6px)` } : { left: `calc(${g}% + 20px)` }} aria-hidden="true">Goal {goal}%</span>
+        <span className="v3-goal2-now" style={now >= 12 ? { left: `${now}%` } : { left: 0 }} data-start={now < 12 ? '' : undefined} aria-hidden="true">{sov}% now</span>
+      </div>
+    </div>
+  );
+}
+
+function HeroCard({
+  sov, delta, first, noAnswers, mentions, total, failed, failItems, failEngines, accuracy, positive, history, since,
+  brandId, brandGoal, onSaved, showDetail,
+}: {
+  sov: number; delta: number; first: boolean; noAnswers: boolean; mentions: number; total: number; failed: number;
+  failItems: WhyItem[]; failEngines: string[]; accuracy: number | null; positive: number | null; history: HistoryPoint[];
+  since: ReturnType<typeof sinceLine>; brandId?: string; brandGoal: number; onSaved: () => void | Promise<void>; showDetail: boolean;
 }) {
   // Same fallback the classic GoalCard uses when the brand has no saved goal.
   const [lsGoal, setLsGoal] = useLS('lvx_goal', { target: 30, by: '' });
@@ -122,9 +244,9 @@ function HeroCard({ sov, delta, first, noAnswers, answers, failed = 0, accuracy,
   const [draft, setDraft] = React.useState<string>(String(goal));
   const [saving, setSaving] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
-  const toGo = Math.max(0, Math.round((goal - sov) * 10) / 10);
+  const toGo = Math.max(0, Math.round(goal - sov));
   const streak = streakOf(history);
-  const best = history.length >= 3 && sov > 0 && sov >= Math.max(...history.map(h => h.sov));
+  const shown = useCountUp(sov);
 
   const save = async () => {
     const n = Math.max(1, Math.min(100, Math.round(Number(draft)) || goal));
@@ -149,29 +271,33 @@ function HeroCard({ sov, delta, first, noAnswers, answers, failed = 0, accuracy,
   };
 
   return (
-    <section className="v3-card v3-hero-card v3-rise" aria-labelledby="v3-hero-t">
-      <Rings rings={[
-        { v: sov, of: goal, color: 'var(--v3-accent)', label: 'Visibility toward goal' },
-        { v: accuracy == null ? null : Math.round(accuracy), of: 100, color: 'var(--v3-good-vivid)', label: 'Facts right' },
-        { v: positive, of: 100, color: 'var(--v3-tone)', label: 'Positive tone' },
-      ]} />
-      <div className="v3-hero-copy">
-        <div className="v3-hero-k" id="v3-hero-t">AI visibility</div>
-        <div className="v3-hero-num">
-          <b>{sov}<small>%</small></b>
-          {!noAnswers && <Delta v={delta} first={first} />}
-        </div>
-        <p className="v3-hero-line">
-          {noAnswers ? 'Your last scan returned no answers.' : <>AI names you in <strong>{answers}</strong> answers.{failed > 0 && <> {failed} failed and count as not named.</>}</>}
-        </p>
-
-        <div className="v3-goalbar">
-          <div className="v3-goalbar-top">
-            {editing ? null : (
-              <>
-                <span>{toGo > 0 ? <><b>{pts(toGo)}</b> to your {goal}% goal</> : <b className="v3-good">Goal of {goal}% reached</b>}</span>
-                <button type="button" className="v3-link-btn" onClick={() => { setDraft(String(goal)); setEditing(true); }}>Edit goal</button>
-              </>
+    <section className="v3-card v3-hero2 v3-rise" aria-labelledby="v3-hero-t">
+      <div className="v3-hero2-main">
+        <div className="v3-hero2-copy">
+          <div className="v3-hero2-k">
+            <h2 id="v3-hero-t" className="v3-card-title">AI visibility</h2>
+            {streak >= 2 && (
+              <span className="v3-streak" title="Scans in a row where your score held or rose">
+                <V3Icon name="flame" size={14} />{streak} scans without a drop
+                <span className="v3-streak-dots" aria-hidden="true">{Array.from({ length: Math.min(streak, 7) }, (_, i) => <i key={i} />)}</span>
+              </span>
+            )}
+          </div>
+          <div className="v3-hero-num">
+            <b aria-label={`${sov}%`}>{shown}<small>%</small></b>
+            {!noAnswers && <Delta v={delta} first={first} />}
+          </div>
+          <div className="v3-hero2-lines">
+            <p className="v3-hero-line">
+              {noAnswers ? 'Your last scan returned no answers.' : <>AI names you in <strong>{mentions} of {total}</strong> answers.</>}
+            </p>
+            {failed > 0 && (
+              <p className="v3-hero-fail">
+                {plural(failed, 'answer')} failed{failEngines.length > 0 && ` (${listShort(failEngines)})`}
+                {failItems.length > 0
+                  ? <WhyPopover items={failItems} showDetail={showDetail} />
+                  : <Link href="/dashboard/platforms" className="v3-link">See why</Link>}
+              </p>
             )}
           </div>
           {editing ? (
@@ -183,85 +309,180 @@ function HeroCard({ sov, delta, first, noAnswers, answers, failed = 0, accuracy,
               {err && <p className="v3-err">{err}</p>}
             </form>
           ) : (
-            <div className="v3-bar" role="progressbar" aria-valuenow={Math.min(sov, goal)} aria-valuemin={0} aria-valuemax={goal} aria-label="Progress to goal">
-              <i style={{ width: `${Math.min(100, (sov / Math.max(1, goal)) * 100)}%` }} />
-            </div>
+            <GoalBar sov={sov} goal={goal} toGo={toGo} onEdit={() => { setDraft(String(goal)); setEditing(true); }} />
+          )}
+          {since && (
+            <p className={`v3-since ${since.dir}`}>
+              {since.dir !== 'flat' && <V3Icon name={since.dir === 'up' ? 'arrow-up' : 'arrow-down'} size={14} />}{since.text}
+            </p>
           )}
         </div>
-
-        {(streak >= 2 || best || toGo === 0) && (
-          <div className="v3-badges">
-            {streak >= 2 && <span className="v3-badge streak"><V3Icon name="flame" size={15} />{streak} scans without a drop</span>}
-            {best && <span className="v3-badge best"><V3Icon name="trophy" size={15} />Personal best</span>}
-            {toGo === 0 && <span className="v3-badge goal"><V3Icon name="target" size={15} />Goal hit</span>}
-          </div>
-        )}
+        <ScoreRing sov={sov} goal={goal} mentions={mentions} total={total} />
       </div>
-      <div className="v3-ring-legend">
-        <div><span><i style={{ background: 'var(--v3-accent)' }} />Visibility</span><b>{sov}%<small> of {goal}%</small></b></div>
-        <div><span><i style={{ background: 'var(--v3-good-vivid)' }} />Facts right</span><b>{accuracy != null ? `${Math.round(accuracy)}%` : <small>Not checked</small>}</b></div>
-        <div><span><i style={{ background: 'var(--v3-tone)' }} />Positive tone</span><b>{positive != null ? `${positive}%` : <small>No data</small>}</b></div>
-      </div>
+      <dl className="v3-hero2-stats">
+        <div><dt>Visibility</dt><dd>{sov}% <small>of {goal}%</small></dd></div>
+        <div><dt>Facts right</dt><dd>{accuracy != null ? `${Math.round(accuracy)}%` : <small>Not checked</small>}</dd></div>
+        <div><dt>Positive tone</dt><dd>{positive != null ? `${positive}%` : <small>No data</small>}</dd></div>
+      </dl>
     </section>
   );
 }
 
-/* ─────────────────────────── fixes ─────────────────────────── */
+/* ─────────────────────────── today's moves ─────────────────────────── */
 
-function DoNext() {
+/** Fixes marked done, so a ticked move stays in today's list. */
+function useDoneRecs(brandId?: string) {
+  const [done, setDone] = React.useState<MoveRec[]>([]);
+  const load = React.useCallback(async (signal?: AbortSignal) => {
+    if (!brandId) return;
+    try {
+      const res = await fetch(`/api/brands/${brandId}/recommendations?status=done`, { credentials: 'include', cache: 'no-store', signal });
+      if (!res.ok || signal?.aborted) return;
+      const data = await res.json();
+      if (!signal?.aborted) setDone(Array.isArray(data?.recommendations) ? data.recommendations : []);
+    } catch { /* aborted or offline: keep the last list */ }
+  }, [brandId]);
+  React.useEffect(() => {
+    const ac = new AbortController();
+    setDone([]);
+    load(ac.signal);
+    const h = () => load();
+    window.addEventListener(RECS_UPDATED_EVENT, h);
+    window.addEventListener('livesov:run-complete', h);
+    return () => { ac.abort(); window.removeEventListener(RECS_UPDATED_EVENT, h); window.removeEventListener('livesov:run-complete', h); };
+  }, [load]);
+  return { done, reload: load };
+}
+
+function Moves({ brandId, readOnly }: { brandId?: string; readOnly: boolean }) {
   const { recs, loaded, failed, available, reload } = useOpenRecommendations();
-  const top = recs.slice(0, 4);
+  const { done, reload: reloadDone } = useDoneRecs(brandId);
+  const { toast } = useToast();
+  // Optimistic ticks while the save is in flight.
+  const [pending, setPending] = React.useState<Record<string, 'done' | 'open'>>({});
+  const base = todaysMoves(recs as MoveRec[], done);
+  const moves = base.map(m => (pending[m.id] ? { ...m, status: pending[m.id] } : m));
+  const doneCount = moves.filter(m => m.status === 'done').length;
+
+  const toggle = async (m: MoveRec) => {
+    if (!brandId || readOnly) return;
+    const next = m.status === 'done' ? 'open' : 'done';
+    setPending(p => ({ ...p, [m.id]: next }));
+    try {
+      const res = await fetch(`/api/brands/${brandId}/recommendations`, {
+        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, status: next }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error || `HTTP ${res.status}`);
+      await Promise.all([reload(), reloadDone()]);
+      window.dispatchEvent(new Event(RECS_UPDATED_EVENT));
+    } catch (e) {
+      toast((e as Error).message || 'Could not update this fix', 'error');
+    } finally {
+      setPending(p => { const c = { ...p }; delete c[m.id]; return c; });
+    }
+  };
+
+  const sevLabel = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)} impact`;
+  const firstOpen = moves.find(m => m.status !== 'done');
+
   return (
-    <section className="v3-card v3-fixes v3-rise" aria-labelledby="v3-next-t">
-      <div className="v3-card-head">
-        <div>
-          <h2 id="v3-next-t" className="v3-card-title">Your next moves</h2>
-          <p className="v3-card-sub">{available && recs.length > 0 ? 'Each fix is a reason for AI to name you.' : 'Fixes from your latest scan.'}</p>
-        </div>
-        {available && loaded && recs.length > 0 && <span className="v3-fixes-count" aria-label={`${recs.length} open`}>{recs.length}</span>}
+    <section className="v3-card v3-moves v3-rise" aria-labelledby="v3-next-t">
+      <div className="v3-moves-head">
+        <h2 id="v3-next-t" className="v3-card-title">Today&apos;s {moves.length > 0 ? moves.length : 3} moves</h2>
+        {available && moves.length > 0 && <span className="v3-moves-count">{doneCount} of {moves.length} done</span>}
       </div>
+      {available && moves.length > 0 && (
+        <div className="v3-moves-bar" role="progressbar" aria-label="Moves done" aria-valuemin={0} aria-valuemax={moves.length} aria-valuenow={doneCount}>
+          <i style={{ width: `${(doneCount / moves.length) * 100}%` }} />
+        </div>
+      )}
       {!available ? (
         <div className="v3-fixes-empty"><p>Fix suggestions come with the Starter plan and up.</p></div>
       ) : !loaded ? (
         <p className="v3-empty" aria-busy="true">Loading your fixes…</p>
-      ) : failed && top.length === 0 ? (
+      ) : failed && moves.length === 0 ? (
         <div className="v3-fixes-empty">
           <p>We could not load your fixes.</p>
           <button type="button" className="v3-link-btn" onClick={() => reload()}>Try again</button>
         </div>
-      ) : top.length === 0 ? (
+      ) : moves.length === 0 ? (
         <div className="v3-fixes-empty">
           <span className="v3-done-ico"><V3Icon name="check" size={24} /></span>
           <p><b>All clear.</b> New fixes show up after each scan.</p>
         </div>
       ) : (
-        <ol className="v3-fix-list">
-          {top.map(r => (
-            <li key={r.id}>
-              <Link href={`/dashboard/recommendations#rec-${r.id}`} className="v3-fix-row">
-                <span className="v3-fix-check" aria-hidden="true" />
-                <span className="v3-fix-txt">
-                  <span className="v3-fix-title">{r.title}</span>
-                  <span className={`v3-sev ${r.severity}`}><i />{r.severity.charAt(0).toUpperCase() + r.severity.slice(1)} impact</span>
-                </span>
-                <V3Icon name="chevron-right" size={16} />
-              </Link>
-            </li>
-          ))}
+        <ol className="v3-move-list">
+          {moves.map((m, i) => {
+            const isDone = m.status === 'done';
+            const lead = m === firstOpen;
+            return (
+              <li key={m.id} className={(isDone ? 'done' : '') + (lead ? ' lead' : '')}>
+                <button type="button" className="v3-move-check" aria-pressed={isDone} disabled={readOnly || !!pending[m.id]}
+                  aria-label={isDone ? `Mark move ${i + 1} not done` : `Mark move ${i + 1} done`} onClick={() => toggle(m)}>
+                  <span>{isDone && <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="v3-tick" d="M5 12.5l4.5 4.5L19 7.5" /></svg>}</span>
+                </button>
+                <Link href={`/dashboard/recommendations#rec-${m.id}`} className="v3-move-link">
+                  <span className="v3-move-txt">
+                    <span className="v3-move-title">{m.title}</span>
+                    <span className="v3-move-tags">
+                      {lead && <span className="v3-tag accent">Start here</span>}
+                      <span className={`v3-tag sev-${m.severity}`}>{sevLabel(m.severity)}</span>
+                    </span>
+                  </span>
+                  <V3Icon name="chevron-right" size={16} />
+                </Link>
+              </li>
+            );
+          })}
         </ol>
       )}
-      <Link href={available ? '/dashboard/recommendations' : '/dashboard/account'} className="v3-btn v3-btn-tinted v3-btn-block">
-        {available ? (recs.length > top.length ? `See all ${recs.length} fixes` : 'Open fixes') : 'See plans'}
+      <Link href={available ? '/dashboard/recommendations' : '/dashboard/account'} className="v3-btn v3-btn-secondary v3-btn-block">
+        {available ? (recs.length > moves.length ? `Open all ${recs.length} fixes` : 'Open fixes') : 'See plans'}
       </Link>
+    </section>
+  );
+}
+
+/* ─────────────────────────── engines ─────────────────────────── */
+
+function EngineCards({ engines, showDetail }: { engines: EngineSummary[]; showDetail: boolean }) {
+  const best = bestEngine(engines);
+  return (
+    <section aria-labelledby="v3-eng-t" className="v3-block">
+      <div className="v3-block-head">
+        <h2 id="v3-eng-t" className="v3-card-title">By AI engine</h2>
+        <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
+      </div>
+      <div className="v3-engines2" data-testid="engine-cards">
+        {engines.map(e => {
+          if (e.state !== 'ok') {
+            return (
+              <div key={e.name} className="v3-ecard none" data-engine={e.name} data-state={e.state}>
+                <div className="v3-ecard-top"><EngineMark name={e.name} muted /><span className="v3-ecard-name">{e.name}</span></div>
+                <div className="v3-ecard-none">{engineStateLabel(e.state)}</div>
+                <WhyPopover items={[{ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }]} showDetail={showDetail} />
+              </div>
+            );
+          }
+          const isBest = best?.name === e.name;
+          return (
+            <Link key={e.name} href="/dashboard/platforms" prefetch={false} className={'v3-ecard' + (isBest ? ' best' : '')} data-engine={e.name} data-state="ok">
+              {isBest && <span className="v3-ecard-best">Best engine</span>}
+              <div className="v3-ecard-top"><EngineMark name={e.name} /><span className="v3-ecard-name">{e.name}</span></div>
+              <div className="v3-ecard-v">{e.sov}%</div>
+              <div className={'v3-ecard-d' + (e.hasPrev && e.delta > 0 ? ' up' : e.hasPrev && e.delta < 0 ? ' down' : '')}>{deltaText(e)}</div>
+              <Spark data={e.spark} />
+            </Link>
+          );
+        })}
+      </div>
     </section>
   );
 }
 
 /* ─────────────────────────── SOV chart ─────────────────────────── */
 
-function SovChart({ history, goal }: { history: { t: number; sov: number }[]; goal: number }) {
-  const [range, setRange] = React.useState<Range>('21d');
-  // Draw at the real pixel width so labels never stretch on phones.
+function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoint[]; goal: number; range: Range; setRange: (r: Range) => void; sov: number }) {
   const boxRef = React.useRef<HTMLDivElement>(null);
   const [W, setW] = React.useState(640);
   React.useEffect(() => {
@@ -277,37 +498,34 @@ function SovChart({ history, goal }: { history: { t: number; sov: number }[]; go
     });
     ro.observe(el);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-  }, []);
-  const cutoff = Date.now() - RANGE_DAYS[range] * 86400_000;
-  const inRange = history.filter(h => h.t >= cutoff);
-  const pts0 = inRange.length > 0 ? inRange : history.slice(-1);
-  const H = 300, padL = 34, padR = 12, padT = 12, padB = 26;
-  const maxY = Math.min(100, Math.max(20, Math.ceil((Math.max(goal, ...pts0.map(p => p.sov)) + 5) / 10) * 10));
-  const t0 = pts0.length > 1 ? pts0[0].t : cutoff;
-  const t1 = pts0.length > 1 ? pts0[pts0.length - 1].t : Date.now();
-  const x = (t: number) => padL + (t1 === t0 ? (W - padL - padR) : ((t - t0) / (t1 - t0)) * (W - padL - padR));
+  }, [history.length]);
+  const { pts: pts0, empty } = pointsInRange(history, range);
+  const H = 260, padL = 44, padR = 16, padT = 16, padB = 28;
+  const peak = Math.max(goal, ...pts0.map(p => p.sov));
+  const { max: maxY, ticks } = yAxis(peak);
+  const n = pts0.length;
+  const x = (i: number) => (n <= 1 ? (padL + W - padR) / 2 : padL + (i / (n - 1)) * (W - padL - padR));
   const y = (v: number) => padT + (1 - v / maxY) * (H - padT - padB);
-  const line = pts0.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.sov).toFixed(1)}`).join(' ');
-  const area = pts0.length > 1 ? `${line} L${x(pts0[pts0.length - 1].t).toFixed(1)},${y(0)} L${x(pts0[0].t).toFixed(1)},${y(0)} Z` : '';
-  const ticks = [0, maxY / 2, maxY];
-  const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const line = pts0.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.sov).toFixed(1)}`).join(' ');
+  const lowIdx = n > 2 ? pts0.reduce((b, p, i) => (p.sov < pts0[b].sov ? i : b), 0) : -1;
+  const showLow = lowIdx >= 0 && lowIdx < n - 1 && pts0[lowIdx].sov < pts0[n - 1].sov;
+  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - padL - padR) / 72))));
+  const isToday = n > 0 && new Date(pts0[n - 1].t).toDateString() === new Date().toDateString();
   const [hover, setHover] = React.useState<number | null>(null);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (pts0.length === 0) return;
+    if (n === 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
     let best = 0;
-    pts0.forEach((p, i) => { if (Math.abs(x(p.t) - px) < Math.abs(x(pts0[best].t) - px)) best = i; });
+    pts0.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
     setHover(best);
   };
   const hp = hover != null ? pts0[hover] : null;
+  const last = n > 0 ? pts0[n - 1] : null;
   return (
     <section className="v3-card v3-chart-card v3-rise" aria-labelledby="v3-chart-t">
       <div className="v3-card-head">
-        <div>
-          <h2 id="v3-chart-t" className="v3-card-title">Share of voice over time</h2>
-          <p className="v3-card-sub">Each point is one scan. Hover to see a scan.</p>
-        </div>
+        <div><h2 id="v3-chart-t" className="v3-card-title">Share of voice over time</h2></div>
         <div className="v3-seg" role="group" aria-label="Chart range">
           {(['7d', '21d', '90d'] as Range[]).map(r => (
             <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'on' : ''} onClick={() => setRange(r)}>
@@ -319,56 +537,51 @@ function SovChart({ history, goal }: { history: { t: number; sov: number }[]; go
       {history.length === 0 ? (
         <p className="v3-empty">Your chart starts after the first scan.</p>
       ) : (
-        <div ref={boxRef} style={{ position: 'relative' }}>
-          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="v3-chart" role="img" aria-label={`Share of voice, ${plural(pts0.length, 'scan')}`}
-            onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-            <defs>
-              <linearGradient id="v3-area" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#5B5BD6" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#5B5BD6" stopOpacity="0" />
-              </linearGradient>
-            </defs>
+        <div ref={boxRef} className="v3-chart-box">
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="v3-chart" role="img"
+            aria-label={`Share of voice, ${plural(n, 'scan')}, latest ${sov}%`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
             {ticks.map(t => (
               <g key={t}>
                 <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} stroke="var(--v3-line-soft)" />
-                <text x={padL - 8} y={y(t) + 4} textAnchor="end" className="v3-chart-tick">{Math.round(t)}</text>
+                <text x={padL - 10} y={y(t) + 4} textAnchor="end" className="v3-chart-tick" data-tick={t}>{t}%</text>
               </g>
             ))}
-            <line x1={padL} x2={W - padR} y1={y(goal)} y2={y(goal)} stroke="var(--v3-good-vivid)" strokeDasharray="4 5" strokeWidth={1.5} />
-            <text x={W - padR} y={y(goal) - 6} textAnchor="end" className="v3-chart-tick" style={{ fill: 'var(--v3-good)' }}>Goal {goal}%</text>
-            {area && <path d={area} fill="url(#v3-area)" />}
-            {pts0.length > 1 && <path d={line} fill="none" stroke="var(--v3-accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round"/>}
-            {pts0.map((p, i) => <circle key={`${p.t}-${i}`} cx={x(p.t)} cy={y(p.sov)} r={pts0.length > 12 ? 0 : 3.5} fill="var(--v3-surface)" stroke="var(--v3-accent)" strokeWidth={2} />)}
-            {hp && <>
-              <line x1={x(hp.t)} x2={x(hp.t)} y1={padT} y2={y(0)} stroke="var(--v3-line-btn)" />
-              <circle cx={x(hp.t)} cy={y(hp.sov)} r={5} fill="var(--v3-accent)" stroke="#fff" strokeWidth={2} />
-            </>}
+            <line x1={padL} x2={W - padR} y1={y(goal)} y2={y(goal)} stroke="var(--v3-ink)" strokeDasharray="5 5" strokeWidth={1.25} opacity={0.55} />
+            {n > 1 && <path className="v3-chart-line" d={line} fill="none" stroke="var(--v3-accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
+            {pts0.map((p, i) => (i === n - 1 || (showLow && i === lowIdx) || n > 30) ? null
+              : <circle key={`${p.t}-${i}`} cx={x(i)} cy={y(p.sov)} r={3.5} fill="var(--v3-accent)" />)}
+            {showLow && <circle cx={x(lowIdx)} cy={y(pts0[lowIdx].sov)} r={4.5} fill="var(--v3-surface)" stroke="#8A8A9A" strokeWidth={2} />}
+            {last && <circle cx={x(n - 1)} cy={y(last.sov)} r={5.5} fill="var(--v3-surface)" stroke="var(--v3-accent)" strokeWidth={3} />}
+            {hp && <line x1={x(hover as number)} x2={x(hover as number)} y1={padT} y2={y(0)} stroke="var(--v3-line-btn)" />}
+            {pts0.map((p, i) => (i % labelEvery === 0 || i === n - 1) && (i === n - 1 || n - 1 - i >= labelEvery)
+              ? <text key={`x-${p.t}-${i}`} x={x(i)} y={H - 6} textAnchor={n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="v3-chart-tick">{fmtDay(p.t)}</text>
+              : null)}
           </svg>
-          {hp && <div className="v3-chart-hover" style={{ left: x(hp.t), top: y(hp.sov) - 10 }}><b>{hp.sov}%</b>{fmtDay(hp.t)}</div>}
-          <div className="v3-chart-x">
-            <span>{fmtDay(pts0[0].t)}</span>
-            {inRange.length === 0 && <span>No scans in this range, showing the latest</span>}
-            <span>{fmtDay(pts0[pts0.length - 1].t)}</span>
-          </div>
+          <span className="v3-chart-goal" style={{ left: padL + 8, top: y(goal) }}>Goal {goal}%</span>
+          {showLow && <span className="v3-chart-low" style={{ left: x(lowIdx), top: y(pts0[lowIdx].sov) }}>Low {pts0[lowIdx].sov}%</span>}
+          {last && <span className="v3-chart-today" style={{ right: Math.max(0, W - x(n - 1) - 12), top: y(last.sov) }}>{last.sov}% {isToday ? 'today' : 'latest'}</span>}
+          {hp && <div className="v3-chart-hover" style={{ left: x(hover as number), top: y(hp.sov) - 14 }}><b>{hp.sov}%</b>{fmtDay(hp.t)}</div>}
+          {empty && <p className="v3-chart-note">No scans in this range, showing the latest.</p>}
         </div>
       )}
     </section>
   );
 }
 
-function RankLadder({ rows, firstScan }: { rows: { name: string; sov: number; d?: number; me?: boolean }[]; firstScan: boolean }) {
+/* ─────────────────────────── rank + sites ─────────────────────────── */
+
+type RivalRowIn = { name: string; sov: number; d?: number; me?: boolean; raw?: string };
+
+function RankCard({ rows, website }: { rows: RivalRowIn[]; website?: string }) {
   const max = Math.max(1, ...rows.map(r => r.sov));
   const meIdx = rows.findIndex(r => r.me);
   const ahead = meIdx > 0 ? rows[meIdx - 1] : null;
-  const gap = ahead ? Math.max(1, ahead.sov - rows[meIdx].sov) : 0;
   const leading = leadsRivals(rows);
+  const labeled = rows.map(r => (r.me ? { name: r.name, domain: cleanDomain(website) } : rivalLabel(r.raw || r.name, r.name)));
   return (
     <section className="v3-card v3-rise" aria-labelledby="v3-rivals-t">
-      <div className="v3-card-head" style={{ marginBottom: 10 }}>
-        <div>
-          <h2 id="v3-rivals-t" className="v3-card-title">Your rank</h2>
-          <p className="v3-card-sub">How often AI named you and each tracked rival in the last scan.</p>
-        </div>
+      <div className="v3-block-head">
+        <h2 id="v3-rivals-t" className="v3-card-title">Your rank</h2>
         <Link href="/dashboard/competitors" className="v3-link">Rivals <V3Icon name="chevron-right" size={14} /></Link>
       </div>
       {rows.length === 0 ? (
@@ -376,27 +589,21 @@ function RankLadder({ rows, firstScan }: { rows: { name: string; sov: number; d?
       ) : (
         <>
           {meIdx >= 0 && (
-            <>
-              <div className="v3-rank-big"><b>#{meIdx + 1}</b><span>of {rows.length}</span></div>
-              <p className="v3-rank-next">
-                {ahead ? <><strong>{pts(gap)}</strong> to pass {ahead.name}.</>
-                  : leading ? <strong className="v3-good">You lead your tracked rivals.</strong>
-                  : null}
-              </p>
-            </>
+            <div className="v3-rank2-big">
+              <b>#{meIdx + 1} of {rows.length}</b>
+              <span>{ahead ? <><strong>{pts(Math.max(1, ahead.sov - rows[meIdx].sov))}</strong> to pass {labeled[meIdx - 1].name}.</> : leading ? 'You lead your tracked rivals.' : 'Tied with your tracked rivals.'}</span>
+            </div>
           )}
-          <ol className="v3-ladder">
+          <ol className="v3-list2">
             {rows.map((r, i) => (
               <li key={`${r.name}-${i}`} className={r.me ? 'me' : ''}>
-                <span className="v3-ladder-n">{i + 1}</span>
-                <span className="v3-ladder-body">
-                  <span className="v3-ladder-name" title={r.name}>{r.me ? `${r.name} (you)` : r.name}</span>
-                  <span className="v3-bar"><i style={{ width: `${(r.sov / max) * 100}%` }} /></span>
+                <span className="v3-list2-n">{i + 1}</span>
+                <span className="v3-list2-body">
+                  <span className="v3-list2-name" title={labeled[i].name}>{labeled[i].name}{r.me && <span className="v3-pill-you">You</span>}</span>
+                  {labeled[i].domain && <span className="v3-list2-sub">{labeled[i].domain}</span>}
                 </span>
-                <span className="v3-ladder-v">
-                  {r.sov}%
-                  {!firstScan && typeof r.d === 'number' && r.d !== 0 && <Delta v={r.d} sm />}
-                </span>
+                <span className="v3-list2-bar" aria-hidden="true">{r.sov > 0 && <i className="v3-fill" style={{ width: `${(r.sov / max) * 100}%` }} />}</span>
+                <span className="v3-list2-v">{r.sov}%</span>
               </li>
             ))}
           </ol>
@@ -406,90 +613,12 @@ function RankLadder({ rows, firstScan }: { rows: { name: string; sov: number; d?
   );
 }
 
-/* ─────────────────────────── questions + sites ─────────────────────────── */
-
-function BuyerQuestions({ grid, engineNames }: { grid: { q: string; engines: Record<string, boolean | null> }[]; engineNames: string[] }) {
-  const [mode, setMode] = React.useState<'win' | 'miss'>('miss');
-  // Columns: only the engines this brand scans. A 2-engine plan should not
-  // see three columns of "no answer" on every row.
-  const inGrid = new Set(grid.flatMap(g => Object.keys(g.engines)));
-  const cols = PLATFORMS.filter(p => engineNames.includes(p.name) || inGrid.has(p.name));
-  const colNames = cols.length > 0 ? cols.map(p => p.name) : ENGINE_NAMES;
-  const shownCols = cols.length > 0 ? cols : PLATFORMS;
-  const rows = grid.map(g => {
-    const answered = colNames.filter(e => g.engines[e] != null);
-    const named = answered.filter(e => g.engines[e]).length;
-    // Same rule as the Query Tracker's status column (see lib/prompt-status).
-    return { ...g, named, answered: answered.length, winning: promptStatus(named, answered.length) === 'winning' };
-  });
-  const shown = rows.filter(r => (mode === 'win' ? r.winning : !r.winning))
-    .sort((a, b) => (mode === 'win' ? b.named - a.named : a.named - b.named));
-  const counts = { win: rows.filter(r => r.winning).length, miss: rows.filter(r => !r.winning).length };
-  return (
-    <section className="v3-card v3-flush v3-rise" aria-labelledby="v3-q-t">
-      <div className="v3-card-head v3-pad">
-        <div>
-          <h2 id="v3-q-t" className="v3-card-title">Buyer questions</h2>
-          <p className="v3-card-sub">Winning means AI named you in at least {WINNING_RATE}% of answers in the last scan.</p>
-        </div>
-        <div className="v3-seg" role="group" aria-label="Question filter">
-          <button type="button" aria-pressed={mode === 'win'} className={mode === 'win' ? 'on' : ''} onClick={() => setMode('win')}>Winning {counts.win}</button>
-          <button type="button" aria-pressed={mode === 'miss'} className={mode === 'miss' ? 'on' : ''} onClick={() => setMode('miss')}>Missing {counts.miss}</button>
-        </div>
-      </div>
-      {shown.length === 0 ? (
-        <p className="v3-empty v3-pad">{mode === 'win' ? 'No questions won yet. Start with the fixes list.' : 'You are winning every tracked question.'}</p>
-      ) : (
-        <div className="v3-table-scroll">
-          <table className="v3-table">
-            <thead>
-              <tr>
-                <th>Question</th>
-                {shownCols.map(p => <th key={p.id} className="c" title={p.name}><abbr title={p.name}>{p.short}</abbr></th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(r => (
-                <tr key={r.q}>
-                  <td className="v3-q">
-                    {/* Link sits under the question so it can never be pushed
-                        past the card edge by a long question. */}
-                    <span className="v3-q-text">{r.q}</span>
-                    <Link className="v3-link v3-q-link" href={`/dashboard/prompt-details?q=${encodeURIComponent(r.q)}`}>
-                      {mode === 'win' ? 'See answers' : 'How to win'} <V3Icon name="arrow-right" size={14} />
-                    </Link>
-                  </td>
-                  {shownCols.map(p => {
-                    const v = r.engines[p.name];
-                    const label = v == null ? 'no answer' : v ? 'named you' : 'did not name you';
-                    return (
-                      <td key={p.id} className="c">
-                        <span className={'v3-edot ' + (v == null ? 'na' : v ? 'yes' : 'no')} title={`${p.name}: ${label}`} aria-hidden="true" />
-                        <span className="v3-sr">{p.name}: {label}</span>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="v3-legend v3-pad">
-        <span><i className="v3-edot yes" />Named you</span>
-        <span><i className="v3-edot no" />Did not</span>
-        <span><i className="v3-edot na" />No answer</span>
-      </div>
-    </section>
-  );
-}
-
 function TrustedSites({ sources, ownHost }: { sources: { d: string; n: number; share: number }[]; ownHost: string }) {
   const rows = sources.slice(0, 5);
   const max = Math.max(1, ...rows.map(r => r.n));
   return (
     <section className="v3-card v3-rise" aria-labelledby="v3-sites-t">
-      <div className="v3-card-head">
+      <div className="v3-block-head v3-block-head-top">
         <div>
           <h2 id="v3-sites-t" className="v3-card-title">Sites AI trusts for your category</h2>
           <p className="v3-card-sub">The domains quoted most in your last scan.</p>
@@ -499,27 +628,111 @@ function TrustedSites({ sources, ownHost }: { sources: { d: string; n: number; s
       {rows.length === 0 ? (
         <p className="v3-empty">No cited sites in the last scan.</p>
       ) : (
-        <ol className="v3-sites">
-          {rows.map(s => {
+        <ol className="v3-list2 v3-sites2">
+          {rows.map((s, i) => {
             const own = !!ownHost && (s.d === ownHost || s.d.endsWith('.' + ownHost));
             return (
-              <li key={s.d} className={own ? 'own' : ''}>
-                <span className={'v3-fav' + (own ? ' own' : '')} aria-hidden="true">{s.d.charAt(0)}</span>
-                <span className="v3-sites-body">
-                  <span className="v3-sites-top">
-                    <span className="v3-sites-dwrap">
-                      <span className="v3-sites-d" title={s.d}>{s.d}</span>
-                      {own && <span className="v3-pill accent">You</span>}
-                    </span>
-                    <span className="v3-sites-count">{s.n} cite{s.n === 1 ? '' : 's'}</span>
-                  </span>
-                  <span className="v3-bar"><i style={{ width: `${(s.n / max) * 100}%` }} /></span>
-                </span>
+              <li key={s.d} className={own ? 'me' : ''}>
+                <span className="v3-list2-n">{i + 1}</span>
+                <span className="v3-list2-body"><span className="v3-list2-name" title={s.d}>{s.d}{own && <span className="v3-pill-you">You</span>}</span></span>
+                <span className="v3-list2-bar" aria-hidden="true"><i className="v3-fill" style={{ width: `${(s.n / max) * 100}%` }} /></span>
+                <span className="v3-list2-v wide">{s.n} cite{s.n === 1 ? '' : 's'}</span>
               </li>
             );
           })}
         </ol>
       )}
+    </section>
+  );
+}
+
+/* ─────────────────────────── buyer questions ─────────────────────────── */
+
+function BuyerQuestions({ grid, engineNames }: { grid: { q: string; engines: Record<string, boolean | null> }[]; engineNames: string[] }) {
+  const [mode, setMode] = React.useState<'win' | 'miss'>('miss');
+  const [all, setAll] = React.useState(false);
+  // Columns: every engine in the score, in the app's order.
+  const inGrid = new Set(grid.flatMap(g => Object.keys(g.engines)));
+  const cols = ALL_ENGINES.filter(e => inGrid.has(e) || (inGrid.size === 0 && engineNames.includes(e)));
+  const rows = grid.map(g => {
+    const answered = cols.filter(e => g.engines[e] != null);
+    const named = answered.filter(e => g.engines[e]).length;
+    // Same rule as the Query Tracker's status column (see lib/prompt-status).
+    return { ...g, named, answered: answered.length, winning: promptStatus(named, answered.length) === 'winning' };
+  });
+  const counts = { win: rows.filter(r => r.winning).length, miss: rows.filter(r => !r.winning).length };
+  const list = rows.filter(r => (mode === 'win' ? r.winning : !r.winning))
+    .sort((a, b) => (mode === 'win' ? b.named - a.named : a.named - b.named));
+  const shown = all ? list : list.slice(0, QUESTIONS_SHOWN);
+  const total = rows.length;
+  return (
+    <section className="v3-card v3-rise" aria-labelledby="v3-q-t">
+      <div className="v3-card-head">
+        <div>
+          <h2 id="v3-q-t" className="v3-card-title">Buyer questions</h2>
+          <p className="v3-card-sub">Winning means AI named you in at least {WINNING_RATE}% of answers in the last scan.</p>
+        </div>
+        <div className="v3-seg" role="group" aria-label="Question filter">
+          <button type="button" aria-pressed={mode === 'win'} className={mode === 'win' ? 'on' : ''} onClick={() => { setMode('win'); setAll(false); }}>Winning {counts.win}</button>
+          <button type="button" aria-pressed={mode === 'miss'} className={mode === 'miss' ? 'on' : ''} onClick={() => { setMode('miss'); setAll(false); }}>Missing {counts.miss}</button>
+        </div>
+      </div>
+      {total > 0 && (
+        <div className="v3-qsum" data-testid="questions-summary">
+          <span className="v3-qsum-t">You win {counts.win} of {plural(total, 'buyer question')}.{counts.miss > 0 ? ` ${counts.miss} to go.` : ''}</span>
+          <span className="v3-qsum-bar" role="img" aria-label={`${counts.win} of ${total} buyer questions won`}><i className="v3-fill" style={{ width: `${(counts.win / total) * 100}%` }} /></span>
+          <span className="v3-qsum-n">{counts.win}/{total}</span>
+        </div>
+      )}
+      {list.length === 0 ? (
+        <p className="v3-empty">{mode === 'win' ? 'No questions won yet. Start with the fixes list.' : 'You are winning every tracked question.'}</p>
+      ) : (
+        <div className="v3-table-scroll">
+          <table className="v3-qtable">
+            <thead>
+              <tr>
+                <th scope="col" className="q">Question</th>
+                {cols.map(e => <th key={e} scope="col" className="c" title={e}><span className="v3-qth"><EngineMark name={e} size={20} /><span>{e}</span></span></th>)}
+                <th scope="col" className="a"><span className="v3-sr">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(r => (
+                <tr key={r.q}>
+                  <th scope="row" className="q">{r.q}</th>
+                  {cols.map(e => {
+                    const v = r.engines[e];
+                    const label = v == null ? 'no answer' : v ? 'named you' : 'did not name you';
+                    return (
+                      <td key={e} className="c">
+                        <span className={'v3-st ' + (v == null ? 'na' : v ? 'yes' : 'no')} role="img" aria-label={`${e}: ${label}`} title={`${e}: ${label}`}>
+                          {v === true && <V3Icon name="check" size={14} />}{v === false && '×'}
+                        </span>
+                      </td>
+                    );
+                  })}
+                  <td className="a">
+                    <Link className="v3-link" href={`/dashboard/prompt-details?q=${encodeURIComponent(r.q)}`}>{mode === 'win' ? 'See answers' : 'How to win'}</Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="v3-qfoot">
+        <div className="v3-qlegend">
+          <span><span className="v3-st yes" aria-hidden="true"><V3Icon name="check" size={14} /></span>Named you</span>
+          <span><span className="v3-st no" aria-hidden="true">×</span>Did not name you</span>
+          <span><span className="v3-st na" aria-hidden="true" />No answer</span>
+          {list.length > 0 && <span>Showing {shown.length} of {list.length}</span>}
+        </div>
+        {list.length > QUESTIONS_SHOWN && (
+          <button type="button" className="v3-btn v3-btn-secondary" onClick={() => setAll(a => !a)} aria-expanded={all}>
+            {all ? 'Show fewer' : `Show all ${list.length}`}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -546,22 +759,35 @@ function greeting(name?: string | null) {
   return first ? `${part}, ${first}` : part;
 }
 
+function Wins({ items }: { items: { icon: 'trophy' | 'check-circle' | 'target' | 'arrow-up'; text: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="v3-wins" aria-label="Wins">
+      <span className="v3-wins-k">Wins</span>
+      {items.map(w => <span key={w.text} className="v3-win"><V3Icon name={w.icon} size={16} />{w.text}</span>)}
+    </div>
+  );
+}
+
 export default function OverviewV3() {
   const { data, loading, error, retry } = useOverviewData(FILTERS);
   const { selectedBrand, selectedBrandLocked, refreshBrands, plan } = useBrands();
-  // The engines this brand actually scans: its own selection, else the plan default.
-  const brandPlatforms = (selectedBrand as Record<string, unknown> | null)?.platforms;
+  const brandRec = selectedBrand as Record<string, unknown> | null;
+  const brandPlatforms = brandRec?.platforms;
   const engineNames: string[] = Array.isArray(brandPlatforms) && brandPlatforms.length > 0
-    ? (brandPlatforms as string[]).filter(p => ENGINE_NAMES.includes(p))
+    ? (brandPlatforms as string[]).filter(p => ALL_ENGINES.includes(p))
     : getPlanPlatforms(plan);
-  const engineList = listNames(engineNames.length > 0 ? engineNames : ENGINE_NAMES);
+  const engineList = listShort(engineNames.length > 0 ? engineNames : ALL_ENGINES, 9);
   const { live, startRun, pct } = useRun();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
+  const [range, setRange] = React.useState<Range>('21d');
   const [lsGoal] = useLS('lvx_goal', { target: 30, by: '' });
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const { user } = useAuth();
   const hello = greeting(user?.name);
+  const isAdmin = user?.role === 'admin';
+  const role = String((brandRec as { role?: unknown } | null)?.role || '');
 
   const download = async () => {
     setBusy(true);
@@ -620,35 +846,50 @@ export default function OverviewV3() {
     );
   }
 
-  // Weakest engine: the lowest real score, flagged only when it sits well
-  // below the rest (at least 10 points and under 60% of their average).
-  const real = d.platforms.filter(p => !p.noData);
-  const sortedEng = [...real].sort((a, b) => a.sov - b.sov);
-  const weakest = sortedEng[0];
-  const othersAvg = real.length > 1 ? real.filter(p => p !== weakest).reduce((s, p) => s + p.sov, 0) / (real.length - 1) : 0;
-  const weakId = weakest && real.length > 1 && othersAvg - weakest.sov >= 10 && weakest.sov < othersAvg * 0.6 ? weakest.id : null;
+  const engines = applyEngineAccess(d.engines || [], trackedEngines(brandPlatforms, plan));
+  const best = bestEngine(engines);
+  const weakest = weakestEngine(engines);
+  const noAnswerEngines = engines.filter(e => e.state !== 'ok');
+  const failEngines = engines.filter(e => e.failed > 0).map(e => e.name);
+  const failItems: WhyItem[] = noAnswerEngines.map(e => ({ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }));
 
   const hasPrev = d.hasPrev ?? d.runCount >= 2;
   const noAnswers = d.answersOk === 0;
   const trendLine = noAnswers
-    ? 'Your last scan returned no answers. Check Platform Status and run it again.'
+    ? 'Your last scan returned no answers. Check Engine details and run it again.'
     : !hasPrev
     ? 'This is your first scan, so there is nothing to compare yet.'
     : d.sovDelta > 0 ? `Up ${pts(d.sovDelta)} since your last scan.`
     : d.sovDelta < 0 ? `Down ${pts(Math.abs(d.sovDelta))} since your last scan.`
     : 'Same as your last scan.';
-  const weakLine = weakest && weakId ? ` ${weakest.name} is your weakest engine at ${weakest.sov}%.` : '';
+  const bestLine = best ? ` ${best.name} names you in ${best.sov}% of answers.` : '';
+  const weakLine = weakest ? ` ${weakest.name} is your weakest at ${weakest.sov}%.` : '';
 
-  const meIdx = d.competitors.findIndex(c => c.me);
-  const rank = meIdx >= 0 && d.competitors.length > 1 ? `#${meIdx + 1} of ${d.competitors.length}` : null;
-  const goal = Number((selectedBrand as Record<string, unknown> | null)?.goal) || 0;
+  const history = d.history || [];
+  const { pts: rangePts } = pointsInRange(history, range);
+  const since = sinceLine(rangePts);
+
+  const goal = Number(brandRec?.goal) || 0;
   const chartGoal = goal > 0 ? goal : Number(lsGoal.target) || 30;
 
+  // Wins: only things that are true in the last scan.
+  const meIdx = d.competitors.findIndex(c => c.me);
+  const grid = d.grid || [];
+  const won = grid.filter(g => {
+    const vals = Object.values(g.engines).filter(v => v != null);
+    return promptStatus(vals.filter(Boolean).length, vals.length) === 'winning';
+  }).length;
+  const wins: { icon: 'trophy' | 'check-circle' | 'target' | 'arrow-up'; text: string }[] = [];
+  if (meIdx === 0 && leadsRivals(d.competitors)) wins.push({ icon: 'trophy', text: `#1 of ${d.competitors.length} against your rivals` });
+  if (won > 0) wins.push({ icon: 'check-circle', text: `${plural(won, 'buyer question')} won` });
+  if (d.accuracyRate != null && Math.round(d.accuracyRate) >= 90) wins.push({ icon: 'check-circle', text: `Facts right ${Math.round(d.accuracyRate)}%` });
+  if (d.sov > 0 && d.sov >= chartGoal) wins.push({ icon: 'target', text: `Goal of ${chartGoal}% hit` });
+
   return (
-    <div className="v3-page">
+    <div className="v3-page v3-ov">
       <Header
         date={today}
-        sub={<>{trendLine}{weakLine}</>}
+        sub={<>{trendLine}{bestLine}{weakLine}</>}
         actions={<>
           <button type="button" className="v3-btn v3-btn-secondary" onClick={download} disabled={busy}>
             <V3Icon name="download" size={16} />{busy ? 'Preparing…' : 'Report'}
@@ -659,67 +900,43 @@ export default function OverviewV3() {
         {hello}
       </Header>
 
+      <Wins items={wins} />
+
       {live.running && <p className="v3-note"><span className="v3-dot live" /> A scan is running. These numbers update as results come in.</p>}
 
-      <div className="v3-row v3-row-2">
+      <div className="v3-ov-top">
         <HeroCard
           sov={d.sov}
           delta={d.sovDelta}
           first={!hasPrev}
           noAnswers={noAnswers}
-          answers={`${d.mentionsOk ?? d.totalM} of ${d.answersTotal ?? d.totalQ}`}
+          mentions={d.mentionsOk ?? d.totalM}
+          total={d.answersTotal ?? d.totalQ}
           failed={d.answersTotal != null && d.answersOk != null ? d.answersTotal - d.answersOk : 0}
+          failEngines={failEngines}
+          failItems={failItems}
           accuracy={d.accuracyRate}
           positive={d.positivePct ?? null}
-          history={d.history || []}
+          history={history}
+          since={since}
           brandId={selectedBrand?.id}
           brandGoal={goal}
           onSaved={refreshBrands}
+          showDetail={isAdmin}
         />
-        <DoNext />
+        <Moves brandId={selectedBrand?.id} readOnly={role === 'viewer'} />
       </div>
 
-      <section aria-labelledby="v3-eng-t" className="v3-block">
-        <div className="v3-block-head">
-          <h2 id="v3-eng-t" className="v3-h2">By AI engine</h2>
-          <Link href="/dashboard/platforms" className="v3-link">Engine details <V3Icon name="chevron-right" size={14} /></Link>
-        </div>
-        <div className="v3-engines">
-          {d.platforms.map(p => {
-            const weak = p.id === weakId;
-            const color = ENGINE_COLOR[p.id] || 'var(--v3-ink)';
-            return (
-              <Link key={p.id} href="/dashboard/platforms" prefetch={false} className={'v3-engine v3-rise' + (weak ? ' weak' : '') + (p.noData ? ' nodata' : '')}>
-                <div className="v3-engine-top">
-                  <span className="v3-engine-name"><span className="v3-engine-logo" style={{ background: color }}>{p.name.charAt(0)}</span>{p.name}</span>
-                  {weak && <span className="v3-pill warn">Weak spot</span>}
-                </div>
-                {p.noData ? (
-                  <div className="v3-engine-v v3-dim">Not scanned</div>
-                ) : (
-                  <>
-                    <div className="v3-engine-v">{p.sov}<small>%</small></div>
-                    <div className="v3-engine-foot">
-                      <Delta v={p.delta} first={!hasPrev} sm />
-                      <Spark data={(p as { spark?: number[] }).spark || []} color={weak ? 'var(--v3-warn-vivid)' : color} />
-                    </div>
-                  </>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+      {engines.length > 0 && <EngineCards engines={engines} showDetail={isAdmin} />}
 
-      <div className="v3-row v3-row-2">
-        <SovChart history={d.history || []} goal={chartGoal} />
-        <RankLadder rows={d.competitors} firstScan={!hasPrev} />
+      <SovChart history={history} goal={chartGoal} range={range} setRange={setRange} sov={d.sov} />
+
+      <div className="v3-ov-pair">
+        <RankCard rows={d.competitors} website={d.website} />
+        <TrustedSites sources={d.sources} ownHost={cleanDomain(d.website).split('/')[0]} />
       </div>
 
-      <div className="v3-row v3-row-2">
-        <BuyerQuestions grid={d.grid || []} engineNames={engineNames} />
-        <TrustedSites sources={d.sources} ownHost={hostOf(d.website)} />
-      </div>
+      <BuyerQuestions grid={grid} engineNames={engineNames} />
     </div>
   );
 }

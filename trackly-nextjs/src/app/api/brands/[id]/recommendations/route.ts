@@ -56,7 +56,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // not declare it and no INSERT in this codebase ever populates it.
     // Selecting it threw `column "category" does not exist`, which the
     // old bare catch swallowed into a 500.
-    let query = `SELECT id, brand_id, prompt, type, title, description, severity, status, playbook_id, payload, created_at
+    let query = `SELECT id, brand_id, prompt, type, title, description, severity, status, playbook_id, payload, created_at, updated_at
                  FROM recommendations WHERE brand_id = $1`;
     const values: unknown[] = [id];
     let idx = 2;

@@ -19,6 +19,8 @@ export interface RivalRow {
   sov: number;
   d: number;
   me?: boolean;
+  /** The competitor as configured (often a domain); absent on the brand's row. */
+  raw?: string;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -99,6 +101,7 @@ export function buildRivalRows(opts: {
   };
   const rivals: RivalRow[] = comps.map(c => ({
     name: label(c),
+    raw: c,
     sov: rates[c],
     d: hasPrev ? rates[c] - (prevRates[c] ?? 0) : 0,
   }));
