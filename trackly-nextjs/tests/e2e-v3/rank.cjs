@@ -103,6 +103,14 @@ async function newPage(browser, vp) {
   await ctx.addCookies([{ name: 'lvx_ui', value: 'v3', url: BASE }]);
   await guard(ctx);
   const page = await ctx.newPage();
+  // One session gets 300 API calls a minute and the sticky-tab checks open
+  // 24 pages in a row on top of the rest, so the session can spend that. A
+  // 429 on /api/brands then reads as "no clients" and the tab never renders.
+  // open() waits out Retry-After and loads the page again (as run.cjs does).
+  page.on('response', r => {
+    if (r.status() !== 429 || !/\/api\//.test(r.url())) return;
+    page.__retryAfter = Math.max(page.__retryAfter || 0, Number(r.headers()['retry-after']) || 10);
+  });
   if (!storageState) {
     const r = await page.request.post(BASE + '/api/auth/login', { data: { email: 'owner@test.dev', password: 'Passw0rd!Passw0rd' }, headers: { Origin: BASE } });
     if (!r.ok()) throw new Error('login failed ' + r.status());
@@ -117,22 +125,19 @@ async function settle(page, id) {
   await page.waitForTimeout(400);
 }
 
-// The suite shares one session across many fast page loads and can pass the
-// app's 300 API calls a minute per session; a 429 on /api/brands then reads
-// as "no brands". When that happens, wait out the window and load again.
 async function open(page, tab, brand) {
-  let wait = 0;
-  const on429 = (r) => { if (r.status() === 429 && /\/api\//.test(r.url())) wait = Math.max(wait, Number(r.headers()['retry-after']) || 60); };
-  page.on('response', on429);
-  try {
+  for (let attempt = 0; ; attempt++) {
+    page.__retryAfter = 0;
     await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    try { await settle(page, tab.id); } catch (e) {
-      if (!wait) throw e;
-      await page.waitForTimeout(wait * 1000 + 500);
-      await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    try {
       await settle(page, tab.id);
+      if (!page.__retryAfter) return;
+    } catch (e) {
+      if (!page.__retryAfter || attempt >= 2) throw e;
     }
-  } finally { page.off('response', on429); }
+    if (attempt >= 2) return;
+    await page.waitForTimeout(Math.min(page.__retryAfter, 65) * 1000);
+  }
 }
 
 const mainText = (page) => page.locator('.v3-main').innerText();

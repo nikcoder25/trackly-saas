@@ -33,13 +33,20 @@ const QUERIES = [
   'polar air pros vs cool breeze hvac',
   'which hvac company in the denver metro area offers the fastest same day emergency furnace and ac repair service',
 ];
+// The second client tracks its own prompts, so a client switch visibly swaps
+// every list (owner rule: a tab shows only the selected client's data).
+const QUERIES_2 = [
+  'best plumber in boulder',
+  'emergency plumber boulder co',
+  'water heater installation boulder',
+];
 const CITES = ['legendoztransportationservicesdetroitmetro.com', 'yelp.com', 'angi.com', 'coolbreezehvac.com', 'reddit.com', 'bbb.org', 'homeadvisor.com', 'google.com'];
 
 // Deterministic pseudo-random so screenshots are stable run to run.
 let seed = 42;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-function buildRun(i, total, brandName, failEngine) {
+function buildRun(i, total, brandName, failEngine, queries = QUERIES) {
   const time = new Date(Date.now() - (total - 1 - i) * 3 * 86400_000 - 2 * 3600_000).toISOString();
   const allResults = [];
   const platforms = {};
@@ -50,16 +57,16 @@ function buildRun(i, total, brandName, failEngine) {
     const base = engine === 'Grok' ? 0.12 : 0.32 + i * 0.03 + (engine === 'ChatGPT' ? 0.1 : 0);
     let m = 0;
     if (engine === failEngine) {
-      for (const q of QUERIES) {
+      for (const q of queries) {
         allResults.push({
           query: q, platform: engine, model: engine.toLowerCase() + '-model', mentioned: false, sentiment: 'neutral',
           competitorMentions: [], citations: [], response: '', error: true, errorMessage: FAILED_MSG,
         });
       }
-      platforms[engine] = { sov: 0, total: QUERIES.length, mentions: 0, errors: QUERIES.length };
+      platforms[engine] = { sov: 0, total: queries.length, mentions: 0, errors: queries.length };
       continue;
     }
-    for (const q of QUERIES) {
+    for (const q of queries) {
       const mentioned = rnd() < base;
       if (mentioned) m++;
       const comps = RIVALS.filter(() => rnd() < 0.35);
@@ -77,7 +84,7 @@ function buildRun(i, total, brandName, failEngine) {
           : `Popular choices include **${comps.join(', ') || 'several local firms'}** [1].`,
       });
     }
-    platforms[engine] = { sov: Math.round((m / QUERIES.length) * 100), total: QUERIES.length, mentions: m, errors: 0 };
+    platforms[engine] = { sov: Math.round((m / queries.length) * 100), total: queries.length, mentions: m, errors: 0 };
   }
   const totalM = allResults.filter(r => r.mentioned).length;
   return {
@@ -87,6 +94,11 @@ function buildRun(i, total, brandName, failEngine) {
   };
 }
 
+async function ensureFanout(db) {
+  await db.query(`CREATE TABLE IF NOT EXISTS prompt_fanout (
+    id TEXT PRIMARY KEY, prompt_run_id TEXT NOT NULL, brand_id TEXT NOT NULL, prompt TEXT NOT NULL,
+    platform TEXT NOT NULL, fanout_query TEXT NOT NULL, position INT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+}
 
 // Sources AI cites: rows in the citations table (one per cited URL per
 // answer), the page's source of truth. Split hosts of one site (m.yelp.com,
@@ -117,7 +129,7 @@ async function seedCitations(db, b) {
   const pool = SOURCE_POOLS[b.id] || [];
   let s = b.id === 'seed_brand_1' ? 7 : 11;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const runs = (await db.query('SELECT id, prompt, platform, created_at FROM prompt_runs WHERE brand_id = $1 ORDER BY id', [b.id])).rows;
+  const runs = (await db.query("SELECT id, prompt, platform, created_at FROM prompt_runs WHERE brand_id = $1 AND success AND id !~ '_h[0-9]+$' ORDER BY id", [b.id])).rows;
   const rows = [];
   runs.forEach((pr, i) => {
     let pos = 0;
@@ -181,7 +193,7 @@ async function main() {
   const brands = [
     { id: 'seed_brand_1', name: 'Cool Breeze HVAC', city: 'Denver', website: 'coolbreezehvac.com', runs: 8, goal: 70 },
     // Brand 2 has no SOV goal, so the Overview hides the goal bar and line.
-    { id: 'seed_brand_2', name: 'Aspen Plumbing Co', city: 'Boulder', website: 'aspenplumbing.com', runs: 3 },
+    { id: 'seed_brand_2', name: 'Aspen Plumbing Co', city: 'Boulder', website: 'aspenplumbing.com', runs: 3, queries: QUERIES_2 },
   ];
   for (const b of brands) {
     await db.query('DELETE FROM recommendations WHERE brand_id = $1', [b.id]);
@@ -189,11 +201,12 @@ async function main() {
     await db.query('DELETE FROM alert_rules WHERE brand_id = $1', [b.id]);
     await db.query('DELETE FROM brand_facts WHERE brand_id = $1', [b.id]);
     await db.query('DELETE FROM brands WHERE id = $1', [b.id]);
-    const runs = Array.from({ length: b.runs }, (_, i) => buildRun(i, b.runs, b.name, b.id === 'seed_brand_1' && i === b.runs - 1 ? FAILED_ENGINE : null));
+    const queries = b.queries || QUERIES;
+    const runs = Array.from({ length: b.runs }, (_, i) => buildRun(i, b.runs, b.name, b.id === 'seed_brand_1' && i === b.runs - 1 ? FAILED_ENGINE : null, queries));
     const data = {
       name: b.name, website: b.website, city: b.city, industry: 'HVAC', ...(b.goal ? { goal: b.goal } : {}),
       description: `${b.name} is a family owned home services company.`,
-      queries: QUERIES, competitors: RIVALS, platforms: ENGINES,
+      queries, competitors: RIVALS, platforms: ENGINES,
       runs, mentions: [], queryStats: {}, sovHistory: runs.map(r => ({ date: r.time, sov: r.sov })),
       schedule: 24,
     };
@@ -201,22 +214,43 @@ async function main() {
       `INSERT INTO brands (id, user_id, data, created_at) VALUES ($1, $2, $3, NOW() - interval '30 days')`,
       [b.id, USER_ID, JSON.stringify(data)],
     );
-    // prompt_runs mirrors the latest runs: recommendations and global search
-    // read it rather than brand.data.
+    // prompt_runs mirrors every scan (one batch per scan, failed answers as
+    // success = false), so the Prompts tab has a real previous window to
+    // compare against. Recommendations and global search read it too.
     await db.query('DELETE FROM prompt_runs WHERE brand_id = $1', [b.id]);
-    let pr = 0;
-    for (const run of runs.slice(-2)) {
+    await db.query('DELETE FROM prompt_fanout WHERE brand_id = $1', [b.id]).catch(() => {});
+    let pr = 0, older = 0;
+    for (const [ri, run] of runs.entries()) {
+      const recent = ri >= runs.length - 2;
       for (const r of run.allResults) {
-        if (r.error) continue;
+        const id = recent && !r.error ? `pr_${b.id}_${pr++}` : `pr_${b.id}_h${older++}`;
         await db.query(
-          `INSERT INTO prompt_runs (id, brand_id, prompt, platform, model, mentioned, sentiment, list_position, citations,
-             competitor_mentions, success, response_raw, status, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11, 'done', $12)`,
-          [`pr_${b.id}_${pr++}`, b.id, r.query, r.platform, r.model, r.mentioned, r.sentiment || null, r.position || null,
-            JSON.stringify(r.citations), JSON.stringify(r.competitorMentions), r.response, run.time],
+          `INSERT INTO prompt_runs (id, brand_id, batch_id, prompt, platform, model, mentioned, sentiment, list_position, citations,
+             competitor_mentions, success, response_raw, status, error_message, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          [id, b.id, run.id, r.query, r.platform, r.model, r.mentioned, r.sentiment || null, r.position || null,
+            JSON.stringify(r.citations), JSON.stringify(r.competitorMentions), !r.error, r.response,
+            r.error ? 'failed' : 'done', r.error ? r.errorMessage : null, run.time],
         );
       }
     }
+    // Hidden searches: the follow-up searches Gemini reported for the last
+    // two scans (only Gemini reports them, as in production).
+    const hidden = b.id === 'seed_brand_1'
+      ? [['hvac companies denver reviews', 0], ['denver furnace repair same day', 1], ['heat pump installers denver co', 2], ['hvac company denver bbb rating', 0]]
+      : [['boulder plumbers open now', 0], ['water heater installers boulder', 2]];
+    await ensureFanout(db);
+    let fo = 0;
+    for (const run of runs.slice(-2)) {
+      for (const [q, qi] of hidden) {
+        await db.query(
+          `INSERT INTO prompt_fanout (id, prompt_run_id, brand_id, prompt, platform, fanout_query, position, created_at)
+           VALUES ($1, $2, $3, $4, 'Gemini', $5, 1, $6)`,
+          [`fo_${b.id}_${fo++}`, `pr_${b.id}_fanout_${fo}`, b.id, queries[qi], q, run.time]);
+      }
+    }
+    // Citations come from the answered rows of the last two scans, the same
+    // rows (same ids) the Sources suite was written against.
     await seedCitations(db, b);
     const recs = [
       ['critical', 'Get listed on Angi with your Denver service area', 'Angi is cited in 1 of 3 answers for your category.'],
