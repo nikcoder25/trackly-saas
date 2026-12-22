@@ -106,8 +106,16 @@ async function newPage(browser, vp) {
   if (!storageState) {
     const r = await page.request.post(BASE + '/api/auth/login', { data: { email: 'owner@test.dev', password: 'Passw0rd!Passw0rd' }, headers: { Origin: BASE } });
     if (!r.ok()) throw new Error('login failed ' + r.status());
-    storageState = await ctx.storageState();
+  } else {
+    // A fresh access token per context. The app limits each access token to
+    // 300 API calls a minute, and this suite loads pages faster than a
+    // person can: sharing one token made /api/brands answer 429 by the phone
+    // pass, the shell showed no brands and the Overview tab never rendered.
+    // Refresh (not login, which allows 10 a minute) gives a new token.
+    const r = await page.request.post(BASE + '/api/auth/refresh', { headers: { Origin: BASE } });
+    if (!r.ok()) throw new Error('refresh failed ' + r.status());
   }
+  storageState = await ctx.storageState();
   return { ctx, page };
 }
 
