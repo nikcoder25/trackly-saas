@@ -292,10 +292,11 @@ html[data-ui="v3"] body {
 .v3 .v3-tabs-wrap::-webkit-scrollbar { display: none; }
 /* Sticky tabs (rank tracking, prompts & answers): pinned under the top bar;
    the page colour runs to both edges of the content so rows never show
-   through beside the strip. top is 0, not the bar height: .v3-main's top
-   padding already clears the bar and sticky offsets count from inside it
-   (64px here pinned the strip 64px below the bar). */
-/* The negative margin and matching padding pull the strip up over the
+   through beside the strip. */
+/* top: 0, not the top bar height: .v3-main is the scroll container and its
+   padding-top (64px, 56px on phones) already keeps sticky children below the
+   top bar. A top equal to that padding pushed the tabs 64px down, over the title.
+   The negative margin and matching padding pull the strip up over the
    content's top padding, so nothing scrolls by in a gap under the bar. */
 .v3 .v3-tabs-sticky { position: sticky; top: 0; margin-top: -8px; padding-top: 8px; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
 .v3 .v3-tabs { display: inline-flex; gap: 24px; }
