@@ -116,7 +116,13 @@ story('UI-10', 'Dashboard UI', 'As a user, I can reach Fan-out and AI Volatility
   await page.goto(BASE + '/dashboard/mentions'); await settle(page);
   expect((await hrefs()).includes('/dashboard/fanout'), 'no fanout tab in Prompts section');
   await page.goto(BASE + '/dashboard/competitors'); await settle(page);
-  expect((await hrefs()).includes('/dashboard/volatility'), 'no volatility tab in Competitors section');
+  // v3 folds AI Volatility into the Competitors "Trend" tab; classic keeps its own page.
+  const h = await hrefs();
+  expect(h.includes('/dashboard/volatility') || h.includes('/dashboard/competitors/trend'), 'no volatility tab in Competitors section');
+  if (!h.includes('/dashboard/volatility')) {
+    await page.goto(BASE + '/dashboard/competitors/trend'); await settle(page);
+    expect(/How much answers change/.test(await bodyText(page)), 'Trend tab has no answer-change section');
+  }
 });
 story('UI-11', 'Dashboard UI', 'As a user, the command palette finds my prompt', ['#745', '#774'], async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

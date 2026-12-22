@@ -1,15 +1,34 @@
 import { describe, it, expect } from 'vitest';
 import { allNavItems } from '@/lib/dashboard-nav';
 import {
-  V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
+  V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, V3_REDIRECTS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
+  v3RedirectFor,
 } from '@/lib/dashboard-nav-v3';
 
 describe('v3 dashboard nav', () => {
   it('covers every visible classic sidebar page exactly once', () => {
-    const classic = allNavItems.filter(i => !i.hidden).map(i => i.href).sort();
-    expect([...V3_ALL_HREFS].sort()).toEqual(classic);
+    // A classic page is either a v3 tab or redirects to one.
+    const classic = allNavItems.filter(i => !i.hidden).map(i => i.href);
+    for (const href of classic) {
+      const target = V3_REDIRECTS[href] ?? href;
+      expect(V3_ALL_HREFS, href).toContain(target);
+    }
+    const v3Only = V3_ALL_HREFS.filter(h => !classic.includes(h)).sort();
+    expect(v3Only).toEqual(['/dashboard/competitors/engines', '/dashboard/competitors/trend']);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(28);
+    expect(V3_ALL_HREFS.length).toBe(27);
+  });
+
+  it('folds Competitors into three tabs and redirects the old URLs with their query', () => {
+    const comp = V3_SECTIONS.find(s => s.id === 'competitors')!;
+    expect(comp.tabs.map(t => t.label)).toEqual(['Rivals', 'Trend', 'Engine health']);
+    expect(v3RedirectFor('/dashboard/trends', '?brand=b1')).toBe('/dashboard/competitors/trend?brand=b1');
+    expect(v3RedirectFor('/dashboard/volatility', 'brand=b2&x=1')).toBe('/dashboard/competitors/trend?brand=b2&x=1');
+    expect(v3RedirectFor('/dashboard/platforms/', '')).toBe('/dashboard/competitors/engines');
+    expect(v3RedirectFor('/dashboard/competitors', '?brand=b1')).toBeNull();
+    expect(v3TabForPath('/dashboard/competitors/trend')?.tab.label).toBe('Trend');
+    expect(v3TabForPath('/dashboard/competitors/engines')?.tab.label).toBe('Engine health');
+    expect(v3TabForPath('/dashboard/competitors')?.tab.label).toBe('Rivals');
   });
 
   it('maps routes to their section and tab', () => {

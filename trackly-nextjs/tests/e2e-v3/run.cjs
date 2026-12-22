@@ -26,7 +26,8 @@ const WIDTHS = (process.env.WIDTHS || '375,390,768,1024,1440').split(',').map(Nu
 const SHOTS = process.env.SHOTS || '';
 const ROUTES = (process.env.ROUTES || [
   '/dashboard', '/dashboard/mentions', '/dashboard/proof', '/dashboard/results', '/dashboard/query-tracker',
-  '/dashboard/prompts', '/dashboard/fanout', '/dashboard/competitors', '/dashboard/trends', '/dashboard/volatility',
+  '/dashboard/prompts', '/dashboard/fanout', '/dashboard/competitors', '/dashboard/competitors/trend', '/dashboard/competitors/engines',
+  '/dashboard/trends', '/dashboard/volatility',
   '/dashboard/platforms', '/dashboard/citations', '/dashboard/recommendations', '/dashboard/accuracy',
   '/dashboard/reports', '/dashboard/geo-audit', '/dashboard/geo-audits', '/dashboard/nap-audits', '/dashboard/setup',
   '/dashboard/account', '/dashboard/billing', '/dashboard/billing/ledger', '/dashboard/alerts', '/dashboard/admin',
@@ -101,6 +102,7 @@ async function login(page) {
 }
 
 async function goto(page, route) {
+  page.__retryAfter = 0;
   await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
   try {
     await settle(page);
@@ -108,6 +110,13 @@ async function goto(page, route) {
     // A long run can outlive the access token; log in again and retry once.
     if (!/\/login/.test(page.url()) && await page.locator(MAIN).count()) throw e;
     await login(page);
+    await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await settle(page);
+  }
+  if (page.__retryAfter) {
+    // Rate limited while loading: wait it out and load the page again.
+    await page.waitForTimeout(page.__retryAfter * 1000 + 1000);
+    page.__retryAfter = 0;
     await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await settle(page);
   }
@@ -133,6 +142,13 @@ async function newPage(browser, width) {
   await ctx.addCookies([{ name: 'lvx_ui', value: UI, url: BASE }]);
   const page = await ctx.newPage();
   page.on('dialog', d => d.accept().catch(() => {}));
+  // One session gets 300 API calls a minute. A full width of this suite can
+  // spend that; a 429 on /api/brands then reads as "no brands" and the page
+  // opens onboarding. goto() waits out Retry-After and loads the page again.
+  page.on('response', r => {
+    if (r.status() !== 429 || !/\/api\//.test(r.url())) return;
+    page.__retryAfter = Math.max(page.__retryAfter || 0, Number(r.headers()['retry-after']) || 10);
+  });
   if (!storageState || Date.now() - loginAt > 8 * 60_000) {
     // Log in once and reuse the session: the login route is rate limited.
     await login(page);
@@ -344,9 +360,20 @@ async function actions(browser, width) {
     await goto(page, '/dashboard/setup');
     await page.getByPlaceholder('Add a query...').fill(prompt);
     await page.getByPlaceholder('Add a query...').press('Enter');
-    const save = page.waitForResponse(r => r.request().method() === 'PUT' && /\/api\/brands\/[^/]+$/.test(r.url()), { timeout: 15000 });
+    const isPut = r => r.request().method() === 'PUT' && /\/api\/brands\/[^/]+$/.test(r.url());
+    const save = page.waitForResponse(isPut, { timeout: 15000 });
     await page.getByRole('button', { name: 'Save changes' }).click();
-    if (!(await save).ok()) throw new Error('save failed');
+    let saved = await save;
+    if (saved.status() === 429) {
+      // One session gets 300 API calls a minute; a full width of this suite
+      // can spend that by the time it reaches Setup. Honour Retry-After once.
+      const wait = ((await saved.json().catch(() => ({}))).retryAfter || 10) * 1000 + 1000;
+      await page.waitForTimeout(wait);
+      const again = page.waitForResponse(isPut, { timeout: 15000 });
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      saved = await again;
+    }
+    if (!saved.ok()) throw new Error(`save failed ${saved.status()} ${(await saved.text().catch(() => '')).slice(0, 200)}`);
     await goto(page, '/dashboard/prompts');
     const row = page.locator(`${MAIN} tr, ${MAIN} li, ${MAIN} [role="row"]`, { hasText: prompt }).first();
     await row.waitFor({ timeout: 15000 });
