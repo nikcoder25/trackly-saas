@@ -145,9 +145,44 @@ async function retryDfsAuthFailures(): Promise<void> {
   logger.info('rank.data_fix_applied', { id: DFS_AUTH_RETRY_FIX_ID, changed: u.rowCount || 0 });
 }
 
+/**
+ * On 22 Dec 2026, for about an hour, LiteScrape answered pages 2 to 10 by
+ * its next-page token. Those pages did not line up with Google's: a site
+ * really at 40 was stored as 30. Checks that only needed page 1 were right.
+ *
+ * Once per database: remove the checks from that window that read more
+ * than one LiteScrape page, and make their keywords due now, so they are
+ * checked again by start offset (verified against Google and DataForSEO).
+ * Without this the next correct check would show as a 10 place drop.
+ */
+export const LITESCRAPE_TOKEN_FIX_ID = '2026-12-22-litescrape-token-pages';
+const LITESCRAPE_TOKEN_FROM = '2026-12-22T10:00:00Z';
+const LITESCRAPE_TOKEN_TO = '2026-12-23T00:00:00Z';
+
+async function removeLitescrapeTokenChecks(): Promise<void> {
+  const claim = await pool.query(`INSERT INTO rt_data_fixes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING id`, [LITESCRAPE_TOKEN_FIX_ID]);
+  if (!claim.rows.length) return;
+  const d = await pool.query<{ keyword_id: string }>(
+    `DELETE FROM rt_checks
+      WHERE provider LIKE 'litescrape%' AND pages_fetched > 1
+        AND checked_at >= $1::timestamptz AND checked_at < LEAST(NOW(), $2::timestamptz)
+      RETURNING keyword_id`, [LITESCRAPE_TOKEN_FROM, LITESCRAPE_TOKEN_TO]);
+  const ids = [...new Set(d.rows.map((r) => r.keyword_id))];
+  if (ids.length) {
+    await pool.query(
+      `UPDATE rt_keywords SET next_check_at = NOW(), fail_count = 0, last_error = NULL
+        WHERE id = ANY($1::text[]) AND pending_provider IS NULL AND pending_task_id IS NULL`, [ids]);
+  }
+  await pool.query(`UPDATE rt_data_fixes SET changed = $2 WHERE id = $1`, [LITESCRAPE_TOKEN_FIX_ID, d.rowCount || 0]);
+  logger.info('rank.data_fix_applied', { id: LITESCRAPE_TOKEN_FIX_ID, changed: d.rowCount || 0, keywords: ids.length });
+}
+
 export async function applyRankDataFixes(fixes: LocationFix[] = RANK_DATA_FIXES): Promise<Record<string, number>> {
   await pool.query(`CREATE TABLE IF NOT EXISTS rt_data_fixes (id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), changed INTEGER NOT NULL DEFAULT 0)`);
-  if (fixes === RANK_DATA_FIXES) await retryDfsAuthFailures();
+  if (fixes === RANK_DATA_FIXES) {
+    await retryDfsAuthFailures();
+    await removeLitescrapeTokenChecks();
+  }
   const done = await pool.query<{ id: string }>(`SELECT id FROM rt_data_fixes WHERE id = ANY($1::text[])`, [fixes.map((f) => f.id)]);
   const have = new Set(done.rows.map((r) => r.id));
   const out: Record<string, number> = {};

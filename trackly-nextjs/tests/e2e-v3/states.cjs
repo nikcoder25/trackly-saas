@@ -75,7 +75,7 @@ async function shot(page, name, check) {
       await shot(page, `state-drawer-${tag}`, () => page.locator('#v3-drawer.open').waitFor());
     }
     await page.route('**/api/brands/*/run?**', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Scanning is paused in this preview"}' }));
-    await page.locator(phone ? '#v3-drawer' : '.v3-side-col').getByRole('button', { name: /Scan all engines now/ }).click();
+    await page.locator(phone ? '#v3-drawer' : '.v3-side-col').getByRole('button', { name: /Scan (all engines )?now/ }).click();
     await shot(page, `modal-run-confirm-${tag}`, () => page.locator('[role="dialog"][aria-label="Confirm run"]').waitFor());
     await page.locator('[role="dialog"][aria-label="Confirm run"]').getByRole('button', { name: 'Run now' }).click();
     await page.waitForTimeout(1200);
