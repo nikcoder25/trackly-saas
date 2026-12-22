@@ -51,6 +51,8 @@ export async function runCheck(target: CheckTarget, fetchPage: PageFetcher = (r)
   let cost = 0;
   let pages = 0;
   const providers = new Set<string>();
+  // The provider that answered a page may hand back a token for the next one.
+  let pageTokens: Record<string, string> | undefined;
   for (let page = startPage; ; ) {
     const res = await fetchPage({
       keyword: target.keyword,
@@ -59,10 +61,12 @@ export async function runCheck(target: CheckTarget, fetchPage: PageFetcher = (r)
       device: target.device,
       language: target.language,
       page,
+      ...(pageTokens ? { pageTokens } : {}),
     });
     cost += res.totalCost;
     pages++;
     providers.add(res.provider);
+    pageTokens = res.nextPageToken ? { [res.provider]: res.nextPageToken } : undefined;
     const d = afterPage(res.organic, page, target.depth, target.domain);
     if (d.done) return { rank: d.rank, url: d.url, pagesFetched: pages, provider: [...providers].join('+'), cost };
     page = d.nextPage;
