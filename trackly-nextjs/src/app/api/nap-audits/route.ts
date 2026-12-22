@@ -14,10 +14,11 @@ import { NAP_MAX_URLS } from '@/lib/nap-audit-run';
 import {
   insertNapAudit,
   processNapAudit,
-  listNapAudits,
+  listNapAuditsForBrand,
   countNapAudits,
   NAP_MAX_SAVED_AUDITS,
 } from '@/lib/nap-audits';
+import { accountBrands } from '@/lib/page-audits';
 
 export async function GET(request: Request): Promise<Response> {
   const auth = await requireVerifiedAuth(request, pool);
@@ -34,15 +35,14 @@ export async function GET(request: Request): Promise<Response> {
     }
     // Verify the brand belongs to the caller before exposing its audits -
     // prevents a crafted brandId from listing another user's audits.
-    const brandCheck = await pool.query(
-      `SELECT id FROM brands WHERE id = $1 AND user_id = $2 LIMIT 1`,
-      [brandId, auth.id],
-    );
-    if (brandCheck.rows.length === 0) {
+    const brands = await accountBrands(auth.id);
+    if (!brands.some((b) => b.id === brandId)) {
       return Response.json({ audits: [] }, { headers: { 'Cache-Control': 'no-store' } });
     }
-    const audits = await listNapAudits(auth.id, brandId);
-    return Response.json({ audits }, { headers: { 'Cache-Control': 'no-store' } });
+    // Own audits plus audits with no client linked to this one by domain
+    // at read time; audits linked to no client come back in `unlinked`.
+    const { audits, unlinked } = await listNapAuditsForBrand(auth.id, brandId, brands);
+    return Response.json({ audits, unlinked, brandId }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     logger.error('nap_audits.list_failed', { err: (e as Error).message, userId: auth.id });
     return Response.json({ error: 'Failed to load audits' }, { status: 500 });

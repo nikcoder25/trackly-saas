@@ -20,7 +20,10 @@ describe('v3 dashboard nav', () => {
       expect(V3_ALL_HREFS).not.toContain(m);
     }
     const v3Only = V3_ALL_HREFS.filter(h => !classic.includes(h)).sort();
-    expect(v3Only).toEqual(['/dashboard/competitors/engines', '/dashboard/competitors/trend']);
+    expect(v3Only).toEqual([
+      '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
+      '/dashboard/competitors/engines', '/dashboard/competitors/trend',
+    ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
     expect(V3_ALL_HREFS.length).toBe(25);
   });
@@ -43,12 +46,26 @@ describe('v3 dashboard nav', () => {
     expect(v3TabForPath('/dashboard/competitors')?.tab.label).toBe('Rivals');
   });
 
+  it('folds the three audit pages into one Audits area and redirects the old URLs with their query', () => {
+    const audits = V3_SECTIONS.find(s => s.id === 'audits')!;
+    expect(audits.label).toBe('Audits');
+    expect(audits.tabs.map(t => t.label)).toEqual(['Page check', 'By city', 'Listings']);
+    expect(v3RedirectFor('/dashboard/geo-audit', '?brand=b1')).toBe('/dashboard/audits?brand=b1');
+    expect(v3RedirectFor('/dashboard/geo-audits', 'brand=b2')).toBe('/dashboard/audits/city?brand=b2');
+    expect(v3RedirectFor('/dashboard/nap-audits/', '')).toBe('/dashboard/audits/listings');
+    // Detail pages keep their own URL.
+    expect(v3RedirectFor('/dashboard/geo-audits/abc', '')).toBeNull();
+    expect(v3RedirectFor('/dashboard/nap-audits/abc', '')).toBeNull();
+  });
+
   it('maps routes to their section and tab', () => {
     expect(v3SectionForPath('/dashboard')?.id).toBe('overview');
     expect(v3SectionForPath('/dashboard/mentions')?.id).toBe('prompts');
     expect(v3SectionForPath('/dashboard/geo-audits/abc')?.id).toBe('audits');
-    expect(v3TabForPath('/dashboard/geo-audits/abc')?.tab.href).toBe('/dashboard/geo-audits');
-    expect(v3TabForPath('/dashboard/geo-audit')?.tab.href).toBe('/dashboard/geo-audit');
+    expect(v3TabForPath('/dashboard/geo-audits/abc')?.tab.href).toBe('/dashboard/audits/city');
+    expect(v3TabForPath('/dashboard/nap-audits/abc')?.tab.href).toBe('/dashboard/audits/listings');
+    expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.href).toBe('/dashboard/audits');
+    expect(v3TabForPath('/dashboard/audits/city')?.tab.label).toBe('By city');
     expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/prompts');
     expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/billing');
     expect(v3TabForPath('/dashboard/admin/runs')?.section.id).toBe('settings');
@@ -69,7 +86,9 @@ describe('v3 dashboard nav', () => {
   it('gives every page header an eyebrow and a sentence', () => {
     expect(v3PageMeta('/dashboard/mentions')).toEqual({ eyebrow: 'Prompts & answers · Answers', blurb: V3_PAGE_BLURBS['/dashboard/mentions'] });
     expect(v3PageMeta('/dashboard/citations').eyebrow).toBe('Sources AI cites');
-    expect(v3PageMeta('/dashboard/geo-audits/abc').eyebrow).toBe('Audits · Regional Audits');
+    expect(v3PageMeta('/dashboard/geo-audits/abc').eyebrow).toBe('Audits · By city');
+    expect(v3PageMeta('/dashboard/nap-audits/abc').eyebrow).toBe('Audits · Listings');
+    expect(v3PageMeta('/dashboard/audits/page/abc').eyebrow).toBe('Audits · Page check');
     expect(v3PageMeta('/dashboard/admin/runs').blurb).toBeTruthy();
     expect(v3PageMeta('/dashboard/activity').eyebrow).toBe('Activity');
     for (const href of [...V3_ALL_HREFS, '/dashboard/connect', '/dashboard/fixes', '/dashboard/billing/ledger', '/dashboard/prompt-details']) {

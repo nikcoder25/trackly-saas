@@ -20,6 +20,7 @@ import { pool } from '@/lib/db';
 import { schemaOnce } from '@/lib/schema-once';
 import { effectiveScore, type CanonicalNap, type DuplicateGroup, type UrlResult } from '@/lib/nap-verify';
 import { runNapCheck, NAP_MAX_URLS, type NapRunSummary } from '@/lib/nap-audit-run';
+import { auditOwner, visibleToClient, type LinkableBrand } from '@/lib/audits-model';
 
 export const NAP_MAX_SAVED_AUDITS = 200;
 const HISTORY_CAP = 30;
@@ -254,6 +255,57 @@ export async function listNapAudits(
     void _urls;
     return { ...rest, urlCount: Number(r.url_count) || 0 };
   });
+}
+
+/**
+ * Saved audits for one client, as the v3 Audits area shows them: the
+ * client's own rows, plus rows with no client (saved before audits were
+ * tied to a client and not matched by the name backfill) whose canonical
+ * website domain matches this client and no other. Rows with no client
+ * that match no client, or several, come back in `unlinked` so they stay
+ * visible. Nothing is written.
+ */
+export async function listNapAuditsForBrand(
+  userId: string,
+  brandId: string,
+  brands: LinkableBrand[],
+): Promise<{ audits: (NapAuditListItem & { linkedByDomain?: boolean })[]; unlinked: NapAuditListItem[] }> {
+  const own = await listNapAudits(userId, brandId);
+  await ensureNapAuditsSchema();
+  const res = await pool.query(
+    `SELECT ${LIST_COLS}
+       FROM nap_audits
+      WHERE user_id = $1 AND brand_id IS NULL
+      ORDER BY created_at DESC
+      LIMIT $2`,
+    [userId, NAP_MAX_SAVED_AUDITS],
+  );
+  const linked: (NapAuditListItem & { linkedByDomain?: boolean })[] = [];
+  const unlinked: NapAuditListItem[] = [];
+  for (const r of res.rows as (NapAuditDbRow & { url_count: number })[]) {
+    const rec = mapRow({ ...r, urls: [], duplicates: [], results: [] });
+    const { results: _r, duplicates: _d, urls: _u, ...rest } = rec;
+    void _r; void _d; void _u;
+    const item = { ...rest, urlCount: Number(r.url_count) || 0 };
+    const owner = auditOwner({ brandId: null, url: item.canonical?.website ?? null }, brands);
+    if (owner === brandId) linked.push({ ...item, linkedByDomain: true });
+    else if (owner === 'unlinked') unlinked.push(item);
+  }
+  const audits = [...own, ...linked].sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0));
+  return { audits, unlinked };
+}
+
+/**
+ * Whether a saved audit may be shown to (or, with forWrite, changed from)
+ * the selected client. See visibleToClient in lib/audits-model.
+ */
+export function napAuditVisibleTo(
+  audit: { brandId: string | null; canonical?: { website?: string } | null },
+  brandId: string,
+  brands: LinkableBrand[],
+  forWrite = false,
+): boolean {
+  return visibleToClient({ brandId: audit.brandId, url: audit.canonical?.website ?? null }, brandId, brands, forWrite);
 }
 
 export async function getNapAudit(userId: string, id: string): Promise<NapAuditRecord | null> {
