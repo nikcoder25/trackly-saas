@@ -21,7 +21,9 @@ import SiteShell from '@/components/site/SiteShell';
 const ENGINES = [
   { name: 'ChatGPT', pct: 46 },
   { name: 'Claude', pct: 38 },
+  { name: 'Google AI Overview', pct: 35 },
   { name: 'Gemini', pct: 31 },
+  { name: 'Google AI Mode', pct: 27 },
   { name: 'Perplexity', pct: 24 },
   { name: 'Grok', pct: 18 },
 ];
@@ -34,7 +36,7 @@ function Hero() {
         <div className="ls-pill" style={{ alignSelf: 'center' }}><span className="ls-dot" />Live share of voice for AI search</div>
         <h1 className="ls-h1 xl">AI visibility tracker <span className="ls-em acc">for agencies.</span></h1>
         <p className="ls-lead xl">
-          Livesov tracks how ChatGPT, Claude, Gemini, Perplexity and Grok answer local buyers&apos; questions, and shows whether each client is mentioned, recommended or ignored. Google rankings by city come with it.
+          Livesov tracks how Google AI Overviews, AI Mode, ChatGPT, Claude, Gemini, Perplexity and Grok answer local buyers&apos; questions, and shows whether each client is mentioned, recommended or ignored. Google rankings by city come with it.
         </p>
         <div className="ls-cta-row">
           <Link href="/geo-audit" className="ls-btn ls-btn-pri ls-btn-lg">Run my free audit</Link>
@@ -48,7 +50,7 @@ function Hero() {
           <div className="ls-shot-in">
             <div className="ls-shot-top">
               <div className="ls-shot-ws"><span className="ls-shot-av">A</span>Acme Plumbing · Austin, TX</div>
-              <div style={{ display: 'flex', gap: 8 }}><span className="ls-chip">Last 30 days</span><span className="ls-chip">5 engines</span></div>
+              <div style={{ display: 'flex', gap: 8 }}><span className="ls-chip">Last 30 days</span><span className="ls-chip">7 engines</span></div>
             </div>
             <div className="ls-shot-grid">
               <div className="ls-shot-col" style={{ gap: 20 }}>
@@ -72,7 +74,7 @@ function Hero() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
                       <span>{e.name}</span><span className="ls-mono">{e.pct}%</span>
                     </div>
-                    <div className="ls-bar"><i style={{ width: `${e.pct * 2}%`, opacity: 1 - i * 0.14 }} /></div>
+                    <div className="ls-bar"><i style={{ width: `${e.pct * 2}%`, opacity: 1 - i * 0.1 }} /></div>
                   </div>
                 ))}
               </div>
@@ -132,7 +134,8 @@ function Problem() {
         <div className="ls-vs-card new">
           <h3 style={{ fontWeight: 600, fontSize: 20 }}>With Livesov</h3>
           <ul>
-            <li>Up to five AI engines, on a schedule</li>
+            <li>Seven AI engines, including Google AI Overviews and AI Mode</li>
+            <li>Fixes shipped for you, not just reports</li>
             <li>Share of voice and sentiment</li>
             <li>Natural language buyer prompts</li>
             <li>Cited sources and hallucination flags</li>
@@ -222,9 +225,9 @@ function Compare() {
   // Generic columns on purpose: this page names no competitor.
   const rows = [
     { k: 'Google rankings', a: 'Yes, by city', b: 'Yes', c: 'Yes' },
-    { k: 'AI answer tracking', a: 'Up to five engines', b: 'Paid add-on', c: 'No' },
+    { k: 'AI answer tracking', a: 'Seven engines, incl. Google AI', b: 'Paid add-on', c: 'No' },
     { k: 'AI share of voice', a: 'Yes', b: 'With add-on', c: 'No' },
-    { k: 'Sentiment', a: 'Yes', b: 'Rarely', c: 'No' },
+    { k: 'Sentiment', a: 'Yes', b: 'With add-on', c: 'No' },
     { k: 'Hallucination detection', a: 'Yes', b: 'No', c: 'No' },
     { k: 'Cited source attribution', a: 'Yes', b: 'With add-on', c: 'No' },
     { k: 'Client PDF reports', a: 'Yes', b: 'Yes', c: 'Some' },

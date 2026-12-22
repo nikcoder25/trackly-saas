@@ -164,7 +164,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       '1 brand',
       '5 tracked prompts',
-      '2 AI platforms (you pick from 5)',
+      '2 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
       'Manual runs only',
       '3 GEO audits/month',
     ],
@@ -181,7 +181,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       '3 brands',
       '15 tracked prompts (shared across all brands)',
-      '2 AI platforms (you pick from 5)',
+      '2 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
       'Competitor tracking (3)',
       'Auto-runs every 2 days',
       '20 GEO audits/month',
@@ -200,7 +200,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       'Unlimited brands',
       '25 tracked prompts (shared across all brands)',
-      '3 AI platforms (you pick from 5)',
+      '3 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
       'Competitor tracking (8)',
       'Daily auto-runs',
       'Sentiment analysis',
@@ -221,7 +221,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     features: [
       'Unlimited brands',
       '100 tracked prompts (shared across all brands)',
-      '5 AI platforms (all)',
+      'All 7 AI engines, incl. Google AI Overview & AI Mode',
       'Competitor tracking (20)',
       'Premium AI models',
       `Daily auto-runs (about ${AGENCY_DAILY_FULL_SCAN_PROMPTS} prompts on all 5 engines)`,
@@ -239,14 +239,15 @@ export const PRICING_COMPARISON = {
   rows: [
     // Ahrefs (Brand Radar) and Semrush (AI Toolkit) do track AI answers, as
     // paid add-ons. Keep this hedged: their engine lists change often.
-    ['AI Brand Tracking', '\u2713 (up to 5 platforms)', 'Paid add-on', 'Paid add-on'],
-    ['Starting Price', '$19/mo', '$99/mo', '$129/mo'],
+    ['AI Brand Tracking', '\u2713 7 engines incl. Google AI', 'Paid add-on', 'Paid add-on'],
+    ['Starting Price', '$19/mo', '$129/mo', '$139/mo'],
     ['AI Response Proof', '\u2713', 'With add-on', 'With add-on'],
     ['Share of Voice', '\u2713 Automatic', 'With add-on', 'With add-on'],
-    ['Sentiment Analysis', '\u2713 Built-in', '\u2717', 'Partial'],
+    ['Sentiment Analysis', '\u2713 Built-in', 'With add-on', 'Partial'],
     ['Competitor Tracking', '\u2713 Up to 20', 'With add-on', 'With add-on'],
     ['AI Response Monitoring', '\u2713 Automatic', 'Paid add-on', 'Paid add-on'],
     ['GEO URL Audits', '\u2713 Up to 300/mo', '\u2717', '\u2717'],
+    ['Fixes, not just reports', '\u2713 Fix Engine', '\u2717', '\u2717'],
   ],
 };
 
