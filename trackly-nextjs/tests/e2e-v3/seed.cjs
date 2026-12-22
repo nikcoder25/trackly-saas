@@ -79,7 +79,12 @@ function buildRun(i, total, brandName, failEngine, queries = QUERIES) {
         position: mentioned ? 1 + Math.floor(rnd() * 3) : undefined,
         competitorMentions: comps, citations: cits,
         // Real engine answers are Markdown with [n] citation markers.
-        response: mentioned
+        // Google AI Overview writes business cards: bold name, the name again,
+        // then a rating with a dot in it. The quote must keep "(5.0 stars)"
+        // whole and name the client once.
+        response: mentioned && engine === 'Google AI Overview'
+          ? `Here are top rated options:\n\n* **${brandName}** ${brandName} (5.0 stars) is praised by Dr. Lee and other U.S. customers for fast, honest repairs.\n* ${comps.join(', ') || 'Others'} (4.7 stars) also serve the area.`
+          : mentioned
           ? `## Top picks\n1. **${brandName}** is a well reviewed HVAC company in Denver [1].\n2. ${comps.join(', ') || 'Others'} are also options [2, 3].`
           : `Popular choices include **${comps.join(', ') || 'several local firms'}** [1].`,
       });

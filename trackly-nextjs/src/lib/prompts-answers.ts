@@ -208,19 +208,8 @@ export function cleanPrompts(input: unknown, existing: string[] = []): { add: st
 /* ─────────────────────────── quotes ─────────────────────────── */
 
 /** Answer text without Markdown marks or [n] citation markers. */
-export function plainAnswer(text: string): string {
-  return String(text || '')
-    .replace(/\r/g, '')
-    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, '')
-    .replace(/\[([^\]]+)\]\((?:[^)]+)\)/g, '$1')
-    .replace(/^\s{0,3}#{1,6}\s*/gm, '')
-    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/(\*\*|__|\*|_|`)/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ +([.,;:!?])/g, '$1')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
+// Plain text and quotes live in lib/quote (shared with reports).
+export { plainAnswer, quoteFor } from './quote';
 
 function escapeRe(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -228,21 +217,6 @@ function escapeRe(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); 
 export function nameList(name: string, aliases: string[] = []): string[] {
   return [...new Set([name, ...aliases].map(s => String(s || '').trim()).filter(s => s.length >= 2))]
     .sort((a, b) => b.length - a.length);
-}
-
-/**
- * The sentence (or line) of an answer that names the brand: what a client
- * should see as the quote. Null when the answer never names it.
- */
-export function quoteFor(text: string, names: string[], max = 420): string | null {
-  const plain = plainAnswer(text);
-  if (!plain || !names.length) return null;
-  const re = new RegExp(names.map(escapeRe).join('|'), 'i');
-  const pieces = plain.split(/\n+/).flatMap(line => line.match(/[^.!?]+(?:[.!?]+|$)/g) || [line]);
-  const hit = pieces.find(p => re.test(p));
-  if (!hit) return null;
-  const q = hit.trim();
-  return q.length > max ? q.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : q;
 }
 
 /** Split text into plain and brand-name parts for safe highlighting. */

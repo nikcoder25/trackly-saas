@@ -8,6 +8,7 @@
  */
 import { randomUUID } from 'crypto';
 import { pool } from './db';
+import { cleanStoredQuote } from './quote';
 
 export type ReportItemKind = 'mention' | 'query';
 export interface ReportItem { id: string; kind: ReportItemKind; payload: Record<string, unknown>; position: number }
@@ -203,7 +204,13 @@ export async function updateDraftMeta(brandId: string, title: string | undefined
 
 /** Map a stored draft into the shape generateCustomReport() expects. */
 export function draftToSelection(draft: ReportDraft) {
-  const mentions = draft.items.filter(i => i.kind === 'mention').map(i => i.payload);
+  // Items added from Proof carry a quote, not the full answer: show the quote,
+  // repaired at read time (quotes saved before the sentence fix were cut at
+  // "(5." and could repeat the client name). Stored rows are not rewritten.
+  const mentions = draft.items.filter(i => i.kind === 'mention').map(i => {
+    const p = i.payload;
+    return p.answer ? p : { ...p, answer: cleanStoredQuote(p.quote) };
+  });
   const queries = draft.items.filter(i => i.kind === 'query').map(i => i.payload);
   return { title: draft.title || undefined, note: draft.note || undefined, mentions, queries };
 }
