@@ -4,6 +4,7 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
 import { getEffectivePlan } from '@/lib/constants';
 import { generateReport, reportFilename } from '@/lib/pdf-report';
+import { normalizeBrandRunScores } from '@/lib/run-sov';
 import { ensureReportSchema, recordReport } from '@/lib/report-builder';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -45,7 +46,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
 
-    const brand = access.brand as Record<string, unknown> & {
+    // Older runs stored a score that left failed answers out of the total.
+    const brand = normalizeBrandRunScores(access.brand as Record<string, unknown>) as Record<string, unknown> & {
       id: string; name?: string;
     };
 

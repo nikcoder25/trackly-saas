@@ -8,6 +8,7 @@
 
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { isWinningPrompt } from '@/lib/prompt-status';
+import { computeOverviewSov } from '@/lib/run-sov';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyObj = Record<string, any>;
@@ -52,9 +53,7 @@ function platformSov(pd: unknown): number | null {
 }
 
 function sovOf(run: AnyObj): number {
-  if (typeof run?.sov === 'number' || typeof run?.sov === 'string') return Math.round(Number(run.sov) || 0);
-  const ok = results(run).filter(r => !r.error);
-  return ok.length ? Math.round((ok.filter(r => r.mentioned).length / ok.length) * 100) : 0;
+  return computeOverviewSov(run);
 }
 
 export function iso(t: number | null): string | null {
@@ -115,7 +114,9 @@ export function visibilitySummary(brand: AnyObj) {
     shareOfVoice: sov,
     changeSinceLastScan: prev ? sov - sovOf(prev) : null,
     answersNamingBrand: ok.filter(r => r.mentioned).length,
-    answersTotal: ok.length,
+    // Every answer the scan asked for, failed ones included: the same total
+    // the share of voice is a percent of.
+    answersTotal: res.length,
     failedAnswers: res.length - ok.length,
     positiveTonePercent: sentiments.length ? Math.round((sentiments.filter(r => r.sentiment === 'positive').length / sentiments.length) * 100) : null,
     goal,

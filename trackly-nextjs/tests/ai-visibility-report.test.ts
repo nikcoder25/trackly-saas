@@ -10,8 +10,9 @@ describe('AI visibility report data', () => {
   const d = buildReportData(b);
 
   it('shows every engine in the scan, high to low (bugs 1 and 2)', () => {
-    expect(d.engines.map(e => e.engine)).toEqual(['Google AI Overview', 'Google AI Mode', 'Gemini', 'Perplexity', 'ChatGPT', 'Claude', 'Grok']);
-    expect(d.engines[0]).toMatchObject({ sov: 72, change: -3, band: 'hi' });
+    expect(d.engines.map(e => e.engine)).toEqual(['Google AI Overview', 'Gemini', 'Google AI Mode', 'Perplexity', 'ChatGPT', 'Claude', 'Grok']);
+    // Engine scores count failed answers as not named (all-answers formula).
+    expect(d.engines[0]).toMatchObject({ sov: 65, change: -10, band: 'hi' });
     expect(d.columns).toHaveLength(7);
   });
 
@@ -46,13 +47,14 @@ describe('AI visibility report data', () => {
     expect(d.steps).toHaveLength(5);
     expect(d.steps[0].title).toBe('Answer the 5 buying questions AI gives to rivals');
     expect(d.steps[1].title).toBe('Close the Claude and Grok gap');
-    expect(d.steps[1].why).toContain('against 43% overall');
+    expect(d.steps[1].why).toContain('against 36% overall');
     expect(d.steps[4].why).toBe('15 answers name Nestadu without citing the website.');
   });
 
   it('matches the cover numbers of the reference design', () => {
-    expect([d.sov, d.named, d.total, d.goal]).toEqual([43, 50, 117, 70]);
-    expect(d.dots).toEqual({ perDot: 1, filled: 50, count: 117 });
+    // 50 named of 140 answers (20 questions x 7 engines, failed included) = 36%.
+    expect([d.sov, d.named, d.total, d.goal]).toEqual([36, 50, 140, 70]);
+    expect(d.dots).toEqual({ perDot: 1, filled: 50, count: 140 });
     expect(d.engineNotes.map(n => n.title)).toEqual(['Google is your home ground', 'Perplexity woke up', 'Claude and Grok are blind spots']);
   });
 });
@@ -60,7 +62,7 @@ describe('AI visibility report data', () => {
 describe('AI visibility report edge cases', () => {
   it('scales the dot field past 156 answers and pages long question lists', () => {
     const d = buildReportData(lowSov());
-    expect(d.total).toBe(424);
+    expect(d.total).toBe(594);
     expect(Math.ceil(d.dots.count / 13)).toBeLessThanOrEqual(12);
     expect(questionPages(d)).toHaveLength(5);
     expect(d.leader).toBe(false);

@@ -13,6 +13,7 @@ import { isSearchEnabled, getRunCacheMaxAgeSeconds } from '@/lib/response-cache'
 import { resolveSearchModelWithBudget } from '@/lib/search-budget';
 import { reconcileStaleRuns } from '@/lib/run-reconciler';
 import { computeSovFromResults } from '@/lib/run-sov';
+import { reportEngineOutages } from '@/lib/engine-outage';
 import { getAdminModel } from '@/lib/site-config';
 import { parseResponse, buildBrandMatcher, detectCompetitors, aggregateCompetitorCounts } from '@/lib/parser';
 import { mergeCitations, persistCitations, type CitationBatchRow } from '@/lib/citations';
@@ -1329,13 +1330,11 @@ async function executeRunBackgroundInner(
       const platTotal = tasks.filter(t => t.plat === plat).length;
       const platMentions = platMentionCount[plat] || 0;
       const platErrors = allResults.filter((r: { platform: string; error?: boolean }) => r.platform === plat && r.error).length;
-      // Canonical SOV (PR-8): error-EXCLUDED denominator, matching the
-      // Mentions-page formula. Errors are a delivery problem, not a
-      // visibility problem - they shouldn't drag SOV down.
-      const platOk = Math.max(0, platTotal - platErrors);
+      // All-answers SOV: failed answers count as not named, so an engine
+      // outage can never push the score up (see run-sov.computeSovFromResults).
       platformStats[plat] = {
         queries: platTotal, mentions: platMentions,
-        sov: platOk > 0 ? Math.round((platMentions / platOk) * 100) : 0,
+        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
         errors: platErrors,
       };
     }
@@ -1493,13 +1492,15 @@ async function executeRunBackgroundInner(
       for (const r of batch) {
         const prId = uid();
         const status = r.status || (r.error ? 'failed' : (r.mentioned ? 'mentioned' : 'not_mentioned'));
-        values.push(`($${pi},$${pi+1},$${pi+2},$${pi+3},$${pi+4},$${pi+5},$${pi+6},$${pi+7},$${pi+8},$${pi+9},$${pi+10},$${pi+11},$${pi+12},$${pi+13},$${pi+14},$${pi+15})`);
+        values.push(`($${pi},$${pi+1},$${pi+2},$${pi+3},$${pi+4},$${pi+5},$${pi+6},$${pi+7},$${pi+8},$${pi+9},$${pi+10},$${pi+11},$${pi+12},$${pi+13},$${pi+14},$${pi+15},$${pi+16})`);
         p.push(prId, brandId, r.query, r.platform, r.model || null,
           r.mentioned || false, r.sentiment || 'neutral', r.recommended || false,
           r.listPosition || null, JSON.stringify(r.citations || []),
           JSON.stringify(r.competitorMentions || []), !r.error, runId,
-          r.raw || null, r.cacheHit || false, status);
-        pi += 16;
+          r.raw || null, r.cacheHit || false, status,
+          // Provider error text, so a failing engine says why (auth, credits...).
+          r.error ? String(r.errorMessage || 'unknown error').slice(0, 500) : null);
+        pi += 17;
         if (Array.isArray(r.citations) && r.citations.length > 0) {
           citationRows.push({ promptRunId: prId, brandId, prompt: r.query, platform: r.platform, urls: r.citations });
         }
@@ -1509,7 +1510,7 @@ async function executeRunBackgroundInner(
       }
       try {
         await pool.query(
-          `INSERT INTO prompt_runs (id, brand_id, prompt, platform, model, mentioned, sentiment, recommended, list_position, citations, competitor_mentions, success, batch_id, response_raw, cache_hit, status) VALUES ${values.join(',')}`, p,
+          `INSERT INTO prompt_runs (id, brand_id, prompt, platform, model, mentioned, sentiment, recommended, list_position, citations, competitor_mentions, success, batch_id, response_raw, cache_hit, status, error_message) VALUES ${values.join(',')}`, p,
         );
         // Citation Decoder normalized rows. Only written when the parent
         // prompt_runs batch landed so prompt_run_id always resolves.
@@ -1526,6 +1527,11 @@ async function executeRunBackgroundInner(
     // Refresh open recommendations against the scan that just landed.
     // Runs inside after(), so it never delays the HTTP response.
     await refreshRecommendationsAfterRun(brandId);
+
+    // An engine that failed every answer is almost always its provider
+    // account (credits, spending cap, dead key): say so instead of silently
+    // scoring it as zero.
+    await reportEngineOutages({ userId: brand.userId || userId, brandId, brandName: brand.name, runId, results: allResults });
 
     auditLog(userId, 'run_queries', 'brand', brandId, { runId, queries: totalQ, mentions: totalM, sov: overallSov }, '');
 

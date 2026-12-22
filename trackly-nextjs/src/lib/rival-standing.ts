@@ -30,7 +30,8 @@ function lookupCount(counts: Record<string, number> | null | undefined, name: st
 }
 
 /**
- * Mention rate (whole percent) for each competitor over the answered results.
+ * Mention rate (whole percent) for each competitor over every result, failed
+ * answers included, so it shares a total with the brand's own score.
  * Reads per-result `competitorMentions` when the run has them; older runs
  * that only stored an aggregate count map fall back to `fallbackCounts`.
  */
@@ -47,7 +48,8 @@ export function rivalMentionRates(
       ? ok.filter(r => Array.isArray(r.competitorMentions)
           && (r.competitorMentions as unknown[]).some(m => typeof m === 'string' && norm(m) === norm(comp))).length
       : lookupCount(fallbackCounts, comp);
-    out[comp] = ok.length > 0 ? Math.min(100, Math.round((count / ok.length) * 100)) : 0;
+    const total = Array.isArray(results) ? results.filter(Boolean).length : 0;
+    out[comp] = total > 0 ? Math.min(100, Math.round((count / total) * 100)) : 0;
   }
   return out;
 }

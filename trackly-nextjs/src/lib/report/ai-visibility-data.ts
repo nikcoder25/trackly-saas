@@ -7,6 +7,7 @@
  * renderer (ai-visibility-render.ts) only formats it.
  */
 
+import { normalizeBrandRunScores } from '../run-sov';
 import {
   ENGINES, competitorSummary, engineName, questionSummary, realRuns, sourceSummary, visibilitySummary,
 } from '@/lib/mcp/summarize';
@@ -137,7 +138,12 @@ function dotField(named: number, total: number) {
   return { perDot, filled, count };
 }
 
-export function buildReportData(brand: AnyObj, opts: ReportOptions = {}): ReportData {
+export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): ReportData {
+  // Scores on runs saved before the all-answers fix left failed answers out
+  // of the total; rebuild them on a copy so every number here agrees.
+  const brand: AnyObj = rawBrand && Array.isArray(rawBrand.runs)
+    ? normalizeBrandRunScores(structuredClone(rawBrand))
+    : rawBrand;
   const name = String(brand?.name || 'Your brand');
   const site = displaySite(brand?.website);
   const location = String(brand?.city || '').trim();
@@ -235,7 +241,7 @@ export function buildReportData(brand: AnyObj, opts: ReportOptions = {}): Report
   // ── tone ──
   const positive = ok.filter(r => r.mentioned && r.sentiment === 'positive').length;
   const negative = ok.filter(r => r.mentioned && r.sentiment === 'negative').length;
-  const tone = { positive, negative, neutral: Math.max(0, total - positive - negative) };
+  const tone = { positive, negative, neutral: Math.max(0, ok.length - positive - negative) };
 
   const target = goal || Math.min(100, [20, 40, 60, 80, 100].find(t => t > sov) || 100);
 

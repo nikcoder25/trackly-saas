@@ -134,7 +134,8 @@ export default function MentionsPage() {
   const ok = statsSource.filter(r => !r.error);
   const found = statsSource.filter(r => r.mentioned);
   const rec = statsSource.filter(r => r.recommended);
-  const sovPct = ok.length ? Math.round(found.length / ok.length * 100) : 0;
+  // Out of every answer (failed ones count as not named), same as the overall score.
+  const sovPct = statsSource.length ? Math.round(found.length / statsSource.length * 100) : 0;
   const recPct = ok.length ? Math.round(rec.length / ok.length * 100) : 0;
 
   const effectivePerPage = perPage === 0 ? filtered.length : perPage;
