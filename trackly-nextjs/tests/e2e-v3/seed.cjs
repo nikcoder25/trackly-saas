@@ -87,6 +87,80 @@ function buildRun(i, total, brandName, failEngine) {
   };
 }
 
+
+// Sources AI cites: rows in the citations table (one per cited URL per
+// answer), the page's source of truth. Split hosts of one site (m.yelp.com,
+// request.angi.com, book./pro.housecallpro.com), sites that share the
+// client's name, local rivals, a long domain, 30 other sites so the table
+// pages, sites cited once, and one site cited 40 days ago (90 day range
+// only). Brand 2 never has its own site cited (honest empty state) and has
+// a site no other brand has, for the switcher check.
+const SOURCE_POOLS = {
+  seed_brand_1: [
+    ['coolbreezehvac.com', 0.35], ['bbb.org', 0.3], ['m.yelp.com', 0.2], ['yelp.com', 0.1], ['angi.com', 0.12],
+    ['request.angi.com', 0.08], ['thumbtack.com', 0.22], ['mapquest.com', 0.15], ['expertise.com', 0.12],
+    ['google.com', 0.25], ['facebook.com', 0.1], ['book.housecallpro.com', 0.08], ['pro.housecallpro.com', 0.04],
+    ['reddit.com', 0.06], ['denverheatingandcooling.com', 0.1], ['milehighhvac.com', 0.08],
+    ['coolbreezeheatingdallas.com', 0.05], ['coolbreezeairtx.com', 0.03],
+    ['legendoztransportationservicesdetroitmetro.com', 0.05],
+    ...Array.from({ length: 30 }, (_, i) => [`denver-home-guide-${String(i + 1).padStart(2, '0')}.com`, 0.05]),
+  ],
+  seed_brand_2: [
+    ['thumbtack.com', 0.3], ['homeadvisor.com', 0.2], ['boulderplumbingpros.com', 0.15], ['google.com', 0.2],
+    ['boulder-only-source-b.com', 0.2],
+  ],
+};
+const ONCE = { seed_brand_1: Array.from({ length: 8 }, (_, i) => `one-time-mention-${i + 1}.com`), seed_brand_2: ['boulder-once.com'] };
+
+async function seedCitations(db, b) {
+  await db.query('DELETE FROM citations WHERE brand_id = $1', [b.id]);
+  const pool = SOURCE_POOLS[b.id] || [];
+  let s = b.id === 'seed_brand_1' ? 7 : 11;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const runs = (await db.query('SELECT id, prompt, platform, created_at FROM prompt_runs WHERE brand_id = $1 ORDER BY id', [b.id])).rows;
+  const rows = [];
+  runs.forEach((pr, i) => {
+    let pos = 0;
+    for (const [host, p] of pool) if (r() < p) rows.push([pr, host, ++pos, pr.created_at]);
+    const once = (ONCE[b.id] || [])[i];
+    if (once) rows.push([pr, once, ++pos, pr.created_at]);
+  });
+  if (b.id === 'seed_brand_1' && runs[0]) {
+    rows.push([runs[0], 'cited-forty-days-ago.com', 9, new Date(Date.now() - 40 * 86400_000)]);
+    rows.push([runs[1], 'cited-forty-days-ago.com', 9, new Date(Date.now() - 40 * 86400_000)]);
+  }
+  for (const [pr, host, pos, at] of rows) {
+    await db.query(
+      `INSERT INTO citations (id, prompt_run_id, brand_id, prompt, platform, url, domain, position, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`,
+      [`cit_${pr.id}_${host}`, pr.id, b.id, pr.prompt, pr.platform, `https://${host}/${b.id}`, host.replace(/^www\./, ''), pos, at],
+    );
+  }
+  // A real NAP audit for brand 1 that checked bbb.org (matches) and
+  // thumbtack.com (wrong phone); mapquest and expertise stay unchecked.
+  await db.query(`CREATE TABLE IF NOT EXISTS nap_audits (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL, brand_id TEXT, label TEXT NOT NULL, canonical JSONB NOT NULL,
+      urls TEXT[] NOT NULL, status TEXT NOT NULL DEFAULT 'done', error TEXT, schedule TEXT NOT NULL DEFAULT 'off',
+      score INTEGER, summary JSONB, duplicates JSONB NOT NULL DEFAULT '[]'::jsonb, results JSONB NOT NULL DEFAULT '[]'::jsonb,
+      history JSONB NOT NULL DEFAULT '[]'::jsonb, overrides JSONB NOT NULL DEFAULT '{}'::jsonb,
+      progress_done INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      started_at TIMESTAMPTZ, last_run_at TIMESTAMPTZ)`);
+  await db.query('DELETE FROM nap_audits WHERE brand_id = $1', [b.id]);
+  if (b.id === 'seed_brand_1') {
+    const urls = ['https://www.bbb.org/us/co/denver/profile/hvac/cool-breeze-hvac', 'https://www.thumbtack.com/co/denver/hvac/cool-breeze-hvac'];
+    const field = { status: 'match' };
+    const results = [
+      { url: urls[0], httpStatus: 200, reachable: true, extracted: {}, fields: { name: field, phone: field, address: field, postcode: field, suite: field }, tags: [], matchScore: 100 },
+      { url: urls[1], httpStatus: 200, reachable: true, extracted: {}, fields: { name: field, phone: { status: 'mismatch' }, address: field, postcode: field, suite: field }, tags: ['wrong phone'], matchScore: 70 },
+    ];
+    await db.query(
+      `INSERT INTO nap_audits (id, user_id, brand_id, label, canonical, urls, status, score, results, last_run_at)
+       VALUES ('00000000-0000-4000-8000-00000000c001', $1, $2, 'Cool Breeze listings', $3, $4, 'done', 85, $5, NOW() - interval '1 day')`,
+      [USER_ID, b.id, JSON.stringify({ name: b.name, phone: '(303) 555-0142' }), urls, JSON.stringify(results)],
+    );
+  }
+}
+
 async function main() {
   const db = new Client({ connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost:5432/livesov' });
   await db.connect();
@@ -143,6 +217,7 @@ async function main() {
         );
       }
     }
+    await seedCitations(db, b);
     const recs = [
       ['critical', 'Get listed on Angi with your Denver service area', 'Angi is cited in 1 of 3 answers for your category.'],
       ['high', 'Add an FAQ page answering "emergency furnace repair"', 'AI engines quote FAQ pages for urgent service questions.'],

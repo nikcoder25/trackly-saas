@@ -292,7 +292,10 @@ html[data-ui="v3"] body {
 .v3 .v3-tabs-wrap::-webkit-scrollbar { display: none; }
 /* Sticky tabs (rank tracking): pinned under the top bar; the page colour runs
    to both edges of the content so rows never show through beside the strip. */
-.v3 .v3-tabs-sticky { position: sticky; top: 64px; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
+/* top: 0, not the top bar height: .v3-main is the scroll container and its
+   padding-top (64px, 56px on phones) already keeps sticky children below the
+   top bar. A top equal to that padding pushed the tabs 64px down, over the title. */
+.v3 .v3-tabs-sticky { position: sticky; top: 0; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
 .v3 .v3-tabs { display: inline-flex; gap: 24px; }
 .v3 .v3-tab {
   position: relative; display: inline-flex; align-items: center; min-height: 42px; padding: 0 1px;
@@ -367,7 +370,6 @@ html[data-ui="v3"] body {
   .v3 .v3-bottombar { display: grid; }
   .v3 .v3-tabs-wrap { margin: 0 -16px 20px; padding: 0 16px; }
   .v3 .v3-tabs { gap: 20px; }
-  .v3 .v3-tabs-sticky { top: 56px; }
   .v3 .v3-btn { height: 44px; }
   .v3 .v3-icon-btn { width: 44px; height: 44px; }
   .v3 .v3-large-title { font-size: 30px; }

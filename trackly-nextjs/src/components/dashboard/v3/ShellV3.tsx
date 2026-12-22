@@ -19,6 +19,9 @@ import { v3FontVars } from './fonts';
 import AccountMenu from './AccountMenu';
 import { OpenRecsProvider, useOpenRecommendations, lastRunMs, agoLabel, nextScanMs, untilLabel, initials } from './hooks';
 import './v3.css';
+// Page styles load with the shell: a CSS file imported by a page makes React
+// hold that page's first paint until the sheet is in (about 300 ms here).
+import './sources-v3.css';
 
 const SECTION_ICON: Record<V3SectionId, V3IconName> = {
   overview: 'overview', rankings: 'rankings', prompts: 'prompts', competitors: 'competitors', sources: 'sources',
