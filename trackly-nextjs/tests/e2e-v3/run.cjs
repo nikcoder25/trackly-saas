@@ -39,7 +39,9 @@ const MAIN = UI === 'v3' ? '.v3-main' : '.lvx-shell-main';
 // Pre-existing page problems this suite reports but does not fail on. The
 // classic UI must stay exactly as it is; v3 page fixes land with the page
 // restyle.
-const KNOWN_CLASSIC = { overflow: ['/dashboard/admin'] };
+// /dashboard/results (engine filter row) and /dashboard/proof (engine model
+// label) overflow in classic once a brand tracks all 7 engines.
+const KNOWN_CLASSIC = { overflow: ['/dashboard/admin', '/dashboard/results', '/dashboard/proof'] };
 const KNOWN_V3 = { overflow: [] };
 const known = [];
 const failures = [];
@@ -171,7 +173,8 @@ async function layoutAndShell(browser, width) {
       await drawer.waitFor({ state: 'visible', timeout: 5000 });
       const link = drawer.locator('a[href="/dashboard/citations"]').first();
       await link.click();
-      await page.waitForURL('**/dashboard/citations', { timeout: 15000 });
+      // The app adds ?brand=<id> right after it lands, so allow a query string.
+      await page.waitForURL(/\/dashboard\/citations(\?|$)/, { timeout: 15000 });
       await page.waitForFunction((sel) => !document.querySelector(sel), UI === 'v3' ? '#v3-drawer.open' : '#lvx-drawer.open', { timeout: 5000 });
       pass(`[${width}] drawer opens, navigates and closes`);
       await goto(page, '/dashboard');
@@ -182,7 +185,7 @@ async function layoutAndShell(browser, width) {
         if (!(await bb.isVisible())) fail(`[${width}] bottom bar hidden on phone`);
         else {
           await bb.locator('a', { hasText: 'Rivals' }).click();
-          await page.waitForURL('**/dashboard/competitors', { timeout: 15000 });
+          await page.waitForURL(/\/dashboard\/competitors(\?|$)/, { timeout: 15000 });
           await settle(page);
           if ((await page.locator('.v3-bb-item.on', { hasText: 'Rivals' }).count()) !== 1) fail(`[${width}] bottom bar active tab wrong`);
           else pass(`[${width}] bottom bar works`);

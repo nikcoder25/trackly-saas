@@ -10,6 +10,7 @@
  */
 import { pool } from './db';
 import { logger } from './logger';
+import { pickFailureMessage } from './engine-failure';
 
 type Row = { platform?: string; error?: boolean; errorMessage?: string };
 
@@ -31,12 +32,9 @@ export function findEngineOutages(results: Row[]): EngineOutage[] {
   const out: EngineOutage[] = [];
   for (const [platform, rows] of by) {
     if (rows.length === 0 || !rows.every(r => r.error)) continue;
-    const counts = new Map<string, number>();
-    for (const r of rows) {
-      const m = String(r.errorMessage || 'unknown error').slice(0, 300);
-      counts.set(m, (counts.get(m) || 0) + 1);
-    }
-    const reason = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    // The provider's own error, not the "Skipped - X had 5 consecutive
+    // failures" stamp the later answers carry.
+    const reason = (pickFailureMessage(rows.map(r => r.errorMessage)) || 'unknown error').slice(0, 300);
     out.push({ platform, failed: rows.length, reason });
   }
   return out;

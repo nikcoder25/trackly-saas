@@ -18,6 +18,7 @@ import { useToast } from '@/components/dashboard/Toast';
 import { useBrands } from '@/contexts/BrandContext';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { computeSovFromResults } from '@/lib/run-sov';
+import { summarizeEngines, canonicalEngine, type EngineSummary } from '@/lib/engine-status';
 import { buildRivalRows, cleanCompetitorList, leadsRivals } from '@/lib/rival-standing';
 import { friendlyCompetitorName } from '@/lib/parser';
 import { useAuth } from '@/contexts/AuthContext';
@@ -73,7 +74,7 @@ interface OverviewData {
   health: number;
   sentiment: number;
   platforms: Platform[];
-  competitors: { name: string; sov: number; d: number; me?: boolean; color: string }[];
+  competitors: { name: string; sov: number; d: number; me?: boolean; color: string; raw?: string }[];
   sources: { d: string; n: number; share: number }[];
   trend: number[];
   queries: QueryRow[];
@@ -106,8 +107,13 @@ interface OverviewData {
   mentionsOk?: number;
   /** True when a previous scan exists inside the selected range to compare against. */
   hasPrev?: boolean;
-  /** Latest run: share of sentiment-tagged mentions that were positive. */
+  /** Latest run: share of answered, sentiment-tagged answers that were
+   *  positive. Failed answers are stored as "neutral" and are left out, the
+   *  same as the API (get_visibility). */
   positivePct?: number | null;
+  /** Every engine in the latest scan (all of them count in the score),
+   *  best first, with a no-answer state and its reason. */
+  engines?: EngineSummary[];
 }
 
 interface InsightItem { icon: string; tone: 'pos' | 'warn' | 'info'; t: string; d: string; cta: string; href: string }
@@ -343,7 +349,7 @@ function buildFallback(): OverviewData {
   };
 }
 
-function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DEFAULT_FILTERS): OverviewData {
+export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DEFAULT_FILTERS): OverviewData {
   const fb = buildFallback();
   const runs: any[] = Array.isArray(brand.runs) ? brand.runs : [];
   const sortedAll = [...runs].sort((a, b) => new Date(a.time || a.date || 0).getTime() - new Date(b.time || b.date || 0).getTime());
@@ -420,9 +426,10 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
     : sov;
 
   // sentiment from per-result data, fallback to mock
-  const pos = results.filter(r => r.sentiment === 'positive').length;
-  const neu = results.filter(r => r.sentiment === 'neutral').length;
-  const neg = results.filter(r => r.sentiment === 'negative').length;
+  // Failed answers are stored with sentiment "neutral"; they carry no tone.
+  const pos = results.filter(r => !r.error && r.sentiment === 'positive').length;
+  const neu = results.filter(r => !r.error && r.sentiment === 'neutral').length;
+  const neg = results.filter(r => !r.error && r.sentiment === 'negative').length;
   const sentTotal = pos + neu + neg;
   const sentiment = sentTotal > 0 ? Math.round((pos * 100 + neu * 50) / sentTotal) : fb.sentiment;
 
@@ -450,9 +457,9 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
       ? pDistinctQ
       : (Number(prevRun.totalQ) || pDistinctQ || brandQueries.length);
     prevPromptCount = pDistinctQ || brandQueries.length;
-    const pPos = prevFiltered.filter(r => r.sentiment === 'positive').length;
-    const pNeu = prevFiltered.filter(r => r.sentiment === 'neutral').length;
-    const pNeg = prevFiltered.filter(r => r.sentiment === 'negative').length;
+    const pPos = prevFiltered.filter(r => !r.error && r.sentiment === 'positive').length;
+    const pNeu = prevFiltered.filter(r => !r.error && r.sentiment === 'neutral').length;
+    const pNeg = prevFiltered.filter(r => !r.error && r.sentiment === 'negative').length;
     const pSentTotal = pPos + pNeu + pNeg;
     if (pSentTotal > 0) {
       prevSentiment = Math.round((pPos * 100 + pNeu * 50) / pSentTotal);
@@ -686,14 +693,18 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
   const gridMap: Record<string, Record<string, boolean | null>> = {};
   for (const r of allResults) {
     if (!r?.query) continue;
-    const eng = matchPlatformOrNull(r.platform)?.name;
+    // Every engine in the score, Google AI Overview and AI Mode included.
+    const eng = canonicalEngine(r.platform);
     if (!eng) continue;
     if (!gridMap[r.query]) gridMap[r.query] = {};
     gridMap[r.query][eng] = r.error ? (gridMap[r.query][eng] ?? null) : (!!r.mentioned || !!gridMap[r.query][eng]);
   }
   const grid = Object.entries(gridMap).map(([q, engines]) => ({ q, engines }));
-  const allPos = allResults.filter(r => r.sentiment === 'positive').length;
-  const allSent = allResults.filter(r => r.sentiment === 'positive' || r.sentiment === 'neutral' || r.sentiment === 'negative').length;
+  // Tone is read from answers that came back. Failed answers are saved with
+  // sentiment "neutral", so counting them made 28 of 100 read as 20%.
+  const answered = allResults.filter(r => !r.error);
+  const allPos = answered.filter(r => r.sentiment === 'positive').length;
+  const allSent = answered.filter(r => r.sentiment === 'positive' || r.sentiment === 'neutral' || r.sentiment === 'negative').length;
 
   return {
     history,
@@ -704,6 +715,7 @@ function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DE
     answersTotal: allResults.length,
     mentionsOk: allResults.filter(r => !r.error && r.mentioned).length,
     hasPrev: !!prevRun,
+    engines: summarizeEngines(lastRun, prevRun, sorted),
     positivePct: allSent > 0 ? Math.round((allPos / allSent) * 100) : null,
     hasReal: true,
     runCount: runs.length,
