@@ -7,11 +7,20 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { isRedirectCitationHost } from '@/lib/citation-hosts';
 import { geminiGroundingAllowedForPlan } from '@/lib/plan-config';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import SourcesV3 from '@/components/dashboard/v3/SourcesV3';
 
 interface Brand { id: string; name: string; platforms?: string[]; runs?: Array<{ allResults?: Array<{ citations?: string[]; platform?: string; model?: string }> }>; }
 interface CitationData { domains: Record<string, number>; totalCitations: number; ownDomain?: number; ownDomainName?: string; }
 
+// v3 shows the redesigned Sources AI cites page; classic keeps this page as it was.
 export default function CitationsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <SourcesV3 />;
+  return <CitationsClassic />;
+}
+
+function CitationsClassic() {
   const { brand: rawBrand, loading } = useBrandData();
   const brand = rawBrand as Brand | null;
   const { user } = useAuth();
