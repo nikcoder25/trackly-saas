@@ -34,6 +34,11 @@ describe.skipIf(!DB)('rank tracking per client (API routes)', () => {
   const WA = `${USER}_wa`, WB = `${USER}_wb`, WU = `${USER}_wu`;
 
   beforeAll(async () => {
+    // A local Postgres (CI service) has no TLS: same rule as rank-tracking-db.test.ts, set before the pool loads.
+    const dbUrl = process.env.DATABASE_URL || '';
+    if (!/sslmode=/.test(dbUrl) && /@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl)) {
+      process.env.DATABASE_URL = dbUrl + (dbUrl.includes('?') ? '&' : '?') + 'sslmode=disable';
+    }
     pool = (await import('@/lib/db')).pool;
     await (await import('@/lib/rank-tracking/schema')).ensureRankSchema();
     const brand = (id: string, user: string, name: string, website: string) =>
