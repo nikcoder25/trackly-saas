@@ -373,7 +373,7 @@ export function PageCheckTab() {
     : `Uses 1 page check · ${quota.left} of ${quota.limit} left this month`;
 
   return (
-    <div className="av3-page">
+    <div className="av3-page" data-tab="page" data-brand={brandId} data-ready={d ? 'yes' : 'no'}>
       <Head sub="See how ready one page is for AI answers." />
       <HealthStrip page={page} city={city} nap={nap} legacy={legacy.mine} />
       {page.error ? <LoadError error={page.error} retry={page.reload} /> : !d ? <Skeleton rows={2} /> : (
@@ -498,7 +498,7 @@ export function CityTab() {
 
   const audits = city.data?.audits ?? [];
   return (
-    <div className="av3-page">
+    <div className="av3-page" data-tab="city" data-brand={brandId} data-ready={city.data ? 'yes' : 'no'}>
       <Head sub="See what AI answers in each city you serve." />
       <HealthStrip page={page} city={city} nap={nap} legacy={legacy.mine} />
       {city.error ? <LoadError error={city.error} retry={city.reload} /> : !city.data ? <Skeleton rows={2} /> : (
@@ -664,7 +664,7 @@ export function ListingsTab() {
   const stats = listingStats(latest?.summary);
   const sub = 'Is your name, address and phone the same everywhere?';
   return (
-    <div className="av3-page">
+    <div className="av3-page" data-tab="listings" data-brand={brandId} data-ready={nap.data ? 'yes' : 'no'}>
       <Head sub={sub} />
       <HealthStrip page={page} city={city} nap={nap} legacy={legacy.mine} />
       {nap.error ? <LoadError error={nap.error} retry={nap.reload} /> : !nap.data ? <Skeleton rows={3} /> : audits.length === 0 ? (

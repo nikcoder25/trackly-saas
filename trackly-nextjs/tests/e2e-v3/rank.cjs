@@ -97,12 +97,24 @@ async function guard(ctx) {
 }
 
 let storageState = null;
+// Every context reuses one saved session. The API limiter allows 300 calls a
+// minute per client IP and session, so this suite's dozens of page loads in
+// a minute from one IP can hit 429 on /api/brands and leave a page with no
+// client (seen as a flaky "rk-overview did not load"). Each context gets its
+// own client IP, like a separate browser; the limiter itself is unchanged.
+let ctxCount = 0;
 async function newPage(browser, vp) {
-  const ctx = await browser.newContext({ viewport: vp, storageState: storageState || undefined });
+  ctxCount++;
+  const ctx = await browser.newContext({
+    viewport: vp, storageState: storageState || undefined,
+    extraHTTPHeaders: { 'x-real-ip': `10.201.${Math.floor(ctxCount / 250)}.${(ctxCount % 250) + 1}` },
+  });
   await ctx.addInitScript(() => { try { localStorage.setItem('cookie-consent', 'accepted'); } catch { /* */ } });
   await ctx.addCookies([{ name: 'lvx_ui', value: 'v3', url: BASE }]);
   await guard(ctx);
   const page = await ctx.newPage();
+  page.__bad = [];
+  page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 400) page.__bad.push(`${r.status()} ${r.request().method()} ${r.url().replace(BASE, '')}`); });
   if (!storageState) {
     const r = await page.request.post(BASE + '/api/auth/login', { data: { email: 'owner@test.dev', password: 'Passw0rd!Passw0rd' }, headers: { Origin: BASE } });
     if (!r.ok()) throw new Error('login failed ' + r.status());
@@ -119,7 +131,13 @@ async function settle(page, id) {
 
 async function open(page, tab, brand) {
   await page.goto(`${BASE}${tab.path}?brand=${brand}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await settle(page, tab.id);
+  try {
+    await settle(page, tab.id);
+  } catch (e) {
+    const vp = page.viewportSize();
+    const txt = (await page.locator(".v3-main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    throw new Error(`${tab.title} for ${brand} at ${vp.width}x${vp.height} did not load (at ${page.url().replace(BASE, "")}): ${e.message.split("\n")[0]} | ${txt} | api errors: ${(page.__bad || []).slice(-6).join(', ')}`);
+  }
 }
 
 const mainText = (page) => page.locator('.v3-main').innerText();
