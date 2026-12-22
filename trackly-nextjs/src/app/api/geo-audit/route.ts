@@ -6,6 +6,7 @@ import { pool } from '@/lib/db';
 import { safeFetch, SSRFError, ssrfErrorToCopy } from '@/lib/safe-fetch';
 import { logError, serverError } from '@/lib/api-error';
 import { normalizeAuditUrl, decodeHtmlEntities } from '@/lib/geo-audit-utils';
+import { insertPageAudit, pageCheckMonthlyKey } from '@/lib/page-audits';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -371,7 +372,7 @@ export async function POST(req: NextRequest) {
     // anonymous endpoint, so junk payloads from bots are routine traffic and
     // would otherwise pollute error monitoring with fake server errors.
     const body = await req.json().catch(() => ({}));
-    const { url, website } = body as { url?: unknown; website?: unknown };
+    const { url, website, brandId: rawBrandId } = body as { url?: unknown; website?: unknown; brandId?: unknown };
 
     // Honeypot: silently reject if filled
     if (website) return Response.json({ url: '', overallScore: 0, categories: [], recommendations: [], meta: { title: '', wordCount: 0, fetchTimeMs: 0 } });
@@ -386,6 +387,20 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: 'Invalid URL. Must be a valid http or https URL.' }, { status: 400 });
     }
 
+    // A dashboard check names the client it is for. The client must be one
+    // of the caller's own, checked before anything is spent; the result is
+    // then saved under that client (page_audits). The public tool sends no
+    // brandId and nothing is saved, as before.
+    let brandId: string | null = null;
+    if (rawBrandId != null && rawBrandId !== '') {
+      if (!user || typeof rawBrandId !== 'string') {
+        return Response.json({ error: 'Client not found.' }, { status: 404 });
+      }
+      const own = await pool.query('SELECT id FROM brands WHERE id = $1 AND user_id = $2 LIMIT 1', [rawBrandId, user.id]);
+      if (own.rows.length === 0) return Response.json({ error: 'Client not found.' }, { status: 404 });
+      brandId = rawBrandId;
+    }
+
     // Check monthly GEO audit limit based on plan. Consumed only AFTER input
     // validation so a malformed/empty URL (400) doesn't burn a monthly slot -
     // the hourly anti-spam limiter above already gates raw request volume.
@@ -395,7 +410,7 @@ export async function POST(req: NextRequest) {
       userPlan = getEffectivePlan(planResult.rows[0]?.plan || 'free', planResult.rows[0]?.trial_ends_at);
     }
     const limits = getPlanLimits(userPlan);
-    const monthlyKey = user ? `geo-audit-monthly:${user.id}` : `geo-audit-monthly:ip:${ip}`;
+    const monthlyKey = user ? pageCheckMonthlyKey(user.id) : `geo-audit-monthly:ip:${ip}`;
     const monthlyCheck = await rateLimit(monthlyKey, 30 * 24 * 60 * 60 * 1000, limits.geoAudits);
     if (!monthlyCheck.allowed) {
       return Response.json({
@@ -465,7 +480,7 @@ export async function POST(req: NextRequest) {
     const recommendations = generateRecommendations(categories);
     const meta = extractMeta(html);
 
-    return Response.json({
+    const payload = {
       url: trimmedUrl,
       overallScore,
       categories: Object.values(categories).map(c => ({ name: c.label, score: c.score, findings: c.findings })),
@@ -476,7 +491,17 @@ export async function POST(req: NextRequest) {
         wordCount: wordCount(bodyText),
         fetchTimeMs,
       },
-    });
+    };
+    let id: string | undefined;
+    if (user && brandId) {
+      try {
+        id = (await insertPageAudit({ userId: user.id, brandId, url: trimmedUrl, score: overallScore, title: meta.title || null, result: payload })).id;
+      } catch (e) {
+        // The check itself worked: return it even if saving failed.
+        logError('geo_audit.save_failed', e);
+      }
+    }
+    return Response.json(id ? { ...payload, id, brandId } : payload);
   } catch (error) {
     logError('geo_audit.failed', error);
     return serverError({ message: 'Something went wrong. Please try again later.' });

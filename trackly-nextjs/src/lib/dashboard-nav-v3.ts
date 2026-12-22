@@ -75,9 +75,9 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'audits', label: 'Audits',
     tabs: [
-      { href: '/dashboard/geo-audit', label: 'GEO Audit' },
-      { href: '/dashboard/geo-audits', label: 'Regional Audits' },
-      { href: '/dashboard/nap-audits', label: 'NAP Audits' },
+      { href: '/dashboard/audits', label: 'Page check', also: ['/dashboard/audits/page'] },
+      { href: '/dashboard/audits/city', label: 'By city', also: ['/dashboard/geo-audits'] },
+      { href: '/dashboard/audits/listings', label: 'Listings', also: ['/dashboard/nap-audits'] },
     ],
   },
   {
@@ -103,6 +103,9 @@ export const V3_REDIRECTS: Record<string, string> = {
   '/dashboard/trends': '/dashboard/competitors/trend',
   '/dashboard/volatility': '/dashboard/competitors/trend',
   '/dashboard/platforms': '/dashboard/competitors/engines',
+  '/dashboard/geo-audit': '/dashboard/audits',
+  '/dashboard/geo-audits': '/dashboard/audits/city',
+  '/dashboard/nap-audits': '/dashboard/audits/listings',
 };
 
 /** Where an old URL lands in v3, with its query kept; null when it does not move. */
@@ -175,6 +178,9 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/geo-audit': 'Check how ready one web page is to be quoted by AI engines.',
   '/dashboard/geo-audits': 'See how AI engines answer in different cities and regions.',
   '/dashboard/nap-audits': 'Check that your name, address and phone match across the web.',
+  '/dashboard/audits': 'See how ready one page is for AI answers.',
+  '/dashboard/audits/city': 'See what AI answers in each city you serve.',
+  '/dashboard/audits/listings': 'Is your name, address and phone the same everywhere?',
   '/dashboard/setup': 'Your brand details, competitors and the engines we scan.',
   '/dashboard/account': 'Your login, plan and security settings.',
   '/dashboard/billing': 'Your plan, scan credits and invoices.',
@@ -191,8 +197,9 @@ const V3_EXTRA_BLURBS: Record<string, { eyebrow: string; blurb: string }> = {
   '/dashboard/rank-tracking/add': { eyebrow: 'Rank tracking · Websites', blurb: 'We check Google from the city you pick, the way a local customer searches.' },
   '/dashboard/admin/rank-spend': { eyebrow: 'Settings · Admin Panel', blurb: 'What rank tracking data costs per day, per provider.' },
   '/dashboard/admin/runs': { eyebrow: 'Settings · Admin Panel', blurb: 'Every scan running or recently finished, across all users.' },
-  '/dashboard/geo-audits/': { eyebrow: 'Audits · Regional Audits', blurb: 'One regional audit, question by question.' },
-  '/dashboard/nap-audits/': { eyebrow: 'Audits · NAP Audits', blurb: 'Where your name, address and phone match, and where they do not.' },
+  '/dashboard/geo-audits/': { eyebrow: 'Audits · By city', blurb: 'One city check, question by question.' },
+  '/dashboard/nap-audits/': { eyebrow: 'Audits · Listings', blurb: 'Where your name, address and phone match, and where they do not.' },
+  '/dashboard/audits/page/': { eyebrow: 'Audits · Page check', blurb: 'One page check and what to fix on the page.' },
 };
 
 /** Eyebrow (section label) and one-sentence blurb for a page header. */

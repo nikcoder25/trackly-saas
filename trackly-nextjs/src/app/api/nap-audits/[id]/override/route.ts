@@ -8,6 +8,7 @@
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
+import { napAuditOutOfScope } from '@/lib/nap-audit-scope';
 import { setNapAuditOverride } from '@/lib/nap-audits';
 
 export async function POST(
@@ -17,6 +18,8 @@ export async function POST(
   const auth = await requireVerifiedAuth(request, pool);
   if (auth instanceof Response) return auth;
   const { id } = await params;
+  const denied = await napAuditOutOfScope(request, auth.id, id, true);
+  if (denied) return denied;
 
   let body: Record<string, unknown>;
   try {

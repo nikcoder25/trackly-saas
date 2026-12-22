@@ -77,6 +77,12 @@ export async function GET(
       // Don't leak existence of someone else's audit id.
       return Response.json({ error: 'Audit not found' }, { status: 404 });
     }
+    // ?brandId= (sent by the v3 Audits area): the audit must be that
+    // client's. Another client's audit reads as not found.
+    const scope = (new URL(request.url).searchParams.get('brandId') || '').trim();
+    if (scope && audit.brand_id !== scope) {
+      return Response.json({ error: 'Audit not found' }, { status: 404 });
+    }
 
     const resultsRes = await pool.query(
       `SELECT id, region, prompt_text, platform, model, response, mentioned, error, created_at
@@ -158,8 +164,9 @@ export async function POST(
             completed_at = NOW(),
             error = COALESCE(error, 'Cancelled by user')
       WHERE id = $1 AND user_id = $2 AND status = 'queued'
+        AND ($3::text IS NULL OR brand_id = $3)
       RETURNING total_expected`,
-    [id, user.id],
+    [id, user.id, (url.searchParams.get('brandId') || '').trim() || null],
   );
   if (res.rowCount === 0) {
     return Response.json(
