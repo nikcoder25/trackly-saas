@@ -36,8 +36,8 @@ export const PLAN_LIMITS: Record<string, PlanLimits> = {
   free:       { brands: 1,    runsPerMonth: 4,   trackedPromptsPerAccount: 5,    queries: 5,    competitors: 0,   platforms: 2, prioritySupport: false, sentiment: false, scheduledRuns: false, minScheduleHours: 168, geoAudits: 3 },
   trial:      { brands: 9999, runsPerMonth: 40,  trackedPromptsPerAccount: 30,   queries: 30,   competitors: 5,   platforms: 5, prioritySupport: false, sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 20 },
   starter:    { brands: 3,    runsPerMonth: 15,  trackedPromptsPerAccount: 15,   queries: 15,   competitors: 3,   platforms: 2, prioritySupport: false, sentiment: false, scheduledRuns: true,  minScheduleHours: 48,  geoAudits: 20 },
-  pro:        { brands: 9999, runsPerMonth: 30,  trackedPromptsPerAccount: 25,   queries: 25,   competitors: 8,   platforms: 3, prioritySupport: false, sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 75 },
-  agency:     { brands: 9999, runsPerMonth: 150, trackedPromptsPerAccount: 100,  queries: 100,  competitors: 20,  platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 300 },
+  pro:        { brands: 9999, runsPerMonth: 30,  trackedPromptsPerAccount: 30,   queries: 30,   competitors: 8,   platforms: 3, prioritySupport: false, sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 75 },
+  agency:     { brands: 9999, runsPerMonth: 150, trackedPromptsPerAccount: 400,  queries: 400,  competitors: 20,  platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 300 },
   enterprise: { brands: 9999, runsPerMonth: 30,  trackedPromptsPerAccount: 9999, queries: 9999, competitors: 100, platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 5000 },
   owner:      { brands: 9999, runsPerMonth: 99999, trackedPromptsPerAccount: 99999, queries: 99999, competitors: 9999, platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 99999 },
 };
@@ -144,12 +144,12 @@ export interface PricingPlan {
 // with that table - the billing UI is the source of truth for what users
 // actually get on each plan. v3 spec (2026-04-27). No Enterprise tier on
 // the public site.
-// Agency's 8,000 monthly credits (PLAN_CREDITS.agency.monthlyCredits in
-// plan-config.ts) cover a daily scan of only floor(8000 / 30 / 5) prompts on
-// all five engines, well under the 100-prompt cap. Same maths as the /pricing
+// Agency's 16,000 monthly credits (PLAN_CREDITS.agency.monthlyCredits in
+// plan-config.ts) cover a daily scan of only floor(16000 / 30 / 5) prompts on
+// all five engines, well under the 400-prompt cap. Same maths as the /pricing
 // credit table (dailyPromptCapacity); tests/marketing-claim-accuracy.test.ts
 // checks it against PLAN_CREDITS so the card cannot drift.
-const AGENCY_MONTHLY_CREDITS = 8000;
+const AGENCY_MONTHLY_CREDITS = 16000;
 export const AGENCY_DAILY_FULL_SCAN_PROMPTS = Math.floor(
   AGENCY_MONTHLY_CREDITS / 30 / PLAN_LIMITS.agency.platforms,
 );
@@ -190,7 +190,7 @@ export const PRICING_PLANS: PricingPlan[] = [
   {
     name: 'Pro', price: '$49', annualPrice: '$39',
     sub: 'For growing businesses', cta: 'Start Pro', featured: true,
-    headline: '2,500 AI credits/month',
+    headline: '5,000 AI credits/month',
     rankCredits: 4000,
     rankFeatures: [
       '4,000 credits (1,000 keywords weekly)',
@@ -199,7 +199,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
     features: [
       'Unlimited brands',
-      '25 tracked prompts (shared across all brands)',
+      '30 tracked prompts (shared across all brands)',
       '3 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
       'Competitor tracking (8)',
       'Daily auto-runs',
@@ -210,7 +210,7 @@ export const PRICING_PLANS: PricingPlan[] = [
   {
     name: 'Agency', price: '$129', annualPrice: '$103',
     sub: 'For agencies & teams', cta: 'Start Agency',
-    headline: '8,000 AI credits/month',
+    headline: '16,000 AI credits/month',
     rankCredits: 20000,
     rankFeatures: [
       '20,000 credits (5,000 keywords weekly)',
@@ -220,7 +220,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     ],
     features: [
       'Unlimited brands',
-      '100 tracked prompts (shared across all brands)',
+      '400 tracked prompts (shared across all brands)',
       'All 7 AI engines, incl. Google AI Overview & AI Mode',
       'Competitor tracking (20)',
       'Premium AI models',

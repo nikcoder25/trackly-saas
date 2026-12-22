@@ -22,13 +22,13 @@ describe('v3 spec - plan tier numbers', () => {
   it('exposes account-wide tracked prompt caps in both configs', () => {
     expect(PLAN_CREDITS.free.trackedPromptsPerAccount).toBe(5);
     expect(PLAN_CREDITS.starter.trackedPromptsPerAccount).toBe(15);
-    expect(PLAN_CREDITS.pro.trackedPromptsPerAccount).toBe(25);
-    expect(PLAN_CREDITS.agency.trackedPromptsPerAccount).toBe(100);
+    expect(PLAN_CREDITS.pro.trackedPromptsPerAccount).toBe(30);
+    expect(PLAN_CREDITS.agency.trackedPromptsPerAccount).toBe(400);
 
     expect(PLAN_LIMITS.free.trackedPromptsPerAccount).toBe(5);
     expect(PLAN_LIMITS.starter.trackedPromptsPerAccount).toBe(15);
-    expect(PLAN_LIMITS.pro.trackedPromptsPerAccount).toBe(25);
-    expect(PLAN_LIMITS.agency.trackedPromptsPerAccount).toBe(100);
+    expect(PLAN_LIMITS.pro.trackedPromptsPerAccount).toBe(30);
+    expect(PLAN_LIMITS.agency.trackedPromptsPerAccount).toBe(400);
   });
 
   it('codifies the brand cap per tier (Free=1, Starter=3, Pro/Agency=Unlimited)', () => {
@@ -58,8 +58,8 @@ describe('v3 spec - plan tier numbers', () => {
     // Monthly credits
     expect(PLAN_CREDITS.free.monthlyCredits).toBe(150);
     expect(PLAN_CREDITS.starter.monthlyCredits).toBe(750);
-    expect(PLAN_CREDITS.pro.monthlyCredits).toBe(2500);
-    expect(PLAN_CREDITS.agency.monthlyCredits).toBe(8000);
+    expect(PLAN_CREDITS.pro.monthlyCredits).toBe(5000);
+    expect(PLAN_CREDITS.agency.monthlyCredits).toBe(16000);
     // Competitors tracked
     expect(PLAN_LIMITS.free.competitors).toBe(0);
     expect(PLAN_LIMITS.starter.competitors).toBe(3);
@@ -167,14 +167,14 @@ describe('account-wide tracked-prompt enforcement', () => {
     expect(wouldRejectUpdate('starter', 14, 2)).toBe(true);  // 16 total
   });
 
-  it('Pro: rejects the 26th account-wide prompt', () => {
-    expect(wouldRejectUpdate('pro', 20, 6)).toBe(true);
-    expect(wouldRejectUpdate('pro', 20, 5)).toBe(false);
+  it('Pro: rejects the 31st account-wide prompt', () => {
+    expect(wouldRejectUpdate('pro', 20, 11)).toBe(true);
+    expect(wouldRejectUpdate('pro', 20, 10)).toBe(false);
   });
 
-  it('Agency: rejects the 101st account-wide prompt', () => {
-    expect(wouldRejectUpdate('agency', 60, 41)).toBe(true);
-    expect(wouldRejectUpdate('agency', 60, 40)).toBe(false);
+  it('Agency: rejects the 401st account-wide prompt', () => {
+    expect(wouldRejectUpdate('agency', 360, 41)).toBe(true);
+    expect(wouldRejectUpdate('agency', 360, 40)).toBe(false);
   });
 
   it('Owner: never rejects (treated as unlimited)', () => {
@@ -240,16 +240,16 @@ describe('v3 pricing migration - plan picker', () => {
     expect(pickFittingPlan(16, 1, 'free')).toBe('pro');
   });
 
-  it('Free user with 30 prompts and 5 brands → agency', () => {
-    expect(pickFittingPlan(30, 5, 'free')).toBe('agency');
+  it('Free user with 31 prompts and 5 brands → agency', () => {
+    expect(pickFittingPlan(31, 5, 'free')).toBe('agency');
   });
 
   it('Starter user with 4 brands → pro (starter caps at 3 brands)', () => {
     expect(pickFittingPlan(10, 4, 'starter')).toBe('pro');
   });
 
-  it('Pro user with 200 prompts and 50 brands → null (exceeds Agency cap)', () => {
-    expect(pickFittingPlan(200, 50, 'pro')).toBe(null);
+  it('Pro user with 500 prompts and 50 brands → null (exceeds Agency cap)', () => {
+    expect(pickFittingPlan(500, 50, 'pro')).toBe(null);
   });
 
   it('owner / enterprise / trial accounts are never auto-changed', () => {

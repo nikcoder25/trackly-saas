@@ -72,9 +72,9 @@ export interface PlanCreditConfig {
  *   - Starter: 750 monthly, 20 manual/day,  2 min cooldown,  2 platforms,
  *              15 prompts (account), 3 brands, every 2 days,  economy
  *   - Pro:    2,500 monthly, 50 manual/day, 60 sec cooldown, 3 platforms,
- *              25 prompts (account), ∞ brands, daily, economy (default)
- *   - Agency: 8,000 monthly,  ∞ manual/day, 30 sec cooldown, 5 platforms,
- *              100 prompts (account), ∞ brands, daily, premium unlocked
+ *              30 prompts (account), ∞ brands, daily, economy (default)
+ *   - Agency: 16,000 monthly,  ∞ manual/day, 30 sec cooldown, 5 platforms,
+ *              400 prompts (account), ∞ brands, daily, premium unlocked
  *
  * Trial mirrors Starter limits with a tighter monthly cap so abusers
  * can't spin up an account and burn the Agency budget on day one.
@@ -132,12 +132,12 @@ export const PLAN_CREDITS: Record<string, PlanCreditConfig> = {
     price: '$19',
   },
   pro: {
-    monthlyCredits: 2500,
+    monthlyCredits: 5000,
     manualDailyCap: 50,
     cooldownSeconds: 60,
     maxPlatforms: 3,
-    trackedPromptsPerAccount: 25,
-    maxPromptsPerBrand: 25,
+    trackedPromptsPerAccount: 30,
+    maxPromptsPerBrand: 30,
     modelTier: 'economy',
     scheduledRuns: true,
     autoRunFrequency: 'daily',
@@ -147,12 +147,12 @@ export const PLAN_CREDITS: Record<string, PlanCreditConfig> = {
     featured: true,
   },
   agency: {
-    monthlyCredits: 8000,
+    monthlyCredits: 16000,
     manualDailyCap: 9999, // Unlimited
     cooldownSeconds: 30,
     maxPlatforms: 5,
-    trackedPromptsPerAccount: 100,
-    maxPromptsPerBrand: 100,
+    trackedPromptsPerAccount: 400,
+    maxPromptsPerBrand: 400,
     modelTier: 'premium',
     scheduledRuns: true,
     autoRunFrequency: 'daily',

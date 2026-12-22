@@ -284,7 +284,7 @@ function UseCases() {
         <div className="ls-card dark ls-stack ls-gap-12" style={{ padding: 28, minHeight: 240 }}>
           <span className="ls-mono" style={{ fontSize: 12, color: 'var(--ls-lime)' }}>MOST POPULAR</span>
           <h3 className="ls-h3">Local SEO agencies</h3>
-          <p className="ls-small" style={{ color: 'var(--ls-on-dark)' }}>Client ready PDF reports, multi brand workspaces and bulk audits. 100 tracked prompts per Agency workspace.</p>
+          <p className="ls-small" style={{ color: 'var(--ls-on-dark)' }}>Client ready PDF reports, multi brand workspaces and bulk audits. 400 tracked prompts per Agency workspace.</p>
         </div>
         {rest.map((c) => (
           <div key={c.t} className="ls-card ls-stack ls-gap-12" style={{ padding: 28 }}>
@@ -305,7 +305,7 @@ function Pricing() {
   const tiers = PRICING_PLANS.filter((p) => p.name !== 'Free').map((p) => ({
     k: p.name,
     price: p.price,
-    // headline is "8,000 AI credits/month" - the card renders the unit itself.
+    // headline is "16,000 AI credits/month" - the card renders the unit itself.
     credits: p.headline.replace(/\s*AI credits\/month\s*$/i, ''),
     f: p.features,
     pop: !!p.featured,

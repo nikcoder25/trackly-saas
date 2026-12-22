@@ -22,8 +22,9 @@ Updated per-call costs (Perplexity includes its $0.005 request fee):
 | Google AI Mode | $0.00015 |
 
 Average across the five chatbots is about $0.0024 a call, so one AI credit
-costs roughly $0.002 to $0.0025. At full use: Pro 2,500 credits ≈ $6,
-Agency 8,000 ≈ $19. The sections below are the August model with grounded
+costs roughly $0.002 to $0.0025. December 2026 limits: Pro 5,000 credits
+and 30 prompts (≈ $12 at full use), Agency 16,000 credits and 400 prompts
+(≈ $38 at full use). The $200 monthly tenant cost cap is well above both. The sections below are the August model with grounded
 Gemini at $0.035 and are kept for history.
 
 Measured 2026-08-15. This is the reference for "what does a customer actually

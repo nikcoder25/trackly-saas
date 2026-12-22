@@ -164,7 +164,7 @@ describe('issue #453 - credit accounting alignment', () => {
     // Counter still gates `remaining`, so reservedCredits surfaces
     // the divergence as a separate, auditable number.
     expect(status.reservedCredits).toBe(2);
-    expect(status.remaining).toBe(2500 - 8);
+    expect(status.remaining).toBe(5000 - 8);
   });
 
   it('b) projectedMonthEnd == round(monthlyUsed + avgDailyCredits * daysRemainingInMonth) using the same monthlyUsed', async () => {
