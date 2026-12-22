@@ -220,7 +220,7 @@ async function api(page, method, url, data) {
         const rows = await page.locator('[data-testid="engine-table"] tbody tr').count();
         const names = await page.locator('[data-testid="engine-table"] tbody tr').evaluateAll(t => t.map(r => r.getAttribute('data-engine')));
         expect(rows === 7 && new Set(names).size === 7, `rows ${names}`);
-        expect((await page.locator('.cv3-eicon svg').count()) >= 7, 'engine icons');
+        expect((await page.locator('.cv3-ei svg').count()) >= 7, 'engine icons');
         const grok = await page.locator('tr[data-engine="Grok"]').innerText();
         expect(/Not answering/.test(grok) && /4 of 4 calls failed/.test(grok), `grok row ${grok}`);
         expect(!/Worst/i.test(await page.locator('.v3-main').innerText()), 'Worst shown');

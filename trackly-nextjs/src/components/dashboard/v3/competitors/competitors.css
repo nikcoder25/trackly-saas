@@ -1,11 +1,6 @@
 /* v3 Competitors area (Rivals, Trend, Engine health). Builds on v3.css. */
 
-/* Sticky tab row on all three tabs, right under the top bar. The scroller
-   (.v3-main) already pads its top by the bar's height, and sticky offsets
-   count from inside that padding, so top: 0 sits just under the bar. */
-.v3 .v3-content:has(.cv3-page) > .v3-tabs-wrap {
-  position: sticky; top: 0; z-index: 20; background: var(--v3-bg);
-}
+/* The sticky tab row is the shared .v3-tabs-sticky (ShellV3 adds it for this section). */
 
 .v3 .cv3-page { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
@@ -128,9 +123,10 @@
 .v3 .cv3-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .v3 .cv3-legend-note { color: var(--v3-warn-text); }
 
-/* Engine icon tile */
-.v3 .cv3-eicon { display: inline-grid; place-items: center; border-radius: 8px; background: var(--v3-surface); border: 1px solid var(--v3-line); color: var(--v3-ink); flex: none; vertical-align: middle; }
-.v3 .cv3-eicon.muted { opacity: .55; }
+/* Engine icon tile (mark from the shared pa/EngineIcon) */
+.v3 .cv3-ei { display: inline-flex; vertical-align: middle; flex: none; }
+.v3 .cv3-ei .pa-eicon { display: inline-grid; place-items: center; box-sizing: border-box; border-radius: 8px; background: var(--v3-surface); border: 1px solid var(--v3-line); }
+.v3 .cv3-ei.muted { opacity: .55; }
 
 /* ... menu */
 .v3 .cv3-more { position: relative; display: inline-block; }

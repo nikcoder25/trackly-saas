@@ -147,3 +147,13 @@ describe('leaderboard', () => {
     expect(sortBoard(b.rows).map(r => r.label)).toEqual(['Me', 'Alpha Co', 'Zed Co']);
   });
 });
+
+describe('not-rivals rule shares the Sources site rule', () => {
+  it('merges hosts by site and keeps the cited booking host visible; moving it back works by host', () => {
+    const out = splitDiscovered({ 'book.housecallpro.com': 3, 'm.yelp.com': 2, 'yelp.com': 1, 'www.frosty.com': 2, 'frosty.com': 1 }, { tracked: [] });
+    expect(out.rivals).toEqual([{ host: 'frosty.com', count: 3 }]);
+    expect(out.notRivals.map(n => [n.host, n.count])).toEqual([['book.housecallpro.com', 3], ['yelp.com', 3]]);
+    const back = splitDiscovered({ 'book.housecallpro.com': 3 }, { tracked: [], overrides: { 'book.housecallpro.com': 'rival' } });
+    expect(back.rivals.map(r => r.host)).toEqual(['housecallpro.com']);
+  });
+});

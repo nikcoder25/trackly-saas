@@ -17,6 +17,7 @@ import { buildBrandMatcher, detectCompetitors, rivalHost } from './parser';
 import { computeShareOfVoice, isFailedAnswer } from './run-sov';
 import { canonicalEngine, ALL_ENGINES } from './engine-status';
 import { isNonCompetitorHost } from './non-competitor-hosts';
+import { siteOf, hostOf, DIRECTORY_SITES } from './source-type';
 
 /* ─────────────────────────── names ─────────────────────────── */
 
@@ -120,11 +121,12 @@ function endsWithSite(host: string, site: string): boolean {
  * can move any host back to rivals (overrides[host] === 'rival').
  */
 export function notRivalReason(rawHost: string, ownHost = '', overrides: Record<string, string> | null = null): NotRivalReason | null {
-  const host = String(rawHost || '').toLowerCase().trim().replace(/^www\./, '');
+  const host = hostOf(rawHost);
   if (!host) return null;
-  const own = String(ownHost || '').toLowerCase().replace(/^www\./, '');
-  if (own && (host === own || host.endsWith('.' + own))) return 'own';
-  if (overrides && overrides[host] === 'rival') return null;
+  const site = siteOf(host);
+  const own = siteOf(ownHost);
+  if (own && site === own) return 'own';
+  if (overrides && (overrides[host] === 'rival' || overrides[site] === 'rival')) return null;
   const labels = host.split('.');
   const first = labels[0];
   const base = baseLabel(host);
@@ -133,7 +135,9 @@ export function notRivalReason(rawHost: string, ownHost = '', overrides: Record<
   if (NEWS_SITES.some(s => endsWithSite(host, s))) return 'news';
   if (labels.length >= 3 && NEWS_LABEL.test(first)) return 'news';
   if (NEWS_WORD.test(base)) return 'news';
-  if (isNonCompetitorHost(host)) return 'directory';
+  // Same directory list the Sources page uses (lib/source-type), plus the
+  // shared non-competitor hosts (social, gov, big platforms).
+  if (DIRECTORY_SITES.has(site) || isNonCompetitorHost(host)) return 'directory';
   if (MAKERS.includes(base)) return 'maker';
   return null;
 }
@@ -256,24 +260,40 @@ export function splitDiscovered(
   counts: Record<string, number>,
   opts: { ownHost?: string; tracked: string[]; overrides?: Record<string, string> | null },
 ): { rivals: Discovered[]; notRivals: NotRival[] } {
-  const own = String(opts.ownHost || '').toLowerCase().replace(/^www\./, '');
+  // One row per site, merged the way the Sources page merges them
+  // (lib/source-type siteOf: www.aireserv.com and aireserv.com are one).
+  const own = siteOf(opts.ownHost || '');
   const ownLabel = own.split('.')[0] || '';
-  const tracked = new Set(opts.tracked.map(t => rivalHost(t) || t.toLowerCase().trim()));
-  const merged = new Map<string, number>();
+  const tracked = new Set(opts.tracked.map(t => siteOf(rivalHost(t) || t)).filter(Boolean));
+  const bySite = new Map<string, { count: number; hosts: Map<string, number> }>();
   for (const [h, n] of Object.entries(counts)) {
-    const host = String(h || '').toLowerCase().trim().replace(/^www\./, '');
-    if (!host || !host.includes('.')) continue;
-    merged.set(host, (merged.get(host) || 0) + (Number(n) || 0));
+    const host = hostOf(h);
+    const site = siteOf(host);
+    if (!site || !site.includes('.')) continue;
+    const e = bySite.get(site) || { count: 0, hosts: new Map<string, number>() };
+    const c = Number(n) || 0;
+    e.count += c;
+    e.hosts.set(host, (e.hosts.get(host) || 0) + c);
+    bySite.set(site, e);
   }
   const rivals: Discovered[] = [];
   const notRivals: NotRival[] = [];
-  for (const [host, count] of merged) {
-    if (count <= 0 || tracked.has(host)) continue;
+  for (const [site, e] of bySite) {
+    if (e.count <= 0 || tracked.has(site)) continue;
     // Sister domains of the brand's own site (acme.com / acme.net) are not rivals either.
-    if (own && (host === own || host.endsWith('.' + own) || (ownLabel.length >= 6 && host.split('.')[0] === ownLabel))) continue;
-    const reason = notRivalReason(host, own, opts.overrides || null);
-    if (reason) notRivals.push({ host, count, reason, why: NOT_RIVAL_REASON[reason] });
-    else rivals.push({ host, count });
+    if (own && (site === own || (ownLabel.length >= 6 && site.split('.')[0] === ownLabel))) continue;
+    // A site is not a rival when the site itself is, or when every cited
+    // host of it is (book.someco.com alone is a booking page).
+    const moved = !!opts.overrides && [site, ...e.hosts.keys()].some(h => opts.overrides![h] === 'rival');
+    let reason = moved ? null : notRivalReason(site, own, opts.overrides || null);
+    if (!reason && !moved) {
+      const reasons = [...e.hosts.keys()].map(h => notRivalReason(h, own, opts.overrides || null));
+      if (reasons.every(Boolean)) reason = reasons[0];
+    }
+    const top = [...e.hosts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const host = reason === 'booking' || reason === 'news' ? top : site;
+    if (reason) notRivals.push({ host, count: e.count, reason, why: NOT_RIVAL_REASON[reason] });
+    else rivals.push({ host: site, count: e.count });
   }
   const byCount = (a: Discovered, b: Discovered) => b.count - a.count || a.host.localeCompare(b.host);
   return { rivals: rivals.sort(byCount), notRivals: notRivals.sort(byCount) };
