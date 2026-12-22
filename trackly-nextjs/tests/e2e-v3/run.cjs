@@ -39,7 +39,9 @@ const MAIN = UI === 'v3' ? '.v3-main' : '.lvx-shell-main';
 // Pre-existing page problems this suite reports but does not fail on. The
 // classic UI must stay exactly as it is; v3 page fixes land with the page
 // restyle.
-const KNOWN_CLASSIC = { overflow: ['/dashboard/admin'] };
+// /dashboard/results (engine filter row) and /dashboard/proof (engine model
+// label) overflow in classic once a brand tracks all 7 engines.
+const KNOWN_CLASSIC = { overflow: ['/dashboard/admin', '/dashboard/results', '/dashboard/proof'] };
 const KNOWN_V3 = { overflow: [] };
 const known = [];
 const failures = [];
