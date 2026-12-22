@@ -301,7 +301,8 @@ async function actions(browser, width) {
       return `${total}|${await rows.count()}|${(await rows.allInnerTexts()).join('\n').slice(0, 2000)}`;
     };
     const before = await snapshot();
-    await page.getByRole('button', { name: /^not mentioned$/i }).first().click();
+    // v3 Answers tab: result pills carry their count ("Not named 25").
+    await page.getByRole('button', { name: UI === 'v3' ? /^Not named\b/ : /^not mentioned$/i }).first().click();
     await page.waitForTimeout(600);
     const after = await snapshot();
     const body = await page.locator(MAIN).innerText();
@@ -309,7 +310,7 @@ async function actions(browser, width) {
   }, page);
 
   await step(`${tag} Mentions export downloads a CSV`, async () => {
-    await page.getByRole('button', { name: /^all$/i }).first().click();
+    await page.getByRole('button', { name: UI === 'v3' ? /^All \d+$/ : /^all$/i }).first().click();
     const dl = page.waitForEvent('download', { timeout: 10000 });
     await page.getByRole('button', { name: /Export CSV/ }).first().click();
     const d = await dl;
@@ -384,6 +385,18 @@ async function actions(browser, width) {
     await goto(page, '/dashboard/prompts');
     const row = page.locator(`${MAIN} tr, ${MAIN} li, ${MAIN} [role="row"]`, { hasText: prompt }).first();
     await row.waitFor({ timeout: 15000 });
+    if (UI === 'v3') {
+      // v3 Prompts tab: row menu, then Remove with a confirm, for this client only.
+      await row.hover();
+      await row.getByRole('button', { name: `More for ${prompt}` }).click();
+      await page.getByRole('menuitem', { name: 'Remove' }).click();
+      const del = page.waitForResponse(r => r.request().method() === 'DELETE' && /\/api\/brands\/[^/]+\/tracked-prompts/.test(r.url()), { timeout: 15000 });
+      await page.locator('.pa-dialog').getByRole('button', { name: 'Remove prompt' }).click();
+      const dres = await del;
+      if (!dres.ok()) throw new Error(`delete failed ${dres.status()}`);
+      await row.waitFor({ state: 'detached', timeout: 15000 });
+      return;
+    }
     await row.locator('input[type="checkbox"]').first().check();
     const del = page.waitForResponse(r => /\/api\/tracked-prompts\/bulk-delete/.test(r.url()), { timeout: 15000 });
     await page.getByRole('button', { name: /Delete selected/ }).click();
