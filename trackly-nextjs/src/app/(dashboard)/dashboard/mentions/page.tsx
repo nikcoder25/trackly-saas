@@ -1,4 +1,7 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import AnswersTab from '@/components/dashboard/v3/pa/AnswersTab';
 
 import { scoreAnswers, isFailedAnswer, failedAnswersNote, formatScore } from '@/lib/run-sov';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -29,7 +32,7 @@ function platformFor(name: string): Platform {
     || { id: lc || 'unknown', name: name || 'Unknown', short: (name || '?').slice(0, 3).toUpperCase(), sov: 0, delta: 0, ok: true, ms: 0 };
 }
 
-export default function MentionsPage() {
+function MentionsPageClassic() {
   const { user } = useAuth();
   const planPlatforms = getPlanPlatforms(user?.plan || 'free');
   const { brand: rawBrand, loading } = useBrandData({ fullData: true });
@@ -468,4 +471,11 @@ export default function MentionsPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function MentionsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><AnswersTab /></Suspense>;
+  return <MentionsPageClassic />;
 }

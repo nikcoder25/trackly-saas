@@ -47,12 +47,13 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'prompts', label: 'Prompts & answers', short: 'Prompts',
     tabs: [
-      { href: '/dashboard/mentions', label: 'Mentions' },
-      { href: '/dashboard/proof', label: 'Evidence & Proof' },
-      { href: '/dashboard/results', label: 'Results' },
-      { href: '/dashboard/query-tracker', label: 'Query Tracker', also: ['/dashboard/prompt-details', '/dashboard/query-performance'] },
-      { href: '/dashboard/prompts', label: 'Tracked Prompts' },
-      { href: '/dashboard/fanout', label: 'Fan-out Queries' },
+      // Four tabs (see lib/prompts-answers). Query Tracker and Results
+      // redirect here: Query Tracker + Tracked Prompts are Prompts, Mentions +
+      // Results are Answers.
+      { href: '/dashboard/prompts', label: 'Prompts', also: ['/dashboard/prompt-details', '/dashboard/query-performance'] },
+      { href: '/dashboard/mentions', label: 'Answers' },
+      { href: '/dashboard/proof', label: 'Proof' },
+      { href: '/dashboard/fanout', label: 'Hidden searches' },
     ],
   },
   {
@@ -155,13 +156,13 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/rank-tracking/alerts': 'Get an email or Slack message when a ranking or AI mention moves the way you care about.',
   '/dashboard/rank-tracking/reports': 'PDF and CSV reports with your logo. One-off, or emailed to clients on a schedule.',
   '/dashboard/rank-tracking/clients': 'Give each client their own read-only login with your branding, showing only their keywords.',
-  '/dashboard/mentions': 'Every AI answer that named your brand, with the exact words it used.',
-  '/dashboard/proof': 'Saved screenshots and quotes you can show a client or your boss.',
+  '/dashboard/mentions': "Every answer the AI engines gave for this client's prompts. Open one to read the exact words.",
+  '/dashboard/proof': 'Saved quotes you can show a client.',
   '/dashboard/results': 'The full answer each AI engine gave for every prompt in your last scans.',
   '/dashboard/query-tracker': 'How each tracked question is doing across the AI engines over time.',
   '/dashboard/prompt-details': 'One question, every engine, and how the answers changed.',
-  '/dashboard/prompts': 'The buyer questions we ask the AI engines for you on every scan.',
-  '/dashboard/fanout': 'The follow-up searches AI engines ran behind the scenes to answer your prompts.',
+  '/dashboard/prompts': 'The buyer questions you track for this client, and how often AI engines name the client in the answers.',
+  '/dashboard/fanout': 'The follow-up searches AI engines ran behind the scenes to answer your prompts. These are the searches you are really competing in.',
   '/dashboard/competitors': 'Who AI names next to this client, and who is worth tracking.',
   '/dashboard/competitors/trend': 'How often AI names this client, scan by scan.',
   '/dashboard/competitors/engines': 'Whether each AI engine answered in the last scan.',

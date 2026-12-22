@@ -1,4 +1,7 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ProofTab from '@/components/dashboard/v3/pa/ProofTab';
 
 import { scoreAnswers, scoreRun, isFailedAnswer, failedAnswersNote, formatScore } from '@/lib/run-sov';
 import { useState, useEffect, useMemo } from 'react';
@@ -14,7 +17,7 @@ interface Result { query: string; platform: string; model?: string; mentioned: b
 interface Run { id?: string; date?: string; time?: string; created_at?: string; sov?: number; durationMs?: number; queries?: string[]; allResults?: Result[]; results?: Result[]; }
 interface Brand { id: string; name: string; queries?: string[]; runs?: Run[]; }
 
-export default function ProofPage() {
+function ProofPageClassic() {
   const { brand: rawBrand, loading } = useBrandData({ fullData: true });
   const brand = rawBrand as Brand | null;
   const { live, pct: runPct } = useRun();
@@ -497,4 +500,11 @@ export default function ProofPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function ProofPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><ProofTab /></Suspense>;
+  return <ProofPageClassic />;
 }
