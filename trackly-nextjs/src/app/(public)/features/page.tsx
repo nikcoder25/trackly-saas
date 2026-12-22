@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Breadcrumbs } from '@/components/seo/SeoLayout';
 import SiteShell from '@/components/site/SiteShell';
+import { FeatureIcon, type FeatureIconName } from '@/components/site/FeatureIcon';
+import RevealOnScroll from '@/components/site/RevealOnScroll';
 import { PLAN_LIMITS } from '@/lib/constants';
 
 export const metadata: Metadata = {
@@ -27,7 +29,13 @@ export const metadata: Metadata = {
   },
 };
 
-/* Sample workspace data for the illustrations (fictional local client "Acme Plumbing"). */
+/* ──────────────────────────────────────────────────────────────────────────
+   /features, built from the "Livesov features page redesign" Claude Design
+   canvas (Desktop features 1440). It shares the home page look: the `.lh-*`
+   classes (type, preview card, mention rows, cards, icons) plus the `.lf-*`
+   block in src/styles/livesov-site.css for the feature panels.
+   Sample workspace data is the fictional local client "Acme Plumbing".
+   ────────────────────────────────────────────────────────────────────────── */
 const ENGINES = [
   { name: 'ChatGPT', pct: 46 },
   { name: 'Claude', pct: 38 },
@@ -35,178 +43,208 @@ const ENGINES = [
   { name: 'Perplexity', pct: 24 },
   { name: 'Grok', pct: 18 },
 ];
+// Bar heights only (a shape, not a score); the seventh day is the drop.
 const SENTIMENT = [60, 72, 66, 80, 76, 84, 40, 52, 70, 78, 86, 90];
 const DROP_INDEX = 6;
 
-const AGENCY = [
-  { t: 'Client ready PDF reports', d: 'Export a clean report for each client in one click.' },
-  { t: 'Multi brand workspaces', d: 'Unlimited brands on Pro and Agency plans.' },
-  { t: 'Bulk GEO audits', d: `Up to ${PLAN_LIMITS.agency.geoAudits} audits a month to win new clients.` },
-  { t: 'API access', d: 'Pipe data into your own dashboards on the Agency plan.' },
+const AGENCY: { i: FeatureIconName; t: string; d: string }[] = [
+  { i: 'pdf', t: 'Client ready PDF reports', d: 'Export a clean report for each client in one click.' },
+  { i: 'layers', t: 'Multi brand workspaces', d: 'Unlimited brands on Pro and Agency plans.' },
+  { i: 'audit', t: 'Bulk website audits', d: `Up to ${PLAN_LIMITS.agency.geoAudits} audits a month to win new clients.` },
+  { i: 'api', t: 'API access', d: 'Pipe data into your own dashboards on the Agency plan.' },
 ];
 
+// Word for word the home page's How it works steps.
 const STEPS = [
-  { t: 'Connect your brand', d: 'Domain, competitors and buyer prompts, with suggested buyer prompts to start from.' },
-  { t: 'We query the engines', d: 'Scheduled runs. Answers parsed for mentions, sentiment and sources.' },
-  { t: 'Watch share of voice', d: 'Wins, losses and which page each engine cites.' },
+  { n: '01', t: 'Add a client', d: 'Add the domain, service, city and local competitors. Start fast with suggested near me prompts.' },
+  { n: '02', t: 'We query the engines', d: 'Prompts run on a schedule. Every answer is parsed for mentions, sentiment and cited sources.' },
+  { n: '03', t: 'Watch share of voice', d: 'See wins, losses, and the pages search-enabled engines cite for every client.' },
 ];
+
+function Arrow({ size = 18 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+  );
+}
+
+function Panel({ n, name, icon, title, em, body, flip, testId, children }: {
+  n: string; name: string; icon: FeatureIconName; title: string; em: string; body: string;
+  flip?: boolean; testId?: string; children: React.ReactNode;
+}) {
+  return (
+    <article className={'lf-panel' + (flip ? ' flip' : '')} data-reveal data-testid={testId}>
+      <div className="lf-panel-copy">
+        <div className="lf-panel-k"><FeatureIcon name={icon} /><span className="lf-num">{n} · {name}</span></div>
+        <h2 className="lf-h2">{title}<span className="lh-em">{em}</span></h2>
+        <p className="lf-body">{body}</p>
+      </div>
+      <div className="lf-panel-vis">{children}</div>
+    </article>
+  );
+}
 
 export default function FeaturesPage() {
   return (
-    <SiteShell>
+    <SiteShell className="lh lf">
       <Breadcrumbs items={[{ name: 'Features', url: '/features' }]} />
+      <RevealOnScroll />
 
       {/* ── Hero ── */}
-      <section className="ls-wrap ls-stack ls-gap-24" style={{ paddingTop: 96, paddingBottom: 72 }}>
-        <span className="ls-eyebrow">Features</span>
-        <h1 className="ls-h1 xl" style={{ fontSize: 'clamp(46px, 6.8vw, 80px)', maxWidth: 960 }}>
-          Everything AI says about your clients, <span className="ls-em">in one pane of glass.</span>
-        </h1>
-        <p className="ls-lead xl" style={{ maxWidth: 640 }}>
-          Share of voice, sentiment, cited sources and hallucination flags across five AI engines. Proof, not vibes.
-        </p>
-        <div className="ls-cta-row" style={{ justifyContent: 'flex-start' }}>
-          <Link href="/signup" className="ls-btn ls-btn-pri ls-btn-lg">Start free trial</Link>
-          <Link href="/geo-audit" className="ls-btn ls-btn-out ls-btn-lg">Run a free audit</Link>
+      <section className="ls-wrap lf-hero">
+        <div className="lh-hero-copy">
+          <span className="lh-eyebrow">Features</span>
+          <h1 className="lf-h1">Everything AI says about your clients, <span className="lh-em">in one pane of glass.</span></h1>
+          <p className="lh-lead lf-lead">
+            Share of voice, sentiment, cited sources and hallucination flags across five AI engines. Proof, not vibes.
+          </p>
+          <div className="lh-cta-row">
+            <Link href="/signup" className="ls-btn ls-btn-pri lh-btn-lg lh-lift">Start free trial<Arrow /></Link>
+            <Link href="/geo-audit" className="ls-btn ls-btn-out lh-btn-lg">Run a free audit</Link>
+          </div>
+        </div>
+
+        <div className="lh-preview lf-preview" data-testid="features-preview" role="img" aria-label="Livesov workspace for a local plumbing client: the five engines it queries and the latest AI mentions">
+          <div className="lh-preview-top">
+            <div className="lh-preview-ws">Acme Plumbing · Austin, TX</div>
+            <div className="lh-preview-chips"><span>Last 30 days</span><span>5 engines</span></div>
+          </div>
+          <div className="lf-engines">
+            <div className="lh-cap">Queried on schedule</div>
+            <div className="lf-engine-chips">
+              {ENGINES.map((e) => <span key={e.name}><i aria-hidden="true" />{e.name}</span>)}
+            </div>
+          </div>
+          <div className="lh-mentions">
+            <div className="lh-cap">Latest mentions</div>
+            <div className="lh-mention"><span className="lh-tag-w"><span className="lh-tag ok">Recommended</span></span><span className="lh-eng">ChatGPT</span><span className="lh-q">&ldquo;best emergency plumber in Austin&rdquo;</span></div>
+            <div className="lh-mention"><span className="lh-tag-w"><span className="lh-tag mid">Mentioned</span></span><span className="lh-eng">Perplexity</span><span className="lh-q">&ldquo;who fixes water heaters near me&rdquo;</span></div>
+            <div className="lh-mention"><span className="lh-tag-w"><span className="lh-tag bad">Hallucination</span></span><span className="lh-eng">Grok</span><span className="lh-q">Wrong phone number quoted. Proof saved.</span></div>
+          </div>
         </div>
       </section>
 
-      <section className="ls-wrap ls-stack ls-gap-24" style={{ paddingTop: 24, paddingBottom: 48 }}>
-        {/* 01 Share of voice */}
-        <div className="ls-feature-row light">
-          <div className="ls-stack ls-gap-16">
-            <span className="ls-kicker">01 · Share of voice</span>
-            <h2 className="ls-h2 sm">Know your slice of <span className="ls-em">every AI answer.</span></h2>
-            <p className="ls-body" style={{ fontSize: 17 }}>
-              A daily percentage across ChatGPT, Claude, Gemini, Perplexity and Grok. See which engine loves your client and which one ignores them.
-            </p>
-          </div>
-          <div className="ls-card soft ls-stack ls-gap-14" style={{ padding: 28 }} role="img" aria-label="Sample share of voice by engine">
+      {/* ── Feature panels ── */}
+      <section className="ls-wrap lf-panels" aria-label="Features">
+        <Panel n="01" name="Share of voice" icon="sov" title="Know your slice of " em="every AI answer." testId="feature-panel-1"
+          body="A daily percentage across ChatGPT, Claude, Gemini, Perplexity and Grok. See which engine loves your client and which one ignores them.">
+          <div className="lf-vis lf-bars" role="img" aria-label="Sample share of voice by engine">
+            <div className="lh-cap">Share of voice · Acme Plumbing</div>
             {ENGINES.map((e) => (
-              <div key={e.name} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <span style={{ width: 96, fontSize: 14, flex: 'none' }}>{e.name}</span>
-                <div className="ls-bar" style={{ flex: 1, height: 12, background: 'var(--ls-line)' }}><i style={{ width: `${e.pct * 2}%` }} /></div>
-                <span className="ls-mono" style={{ width: 40, textAlign: 'right', fontSize: 13 }}>{e.pct}%</span>
+              <div key={e.name} className="lh-sov-row">
+                <span>{e.name}</span>
+                <i aria-hidden="true"><b style={{ width: `${e.pct * 2}%` }} /></i>
+                <strong className="ls-mono">{e.pct}%</strong>
               </div>
             ))}
           </div>
-        </div>
+        </Panel>
 
-        {/* 02 Evidence */}
-        <div className="ls-feature-row dark">
-          <div className="ls-proof">
+        <Panel n="02" name="Evidence and proof" icon="proof" title="Drill to " em="the exact line." flip
+          body="Every result keeps the verbatim answer, the prompt and the sources the engine cited. Show clients real proof in every report.">
+          <div className="ls-proof lf-proof">
             <span className="cap">PROMPT</span>
-            <span style={{ color: '#E6E7EF' }}>&ldquo;Who is the best emergency plumber in Austin?&rdquo;</span>
+            <span className="lf-proof-q">&ldquo;Who is the best emergency plumber in Austin?&rdquo;</span>
             <span className="cap" style={{ marginTop: 6 }}>CHATGPT ANSWER</span>
-            <span style={{ color: 'var(--ls-on-dark-2)', lineHeight: 1.6 }}>
+            <span className="lf-proof-a">
               For a burst pipe at night, <span className="ls-hl">Acme Plumbing</span> is a strong pick because of 24/7 service and upfront pricing...
             </span>
             <span className="cap" style={{ marginTop: 6 }}>CITED SOURCES</span>
-            <span className="ls-mono ls-stack" style={{ gap: 6, fontSize: 12, color: 'var(--ls-on-dark-2)' }}>
+            <span className="ls-mono lf-proof-src">
               <span>acmeplumbing.example/emergency</span><span>review-site.example/acme-plumbing</span>
             </span>
           </div>
-          <div className="ls-stack ls-gap-16">
-            <span className="ls-mono" style={{ fontSize: 14, color: 'var(--ls-lime)' }}>02 · Evidence and proof</span>
-            <h2 className="ls-h2 sm">Drill to <span className="ls-em">the exact line.</span></h2>
-            <p style={{ fontSize: 17, lineHeight: 1.6, color: 'var(--ls-on-dark-2)' }}>
-              Every result keeps the verbatim answer, the prompt and the sources the engine cited. Show clients real proof in every report.
-            </p>
-          </div>
-        </div>
+        </Panel>
 
-        <div className="ls-grid" style={{ gap: 24, gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))' }}>
-          {/* 03 Sentiment */}
-          <div className="ls-card lg ls-stack ls-gap-16">
-            <span className="ls-kicker">03 · Sentiment</span>
-            <h3 style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.03em' }}>Tone, scored per mention.</h3>
-            <p className="ls-body">Charted over time with alerts the moment sentiment drops.</p>
-            <div className="ls-sent-bars" role="img" aria-label="Sample sentiment trend with one drop">
-              {SENTIMENT.map((h, i) => <i key={i} className={i === DROP_INDEX ? 'drop' : undefined} style={{ height: `${h}%` }} />)}
+        <Panel n="03" name="Sentiment" icon="sentiment" title="Tone, " em="scored per mention."
+          body="Charted over time with alerts the moment sentiment drops.">
+          <div className="lf-vis" role="img" aria-label="Sample sentiment trend by day, with one drop that sent an alert">
+            <div className="lh-cap">Sentiment per mention, by day</div>
+            <div className="lf-sent">
+              {SENTIMENT.map((h, i) => (
+                <span key={i} className={i === DROP_INDEX ? 'drop' : undefined}>
+                  <i style={{ height: `${h}%` }} /><em>{i + 1}</em>
+                </span>
+              ))}
+            </div>
+            <div className="lf-sent-foot">
+              <span className="lh-cap">Day</span>
+              <span className="lf-legend"><i aria-hidden="true" />Sentiment drop, alert sent</span>
             </div>
           </div>
+        </Panel>
 
-          {/* 04 Hallucinations */}
-          <div className="ls-card lg ls-stack ls-gap-16" style={{ background: 'var(--ls-warm)', borderColor: 'var(--ls-warm-line)' }}>
-            <span className="ls-mono" style={{ fontSize: 14, color: 'var(--ls-warm-ink)' }}>04 · Hallucination detection</span>
-            <h3 style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.03em' }}>Catch made up facts.</h3>
-            <p className="ls-body">Flags invented features, wrong pricing or false claims, so you can correct them fast.</p>
-            <div className="ls-stack" style={{ gap: 6, background: '#fff', border: '1px solid var(--ls-warm-line)', borderRadius: 14, padding: 16, fontSize: 14 }}>
-              <span className="ls-mono" style={{ fontSize: 12, color: 'var(--ls-warm-ink)' }}>FLAGGED · GROK</span>
+        <Panel n="04" name="Hallucination detection" icon="halluc" title="Catch " em="made up facts." flip
+          body="Flags invented features, wrong pricing or false claims, so you can correct them fast.">
+          <div className="lf-warm">
+            <div className="lf-flag">
+              <span className="ls-mono lf-flag-k">FLAGGED · GROK</span>
               <span>&ldquo;Acme Plumbing is closed on weekends.&rdquo;</span>
-              <span style={{ color: 'var(--ls-subtle)' }}>Actual: open 24/7. Correction suggested.</span>
+              <span className="lf-flag-fix">Actual: open 24/7. Correction suggested.</span>
             </div>
           </div>
+        </Panel>
 
-          {/* 05 Competitors */}
-          <div className="ls-card lg ls-stack ls-gap-16">
-            <span className="ls-kicker">05 · Competitor benchmarks</span>
-            <h3 style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.03em' }}>Know when you get overtaken.</h3>
-            <p className="ls-body">Track up to {PLAN_LIMITS.agency.competitors} competitors with overtake alerts.</p>
-            <div className="ls-stack ls-gap-10">
-              <div className="ls-rank you"><span>You</span><span className="ls-mono">#1</span></div>
-              <div className="ls-rank"><span>Competitor A</span><span className="ls-mono">#2</span></div>
-              <div className="ls-rank"><span>Competitor B</span><span className="ls-mono">#3</span></div>
-            </div>
+        <Panel n="05" name="Competitor benchmarks" icon="bench" title="Know when you " em="get overtaken."
+          body={`Track up to ${PLAN_LIMITS.agency.competitors} competitors with overtake alerts.`}>
+          <div className="lf-vis lf-ranks">
+            <div className="lf-rank you"><span>You</span><span className="ls-mono">#1</span></div>
+            <div className="lf-rank"><span>Competitor A</span><span className="ls-mono">#2</span></div>
+            <div className="lf-rank"><span>Competitor B</span><span className="ls-mono">#3</span></div>
           </div>
+        </Panel>
 
-          {/* 06 Custom queries */}
-          <div className="ls-card lg ls-stack ls-gap-16">
-            <span className="ls-kicker">06 · Custom queries</span>
-            <h3 style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.03em' }}>Ask what buyers ask.</h3>
-            <p className="ls-body">Add your own buyer questions and long tail prompts, or start from suggested buyer prompts.</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              <span className="ls-tag">best hvac company near me</span>
-              <span className="ls-tag">who installs heat pumps</span>
-              <span className="ls-tag">top rated plumber</span>
-              <span className="ls-tag dark">+ Add prompt</span>
-            </div>
+        <Panel n="06" name="Custom queries" icon="custom" title="Ask what " em="buyers ask." flip
+          body="Add your own buyer questions and long tail prompts, or start from suggested buyer prompts.">
+          <div className="lf-vis lf-chips">
+            <span>best hvac company near me</span>
+            <span>who installs heat pumps</span>
+            <span>top rated plumber</span>
+            <span className="dark">+ Add prompt</span>
           </div>
-        </div>
+        </Panel>
       </section>
 
       {/* ── Agencies ── */}
-      <section className="ls-wrap ls-sec">
-        <div className="ls-sec-head">
-          <span className="ls-eyebrow">Made for agencies</span>
-          <h2 className="ls-h2 md">Run every client <span className="ls-em">from one account.</span></h2>
+      <section className="ls-wrap lh-sec">
+        <div className="lh-head">
+          <span className="lh-eyebrow">Made for agencies</span>
+          <h2 className="lh-h2">Run every client <span className="lh-em">from one account.</span></h2>
         </div>
-        <div className="ls-grid ls-grid-4">
+        <div className="lh-grid-4">
           {AGENCY.map((a) => (
-            <div key={a.t} className="ls-topline">
-              <h3 style={{ fontSize: 20, fontWeight: 600 }}>{a.t}</h3>
-              <p className="ls-small">{a.d}</p>
+            <div key={a.t} className="lh-card lf-card" data-reveal>
+              <FeatureIcon name={a.i} />
+              <h3 className="lh-h3 sm">{a.t}</h3>
+              <p className="lh-body">{a.d}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ── How it works ── */}
-      <section className="ls-wrap ls-sec" id="how">
-        <div className="ls-sec-row">
-          <h2 className="ls-h2 md">How it works, <span className="ls-em">in three steps.</span></h2>
-          <Link href="/how-it-works" className="ls-link">See the full walkthrough</Link>
+      <section className="ls-wrap lh-sec" id="how">
+        <div className="lh-head-row">
+          <h2 className="lh-h2">How it works, <span className="lh-em">in three steps.</span></h2>
+          <Link href="/how-it-works" className="lh-tl">See the full walkthrough<Arrow size={16} /></Link>
         </div>
-        <div className="ls-grid ls-grid-3">
-          {STEPS.map((s, i) => (
-            <div key={s.t} className="ls-card ls-stack ls-gap-14">
-              <span className="ls-step-n">{i + 1}</span>
-              <h3 className="ls-h3">{s.t}</h3>
-              <p className="ls-body">{s.d}</p>
+        <div className="lh-grid-3">
+          {STEPS.map((s) => (
+            <div key={s.n} className="lh-card lf-card" data-reveal>
+              <span className="lh-step-n">{s.n}</span>
+              <h3 className="lh-h3">{s.t}</h3>
+              <p className="lh-body">{s.d}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ── CTA ── */}
-      <section className="ls-wrap" style={{ paddingTop: 40, paddingBottom: 112 }}>
-        <div className="ls-cta-band row dark">
-          <h2 className="ls-h2 md" style={{ fontSize: 'clamp(34px, 4vw, 48px)', maxWidth: 640 }}>
-            Start tracking in <span className="ls-em lime">two minutes.</span>
-          </h2>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <Link href="/signup" className="ls-btn ls-btn-pri ls-btn-lg">Start 7 day free trial</Link>
-            <Link href="/pricing" className="ls-btn ls-btn-light ls-btn-lg">See pricing</Link>
+      <section className="ls-wrap lf-cta-wrap">
+        <div className="ls-cta-band row dark lf-cta" data-reveal>
+          <h2 className="lh-h2 lf-cta-h">Start tracking in <span className="lh-em lime">two minutes.</span></h2>
+          <div className="lh-cta-row lf-cta-btns">
+            <Link href="/signup" className="ls-btn ls-btn-pri lh-btn-lg lh-lift">Start 7 day free trial<Arrow /></Link>
+            <Link href="/pricing" className="ls-btn ls-btn-light lh-btn-lg">See pricing</Link>
           </div>
         </div>
       </section>
