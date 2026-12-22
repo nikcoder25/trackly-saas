@@ -21,6 +21,11 @@ export interface SerpPageRequest {
   language: string;
   /** 1-based results page. */
   page: number;
+  /**
+   * Next-page tokens from the page before this one, by provider name. A
+   * provider that pages by token (LiteScrape) reads its own; the rest ignore it.
+   */
+  pageTokens?: Record<string, string>;
 }
 
 export interface OrganicResult {
@@ -36,6 +41,8 @@ export interface SerpPage {
   raw?: unknown;
   /** What this page cost, in USD. */
   cost: number;
+  /** Token for the page after this one, when the provider pages by token. */
+  nextPageToken?: string;
 }
 
 export interface SerpProvider {

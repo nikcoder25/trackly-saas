@@ -7,6 +7,10 @@
  *
  * fetchPageWithFallback: a provider error or an empty page is retried once
  * on the same provider, then the other provider gets the request.
+ *
+ * LiteScrape answers every page (1 to 10) itself, so the fallback is only
+ * paid for when LiteScrape fails. A fallback that is out of credits no
+ * longer stops deep checks.
  */
 import { dataForSeoProvider } from './dataforseo';
 import { litescrapeProvider } from './litescrape';
