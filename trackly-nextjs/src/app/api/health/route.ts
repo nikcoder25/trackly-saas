@@ -1,5 +1,6 @@
 import IORedis from 'ioredis';
 import { pool } from '@/lib/db';
+import { waitForRedisReady } from '@/lib/redis-ready';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -74,7 +75,10 @@ async function probeRedis(): Promise<ProbeResult & { configured: boolean }> {
     return { ok: false, latency_ms: 0, configured: true, error: 'redis client init failed' };
   }
   try {
-    const reply = await withTimeout(client.ping(), PROBE_TIMEOUT_MS, 'redis');
+    // Offline queue is off: wait for the socket before the first ping.
+    await waitForRedisReady(client, PROBE_TIMEOUT_MS);
+    const left = Math.max(1, PROBE_TIMEOUT_MS - (Date.now() - started));
+    const reply = await withTimeout(client.ping(), left, 'redis');
     const ok = reply === 'PONG';
     return {
       ok,

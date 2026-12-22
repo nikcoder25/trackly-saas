@@ -282,4 +282,61 @@ story('PUBUI-04', 'Public UI', 'As a visitor, the CTA above the footer has its h
   expect(ok, 'CTA heading and text overlap');
 });
 
+// Home page redesign (desktop pass). Read-only: these never submit the audit
+// form or start a trial, they only look at the rendered page.
+const noSideScroll = (page) => page.evaluate(() => ({ sw: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), vw: document.documentElement.clientWidth }));
+story('HOME-01', 'Home', 'As a desktop visitor (1440x900), the product preview card sits beside the hero, above the fold', [], async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + '/'); await settle(page);
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-testid="home-preview"]');
+    const h1 = document.querySelector('h1');
+    if (!card || !h1) return null;
+    const c = card.getBoundingClientRect(); const h = h1.getBoundingClientRect();
+    return { top: c.top, bottom: c.bottom, left: c.left, h1Right: h.right, h1Top: h.top, vh: window.innerHeight };
+  });
+  expect(r, 'preview card or H1 missing');
+  expect(r.top >= 0 && r.top < r.vh - 200, `card top ${r.top} not above the fold (${r.vh})`);
+  expect(r.left >= r.h1Right - 1, `card (left ${r.left}) is not beside the H1 (right ${r.h1Right})`);
+  const o = await noSideScroll(page);
+  expect(o.sw <= o.vw + 1, `scrollWidth ${o.sw} > ${o.vw}`);
+});
+story('HOME-02', 'Home', 'As a visitor at 1024px and 390px, the home page has no sideways scroll', [], async ({ page }) => {
+  for (const [w, h] of [[1024, 768], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(BASE + '/'); await settle(page);
+    const o = await noSideScroll(page);
+    expect(o.sw <= o.vw + 1, `${w}px: scrollWidth ${o.sw} > ${o.vw}`);
+    const card = await page.locator('[data-testid="home-preview"]').boundingBox();
+    expect(card && card.x >= 0 && card.x + card.width <= w + 1, `${w}px: preview card spills past the viewport`);
+  }
+});
+story('HOME-03', 'Home', 'As a visitor, the home header shows Sign in + Start free trial, and Dashboard once signed in', ['#792'], async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + '/'); await settle(page);
+  expect(await page.locator('header a[href="/login"]').count() > 0, 'no Sign in link');
+  expect(await page.locator('header a[href="/signup"]').count() > 0, 'no Start free trial link');
+  await login(page);
+  await page.goto(BASE + '/'); await settle(page);
+  await page.locator('header a[href="/dashboard"]').first().waitFor({ timeout: 10000 });
+  expect(await page.locator('header a[href="/login"]:visible').count() === 0, 'Sign in still shown when signed in');
+});
+story('HOME-04', 'Home', 'As a search engine, the home page keeps its title, one H1, canonical, schema and footer links', [], async ({ page }) => {
+  await page.goto(BASE + '/'); await settle(page);
+  const r = await page.evaluate(() => ({
+    title: document.title,
+    h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).join(' '),
+    ft: [...document.querySelectorAll('footer a')].map((a) => a.getAttribute('href')),
+  }));
+  expect(r.title === 'AI Visibility Tracker for Agencies | Plus Google Rank Tracking | Livesov', `title: ${r.title}`);
+  expect(r.h1.length === 1 && r.h1[0] === 'AI visibility tracker for agencies.', `h1: ${JSON.stringify(r.h1)}`);
+  expect(/^(https:\/\/[^/]+\/?|\/)$/.test(r.canonical), `canonical: ${r.canonical}`);
+  expect(r.desc.startsWith('AI visibility tracker for agencies.'), `description: ${r.desc}`);
+  expect(r.ld.includes('"SoftwareApplication"') && r.ld.includes('"Organization"'), 'JSON-LD missing');
+  for (const h of ['/features', '/pricing', '/tools', '/blog', '/about', '/contact']) expect(r.ft.includes(h), `footer has no ${h}`);
+});
+
 module.exports = { stories: S };
