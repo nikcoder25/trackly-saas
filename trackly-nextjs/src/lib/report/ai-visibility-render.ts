@@ -83,17 +83,19 @@ function cover(d: ReportData, total: number): string {
   const dotText = perDot > 1
     ? `Each dot is ${perDot} AI answers. ${d.named} of the ${d.total} answers named ${e(d.brand)}.`
     : `Each dot is one AI answer. ${d.named} of the ${d.total} answers named ${e(d.brand)}.`;
+  // Same note as the dashboard: failed answers are never silently dropped.
+  const failText = d.failed > 0 ? ` ${d.failed} answer${d.failed === 1 ? '' : 's'} failed and ${d.failed === 1 ? 'is' : 'are'} not counted.` : '';
   const S = (x: string) => x;
   const fact1 = d.goal
-    ? `<div><b>${d.goal}%</b><span>Goal. ${d.goal > d.sov ? `${d.goal - d.sov} points to go.` : 'Reached.'}</span></div>`
+    ? `<div><b>${d.goal}%</b><span>Goal. ${d.noAnswers ? 'No score this scan.' : d.goal > d.sov ? `${d.goal - d.sov} points to go.` : 'Reached.'}</span></div>`
     : `<div><b>${d.named}/${d.total}</b><span>Mentions in this scan</span></div>`;
   return `<div class="page cover">
  <div class="top"><span class="lg">livesov</span><span>AI visibility report</span></div>
  <h1 style="font-size:${titleSize(d.brand)}px">${e(d.brand)}</h1>
  <div class="meta">${e(meta)}${meta ? '. ' : ''}Scan of ${e(d.scanDate)}.</div>
  <div class="field" style="width:${width.toFixed(1)}mm">${dots}</div>
- <div class="hero" style="margin-top:10mm"><div class="big">${d.sov}<small>%</small></div>
-  <p>${dotText}</p></div>
+ <div class="hero" style="margin-top:10mm"><div class="big">${d.noAnswers ? '<span style="font-size:.4em">No answers in this scan</span>' : `${d.sov}<small>%</small>`}</div>
+  <p>${d.noAnswers ? '' : dotText}${failText}</p></div>
  <div class="facts">
   ${fact1}
   <div><b>${d.best ? d.best.sov : 0}%</b><span>Best engine: ${e(S(d.best?.engine || 'none'))}</span></div>
@@ -110,7 +112,7 @@ function enginesPage(d: ReportData, n: number, total: number): string {
     const pill = x.answered === 0 ? '<span class="chg fl">no answers</span>' : chg(x.change);
     return `<div class="eng ${band(x.sov)}"><div class="en">${e(x.engine)}</div>
 <div class="eseg">${segs}<span class="mark" style="left:${d.sov}%"></span></div>
-<div class="ev">${x.sov}<small>%</small></div><div class="ec">${pill}</div></div>`;
+<div class="ev">${x.answered === 0 ? '-' : `${x.sov}<small>%</small>`}</div><div class="ec">${pill}</div></div>`;
   }).join('');
   const notes = d.engineNotes.map(t => `<div${t.alert ? ' style="border-color:var(--coral)"' : ''}><b>${e(t.title)}</b><p>${e(t.text)}</p></div>`).join('');
   return `<div class="page">

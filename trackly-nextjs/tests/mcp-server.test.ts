@@ -98,8 +98,11 @@ describe('MCP tools', () => {
     });
     const res = await call('get_visibility', {}, ctx);
     expect(res.result.isError).toBeUndefined();
-    expect(res.result.structuredContent.shareOfVoice).toBe(25);
-    expect(res.result.structuredContent.changeSinceLastScan).toBe(25);
+    // Shared rule: 1 named of 3 answers that came back (1 failed) = 33%.
+    expect(res.result.structuredContent.shareOfVoice).toBe(33);
+    expect(res.result.structuredContent.changeSinceLastScan).toBe(33);
+    expect(res.result.structuredContent.failedAnswers).toBe(1);
+    expect(res.result.content[0].text).toContain('named in 1 of 3 answers; 1 answer failed and is not counted');
     expect(ctx.calls).toContain('GET /api/brands/b1');
   });
 
@@ -140,10 +143,27 @@ describe('MCP summaries', () => {
   it('ignores watchdog placeholder runs and computes per-engine change', () => {
     const s = visibilitySummary(brand) as any;
     expect(s.history).toHaveLength(2);
-    expect(s.engines.find((e: any) => e.engine === 'ChatGPT')).toMatchObject({ sov: 40, change: 10 });
-    expect(s.answersTotal).toBe(4);
+    expect(s.engines.find((e: any) => e.engine === 'ChatGPT')).toMatchObject({ sov: 50, change: 20, answered: 2, failedAnswers: 0 });
+    expect(s.engines.find((e: any) => e.engine === 'Claude')).toMatchObject({ sov: 0, answered: 1, failedAnswers: 1 });
+    expect(s.answersTotal).toBe(3);
     expect(s.failedAnswers).toBe(1);
-    expect(s.pointsToGoal).toBe(15); // goal 40 - 25%
+    expect(s.failedNote).toBe('1 answer failed and is not counted');
+    expect(s.pointsToGoal).toBe(7); // goal 40 - 33%
+  });
+
+  it('a scan where every answer failed has no score, never 0%', () => {
+    const allFailed = {
+      ...brand,
+      runs: [{ time: new Date(t0).toISOString(), sov: 0, totalQ: 2, totalM: 0, allResults: [
+        { query: 'q', platform: 'Grok', mentioned: false, error: true },
+        { query: 'q', platform: 'Perplexity', mentioned: false, error: true },
+      ] }],
+    };
+    const s = visibilitySummary(allFailed) as any;
+    expect(s.shareOfVoice).toBeNull();
+    expect(s.noAnswers).toBe(true);
+    expect(s.failedAnswers).toBe(2);
+    expect(s.pointsToGoal).toBeNull();
   });
 
   it('ranks the brand against rivals and names the next one to pass', () => {

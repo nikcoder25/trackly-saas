@@ -440,15 +440,15 @@ async function processRun(job: Job<BrandRunJobData>) {
       const platTotal = queries.length;
       const platMentions = platMentionCount[plat] || 0;
       const platErrors = allResults.filter((r: { platform: string; error?: boolean }) => r.platform === plat && r.error).length;
-      // All-answers SOV: failed answers count as not named, so an engine
-      // outage can never push the score up (see run-sov.computeSovFromResults).
+      // Shared rule (run-sov): named / answers that came back; failed
+      // answers are counted in `errors`, not in the score.
       platformStats[plat] = {
         queries: platTotal, mentions: platMentions,
-        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
+        sov: computeSovFromResults(allResults.filter((r: { platform: string }) => r.platform === plat)),
         errors: platErrors,
       };
     }
-    // Overall SOV likewise counts every answer, failed ones included.
+    // Overall score: same rule, failed answers not in the total.
     const overallSov = computeSovFromResults(allResults);
     const totalErrors = allResults.filter((r: { error?: boolean }) => r.error).length;
     const durationMs = Date.now() - startTime;
@@ -509,7 +509,7 @@ async function processRun(job: Job<BrandRunJobData>) {
       brandData.runs.push({
         id: runId, date: new Date().toISOString().split('T')[0],
         time: new Date().toISOString(), durationMs,
-        sov: overallSov, totalQ, totalM,
+        sov: overallSov, totalQ, totalM, errorCount: totalErrors,
         platforms: platformStats, allResults: lightResults,
         queries: [...queries], activePlatforms: [...activePlatforms],
         citations: citationCounts, competitors: competitorCounts,

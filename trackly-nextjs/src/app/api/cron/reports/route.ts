@@ -4,7 +4,7 @@ import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
 import { sendReportEmail, type ScheduledReportSummary } from '@/lib/email';
 import { runDueReportSchedules } from '@/lib/report-schedule';
-import { normalizeBrandRunScores } from '@/lib/run-sov';
+import { normalizeBrandRunScores, scoreRun, isFailedAnswer } from '@/lib/run-sov';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -79,29 +79,28 @@ export async function GET(request: Request) {
         interface BrandRun {
           sov?: number;
           date?: string;
-          allResults?: Array<{ platform: string; mentioned: boolean }>;
+          allResults?: Array<{ platform: string; mentioned: boolean; error?: unknown; errorMessage?: unknown }>;
         }
-        // Older runs stored a score that left failed answers out of the total.
+        // Shared score rule (run-sov), rebuilt on read from each scan's answers.
         const data = normalizeBrandRunScores((row.data || {}) as Record<string, unknown>) as { name?: string; runs?: BrandRun[] };
         const runs: BrandRun[] = data.runs || [];
         if (!runs.length) continue;
 
         const lastRun = runs[runs.length - 1];
-        const totalMentions = runs.reduce(
-          (sum, r) => sum + (r.allResults || []).filter(m => m.mentioned).length,
-          0,
-        );
-        const avgSov = runs.length
-          ? runs.reduce((sum, r) => sum + (r.sov || 0), 0) / runs.length
-          : 0;
-        const sovTrend = runs.length >= 2
-          ? (runs[runs.length - 1].sov || 0) - (runs[runs.length - 2].sov || 0)
-          : 0;
+        const scores = runs.map(r => scoreRun(r));
+        const lastScore = scores[scores.length - 1];
+        const totalMentions = scores.reduce((sum, s) => sum + s.found, 0);
+        // Scans where nothing came back have no score and are left out.
+        const scored = scores.filter(s => s.sov != null).map(s => s.sov as number);
+        const avgSov = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : 0;
+        const prevScore = scores.length >= 2 ? scores[scores.length - 2] : null;
+        const sovTrend = lastScore.sov != null && prevScore?.sov != null ? lastScore.sov - prevScore.sov : 0;
 
-        const platformStats: Record<string, { total: number; mentioned: number }> = {};
+        const platformStats: Record<string, { total: number; mentioned: number; failed?: number }> = {};
         if (lastRun.allResults) {
           for (const r of lastRun.allResults) {
-            if (!platformStats[r.platform]) platformStats[r.platform] = { total: 0, mentioned: 0 };
+            if (!platformStats[r.platform]) platformStats[r.platform] = { total: 0, mentioned: 0, failed: 0 };
+            if (isFailedAnswer(r)) { platformStats[r.platform].failed = (platformStats[r.platform].failed || 0) + 1; continue; }
             platformStats[r.platform].total++;
             if (r.mentioned) platformStats[r.platform].mentioned++;
           }
@@ -112,7 +111,8 @@ export async function GET(request: Request) {
           totalMentions,
           averageSov: parseFloat(avgSov.toFixed(1)),
           sovTrend,
-          lastRunSov: lastRun.sov || 0,
+          lastRunSov: lastScore.sov,
+          lastRunFailed: lastScore.failed,
           platformStats,
           period: { from: runs[0]?.date || null, to: lastRun.date || null },
         };

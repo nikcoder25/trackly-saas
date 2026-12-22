@@ -1,20 +1,23 @@
 /**
- * SOV (Share-of-Voice) helpers shared between the dashboard render
- * path and the watchdog reaper.
+ * The headline score (share of voice) and every per-engine score.
  *
- * Why a shared module: both call sites need the same formula -
- * "fraction of all answers (failed included) that named the brand". The
- * Mentions page recomputes this on every render. The Overview page
- * reads a stored `.sov` field that is written either by the worker
- * on terminal success or by the reaper when a run is wedged. Before
- * this PR those two writers used different formulas (worker:
- * `totalM/totalQ`, reaper: hardcoded `0`); both now flow through
- * `computeSovFromResults` so the dashboard can't render a number
- * that disagrees with itself.
+ * ONE rule, used everywhere the score shows (Overview, answers pages,
+ * competitors, reports and exports, alerts, emails, API/MCP):
+ *
+ *   score = answers that named the brand / answers that actually came back
+ *
+ * Failed, skipped and errored answers are not in the total. They are
+ * counted separately (`failed`) so every place can say, in plain words, how
+ * many answers failed and were not counted. When nothing came back the
+ * score is `null` ("No answers in this scan"), never 0%.
+ *
+ * Stored scans are never rewritten: scores are rebuilt from each scan's own
+ * answers (or its stored counts) when read.
  */
 
 export interface SovResult {
-  error?: boolean;
+  error?: unknown;
+  errorMessage?: unknown;
   mentioned?: boolean;
 }
 
@@ -23,23 +26,121 @@ export interface RunSovCandidate {
   allResults?: SovResult[] | null;
 }
 
+export interface ScanScore {
+  /** Answers that named the brand. */
+  found: number;
+  /** Answers that came back (the total the score divides by). */
+  answered: number;
+  /** Failed, skipped or errored answers: not counted. */
+  failed: number;
+  /** answered + failed: every answer the scan asked for. */
+  asked: number;
+  /** Rounded percent, or null when no answer came back. */
+  sov: number | null;
+}
+
+/** A failed, skipped or errored answer: it did not come back. */
+export function isFailedAnswer(r: SovResult | null | undefined): boolean {
+  if (!r) return true;
+  if (r.error) return true;
+  return typeof r.errorMessage === 'string' && r.errorMessage.trim() !== '';
+}
+
+function mk(found: number, answered: number, failed: number): ScanScore {
+  const a = Math.max(0, Math.round(answered) || 0);
+  const f = Math.max(0, Math.round(failed) || 0);
+  const n = Math.min(Math.max(0, Math.round(found) || 0), a);
+  return { found: n, answered: a, failed: f, asked: a + f, sov: a > 0 ? Math.round((n / a) * 100) : null };
+}
+
+/** Score a list of answers (one scan, one engine, a filtered set...). */
+export function scoreAnswers(results: SovResult[] | null | undefined): ScanScore {
+  if (!Array.isArray(results)) return mk(0, 0, 0);
+  let found = 0, answered = 0, failed = 0;
+  for (const r of results) {
+    if (isFailedAnswer(r)) { failed++; continue; }
+    answered++;
+    if (r.mentioned) found++;
+  }
+  return mk(found, answered, failed);
+}
+
 /**
- * Compute SOV % from a results array:
- *   round(found / total * 100)
- *   total = every answer the scan asked for (questions x engines),
- *           failed answers included
- *   found = answers that named the brand
- *
- * Failed answers count as "not named". Dropping them from the total made
- * the score look higher than it was: with Perplexity and Grok failing on
- * a 20-question, 7-engine scan, 43 hits were shown as 43 of 100 (43%)
- * instead of 43 of 140 (31%). The score is quoted in client proposals, so
- * it must never be inflated by an engine outage.
+ * Score from stored counts. `asked` is every answer the scan asked for
+ * (failed included, as runs store `totalQ`), `failed` how many failed.
+ */
+export function scoreFromCounts(found: number, asked: number, failed = 0): ScanScore {
+  const f = Math.max(0, Number(failed) || 0);
+  return mk(Number(found) || 0, Math.max(0, (Number(asked) || 0) - f), f);
+}
+
+type StoredPlatform = { queries?: number; total?: number; mentions?: number; errors?: number; sov?: number; answered?: number; failed?: number; noAnswers?: boolean };
+type StoredRun = Record<string, unknown> & {
+  sov?: unknown; totalQ?: unknown; totalM?: unknown; errorCount?: unknown;
+  allResults?: Array<SovResult & { platform?: string }> | null;
+  platforms?: Record<string, StoredPlatform | number> | null;
+};
+
+function platformErrors(run: StoredRun): number | null {
+  if (!run.platforms || typeof run.platforms !== 'object') return null;
+  let n = 0, seen = false;
+  for (const p of Object.values(run.platforms)) {
+    if (p && typeof p === 'object' && p.errors != null) { n += Number(p.errors) || 0; seen = true; }
+  }
+  return seen ? n : null;
+}
+
+/**
+ * Score one stored scan: from its answers when it has them, else from its
+ * stored counts (totalQ / totalM / errorCount, or per-engine errors), else
+ * its stored score (very old scans with nothing else; failures unknown).
+ */
+export function scoreRun(run: StoredRun | RunSovCandidate | null | undefined): ScanScore {
+  if (!run) return mk(0, 0, 0);
+  const r = run as StoredRun;
+  if (Array.isArray(r.allResults) && r.allResults.length > 0) return scoreAnswers(r.allResults);
+  if (Number(r.totalQ) > 0 && r.totalM != null) {
+    const failed = r.errorCount != null ? Number(r.errorCount) || 0 : platformErrors(r) ?? 0;
+    return scoreFromCounts(Number(r.totalM), Number(r.totalQ), failed);
+  }
+  if (typeof r.sov === 'number') return { found: 0, answered: 0, failed: 0, asked: 0, sov: Math.round(r.sov) };
+  return mk(0, 0, 0);
+}
+
+/** Score one engine in one stored scan, same rule. */
+export function scoreEngine(run: StoredRun | null | undefined, engine: string): ScanScore {
+  if (!run) return mk(0, 0, 0);
+  const rows = Array.isArray(run.allResults) ? run.allResults.filter(r => (r as { platform?: string }).platform === engine) : [];
+  if (rows.length > 0) return scoreAnswers(rows);
+  const p = run.platforms && typeof run.platforms === 'object' ? run.platforms[engine] : undefined;
+  if (p && typeof p === 'object') {
+    const asked = Number(p.queries ?? p.total) || 0;
+    if (asked > 0 && p.mentions != null) return scoreFromCounts(Number(p.mentions), asked, Number(p.errors) || 0);
+    if (typeof p.sov === 'number') return { found: 0, answered: 0, failed: 0, asked: 0, sov: Math.round(p.sov) };
+  }
+  if (typeof p === 'number') return { found: 0, answered: 0, failed: 0, asked: 0, sov: Math.round(p) };
+  return mk(0, 0, 0);
+}
+
+/** "40 answers failed and are not counted", or '' when none failed. */
+export function failedAnswersNote(score: Pick<ScanScore, 'failed'> | null | undefined): string {
+  const f = score?.failed || 0;
+  if (f <= 0) return '';
+  return `${f} answer${f === 1 ? '' : 's'} failed and ${f === 1 ? 'is' : 'are'} not counted`;
+}
+
+/** "46%", or "No answers in this scan" when nothing came back. */
+export function formatScore(score: Pick<ScanScore, 'sov'> | null | undefined): string {
+  return score && score.sov != null ? `${score.sov}%` : 'No answers in this scan';
+}
+
+/**
+ * Numeric score for code that needs a number (storage, sorting, alert
+ * thresholds): the shared rule, 0 when nothing came back. Display code
+ * should use scoreAnswers / scoreRun and show "No answers in this scan".
  */
 export function computeSovFromResults(results: SovResult[] | null | undefined): number {
-  if (!Array.isArray(results) || results.length === 0) return 0;
-  const found = results.filter(r => r.mentioned && !r.error).length;
-  return Math.round((found / results.length) * 100);
+  return scoreAnswers(results).sov ?? 0;
 }
 
 /** Percent of `total` answers that named the brand; 0 when total is 0. */
@@ -48,64 +149,84 @@ export function sovFromCounts(mentions: number, total: number): number {
   return t > 0 ? Math.round(((Number(mentions) || 0) / t) * 100) : 0;
 }
 
-type StoredPlatform = { queries?: number; mentions?: number; errors?: number; sov?: number };
-type StoredRun = Record<string, unknown> & {
-  sov?: unknown; totalQ?: unknown; totalM?: unknown;
-  allResults?: Array<SovResult & { platform?: string }> | null;
-  platforms?: Record<string, StoredPlatform> | null;
-};
-
 /**
- * Rewrite a stored run's `sov` and per-engine `platforms[*].sov` with the
- * all-answers formula. Runs saved before the fix carry scores that left
- * failed answers out of the total; their counts (totalM / totalQ, and
- * mentions / queries per engine) are still right, so the score is rebuilt
- * from them on read. Mutates and returns the run.
+ * Rebuild a stored scan's `sov` and per-engine `platforms[*].sov` with the
+ * shared rule, and add the counts every page shows next to the score:
+ * `answeredQ`, `failedQ`, `noAnswers` on the scan, `answered`, `failed`,
+ * `noAnswers` per engine. Read-time only: works on the object it is given
+ * and never writes back to the database. Mutates and returns the run.
  */
 export function normalizeRunScores<T extends StoredRun>(run: T): T {
   if (!run || typeof run !== 'object') return run;
-  const all = Array.isArray(run.allResults) ? run.allResults : null;
-  if (all && all.length > 0) {
-    run.sov = computeSovFromResults(all);
-  } else if (Number(run.totalQ) > 0 && run.totalM != null) {
-    run.sov = sovFromCounts(Number(run.totalM), Number(run.totalQ));
-  }
+  const sc = scoreRun(run);
+  if (sc.asked > 0 || typeof run.sov !== 'number') run.sov = sc.sov ?? 0;
+  (run as StoredRun).answeredQ = sc.answered;
+  (run as StoredRun).failedQ = sc.failed;
+  (run as StoredRun).noAnswers = sc.asked > 0 && sc.answered === 0;
   if (run.platforms && typeof run.platforms === 'object') {
-    for (const [name, p] of Object.entries(run.platforms)) {
+    for (const name of Object.keys(run.platforms)) {
+      const p = run.platforms[name];
       if (!p || typeof p !== 'object') continue;
-      const rows = all ? all.filter(r => r.platform === name) : [];
-      if (rows.length > 0) p.sov = computeSovFromResults(rows);
-      else if (Number(p.queries) > 0 && p.mentions != null) p.sov = sovFromCounts(Number(p.mentions), Number(p.queries));
+      const es = scoreEngine(run, name);
+      if (es.asked > 0) {
+        p.sov = es.sov ?? 0;
+        p.answered = es.answered;
+        p.failed = es.failed;
+        p.noAnswers = es.answered === 0;
+      }
     }
   }
   return run;
 }
 
-/** normalizeRunScores over a brand's `runs` array. Mutates and returns the brand. */
+type HistoryEntry = Record<string, unknown> & { date?: unknown; overall?: unknown; sov?: unknown; platforms?: Record<string, unknown> | null };
+
+/**
+ * normalizeRunScores over a brand's `runs`, then rebuild its daily
+ * `sovHistory` from those runs (the last scan of each day), so trend charts
+ * use the same rule. A day whose scan got no answers is marked
+ * `noAnswers` instead of plotting 0. Mutates and returns the brand.
+ */
 export function normalizeBrandRunScores<T extends Record<string, unknown>>(brand: T): T {
-  if (brand && Array.isArray(brand.runs)) {
-    for (const r of brand.runs as StoredRun[]) normalizeRunScores(r);
+  if (!brand || typeof brand !== 'object') return brand;
+  const runs = Array.isArray(brand.runs) ? (brand.runs as StoredRun[]) : [];
+  for (const r of runs) normalizeRunScores(r);
+  if (Array.isArray(brand.sovHistory) && runs.length > 0) {
+    const byDay = new Map<string, StoredRun>();
+    for (const r of runs) {
+      const t = String(r.time || r.date || '');
+      if (t.length >= 10) byDay.set(t.slice(0, 10), r);
+    }
+    for (const h of brand.sovHistory as HistoryEntry[]) {
+      if (!h || typeof h !== 'object') continue;
+      const run = byDay.get(String(h.date || '').slice(0, 10));
+      if (!run) continue;
+      const sc = scoreRun(run);
+      if (sc.asked === 0) continue;
+      if ('overall' in h || !('sov' in h)) h.overall = sc.sov ?? 0;
+      if ('sov' in h) h.sov = sc.sov ?? 0;
+      h.noAnswers = sc.answered === 0;
+      if (h.platforms && typeof h.platforms === 'object') {
+        for (const name of Object.keys(h.platforms)) {
+          const es = scoreEngine(run, name);
+          // An engine with no answers that day has no point on the chart.
+          if (es.asked > 0) {
+            if (es.sov == null) delete h.platforms[name];
+            else h.platforms[name] = es.sov;
+          }
+        }
+      }
+    }
   }
   return brand;
 }
 
 /**
- * Resolve the SOV % to render on the Overview dashboard for a given
- * historical run entry.
- *
- * Recomputed from the run's answers (or its stored totalM / totalQ
- * counts) with the all-answers formula, so runs saved before the fix
- * don't show a score inflated by failed answers. The stored `.sov` is
- * only used when the run has neither.
+ * The score to show for one stored scan (shared rule). 0 when nothing came
+ * back; use scoreRun when the page must say "No answers in this scan".
  */
 export function computeOverviewSov(run: RunSovCandidate | null | undefined): number {
-  if (!run) return 0;
-  // Rebuild from the run's own answers/counts first (all-answers formula);
-  // only a run with neither falls back to its stored value.
-  const r = run as RunSovCandidate & { totalQ?: unknown; totalM?: unknown };
-  if (Array.isArray(r.allResults) && r.allResults.length > 0) return computeSovFromResults(r.allResults);
-  if (Number(r.totalQ) > 0 && r.totalM != null) return sovFromCounts(Number(r.totalM), Number(r.totalQ));
-  return typeof r.sov === 'number' ? r.sov : 0;
+  return scoreRun(run as StoredRun).sov ?? 0;
 }
 
 /**

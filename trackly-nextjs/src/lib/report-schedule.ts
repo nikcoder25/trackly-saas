@@ -5,6 +5,7 @@
  * weekly on Monday and monthly on the 1st), so no new schedule/infra is needed.
  */
 import { pool } from './db';
+import { scoreRun } from './run-sov';
 import { logger } from './logger';
 import { getEffectivePlan } from './constants';
 import { generateReport, reportFilename } from './pdf-report';
@@ -57,7 +58,8 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
       const brand = { ...data, id: row.brand_id as string, runs };
       const buffer = await generateReport(brand);
       const filename = reportFilename(data.name);
-      const lastSov = Math.round(runs[runs.length - 1].sov || 0);
+      // Shared score rule (run-sov); null when no answer came back.
+      const lastSov = scoreRun(runs[runs.length - 1] as Record<string, unknown>).sov;
 
       await recordReport(row.brand_id as string, row.user_id as string, 'standard',
         `${data.name || 'Brand'} - AI Visibility Report`, filename, buffer, { sov: lastSov, auto: true });

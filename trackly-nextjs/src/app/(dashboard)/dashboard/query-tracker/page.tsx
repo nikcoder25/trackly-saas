@@ -4,12 +4,13 @@ import { useState, useEffect, useMemo } from 'react';
 import { getPlanPlatforms } from '@/lib/constants';
 import { promptStatusFromRate, WINNING_RATE, LOSING_RATE, type PromptStatus } from '@/lib/prompt-status';
 import { useAuth } from '@/contexts/AuthContext';
+import { isFailedAnswer } from '@/lib/run-sov';
 import { useBrandData } from '@/hooks/useBrandData';
 import { TableSkeleton } from '@/components/dashboard/Skeleton';
 import { Card, KPIRail, Badge, Delta, Spark, Filter, Seg, PageHead, Info } from '@/app/dashboard-v2/ui';
 
 interface KTKeyword { keyword: string; mentionRate: number; change: number | null; totalRuns: number; mentionCount?: number; platformCount: number; avgPosition: number | null; lastUpdated: string; sparkline?: number[]; platforms?: Record<string, number>; }
-interface Brand { id: string; name: string; queries?: string[]; runs?: Array<{ date?: string; time?: string; sov?: number; platforms?: Record<string, unknown>; allResults?: Array<{ query: string; platform: string; mentioned: boolean; position?: number }> }>; }
+interface Brand { id: string; name: string; queries?: string[]; runs?: Array<{ date?: string; time?: string; sov?: number; platforms?: Record<string, unknown>; allResults?: Array<{ query: string; platform: string; mentioned: boolean; position?: number; error?: unknown; errorMessage?: unknown }> }>; }
 
 /**
  * Runs that mentioned the brand. Older API responses only carried the rate,
@@ -88,8 +89,10 @@ export default function QueryTrackerPage() {
         results.forEach(r => {
           if (!r.query) return;
           if (!queryMap[r.query]) queryMap[r.query] = { mentioned: 0, total: 0 };
-          queryMap[r.query].total++;
-          if (r.mentioned) queryMap[r.query].mentioned++;
+          // Shared score rule (run-sov): failed answers are not counted.
+          const failed = isFailedAnswer(r);
+          if (!failed) queryMap[r.query].total++;
+          if (!failed && r.mentioned) queryMap[r.query].mentioned++;
           if (!map[r.query]) map[r.query] = { keyword: r.query, totalRuns: 0, mentionCount: 0, platforms: new Set(), posSum: 0, posCount: 0, lastDate: '', history: [] };
           map[r.query].platforms.add(r.platform);
           if (r.position) { map[r.query].posSum += r.position; map[r.query].posCount++; }
@@ -99,7 +102,7 @@ export default function QueryTrackerPage() {
           map[q].totalRuns += s.total;
           map[q].mentionCount += s.mentioned;
           map[q].lastDate = run.date || run.time || map[q].lastDate;
-          map[q].history.push(s.total > 0 ? Math.round(s.mentioned / s.total * 100) : 0);
+          if (s.total > 0) map[q].history.push(Math.round(s.mentioned / s.total * 100));
         });
       });
 

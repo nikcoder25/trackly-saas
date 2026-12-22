@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useBrands } from '@/contexts/BrandContext';
 import { useRun, type LiveResult } from '@/contexts/RunContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { scoreAnswers } from '@/lib/run-sov';
 
 // Full brand payloads (every stored run with its raw AI answers) can run to
 // several MB. Pages share one copy per brand so navigating between dashboard
@@ -166,11 +167,9 @@ function buildLiveRun(
   liveSov: number | null,
 ): Record<string, unknown> {
   const nowIso = new Date().toISOString();
-  const ok = results.filter(r => !r.error);
-  const found = ok.filter(r => r.mentioned);
-  const sov = liveSov != null
-    ? liveSov
-    : results.length ? Math.round((found.length / results.length) * 100) : 0;
+  // Shared score rule (run-sov): named / answers that came back.
+  const score = scoreAnswers(results);
+  const sov = liveSov != null ? liveSov : (score.sov ?? 0);
 
   // Aggregate per-platform stats (mirrors the shape used by PlatformsPage + TrendsPage).
   const platforms: Record<string, { sov: number; total: number; mentions: number; errors: number; queries: number }> = {};
@@ -181,12 +180,13 @@ function buildLiveRun(
     p.total += 1;
     p.queries += 1;
     if (r.error) p.errors += 1;
-    if (r.mentioned) p.mentions += 1;
+    else if (r.mentioned) p.mentions += 1;
   }
   for (const key of Object.keys(platforms)) {
     const p = platforms[key];
-    // Failed answers count as not named (same as the overall score).
-    p.sov = p.total > 0 ? Math.round((p.mentions / p.total) * 100) : 0;
+    // Shared rule: failed answers are not in the engine's total.
+    const answered = p.total - p.errors;
+    p.sov = answered > 0 ? Math.round((p.mentions / answered) * 100) : 0;
   }
 
   // Map live results to the Mention shape the pages consume.

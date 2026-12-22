@@ -175,9 +175,9 @@ describe('reaper truthful partial entry - received > 0', () => {
     expect(partial.watchdogReap).toBe(true);
     expect(partial.emergencySave).toBe(true);
 
-    // (1) sov is non-zero and counts every answer, failed ones included.
-    // 15 mentioned of 18 = 83 (rounded from 83.33…)
-    expect(partial.sov).toBe(83);
+    // (1) sov is non-zero and uses the shared rule: failed answers are
+    // not in the total. 15 mentioned of 17 answered = 88 (88.2…)
+    expect(partial.sov).toBe(88);
 
     // (2) totalQ / totalM still mirror the columns for the "X/Y"
     // mentions display.
@@ -191,10 +191,10 @@ describe('reaper truthful partial entry - received > 0', () => {
     expect(platforms.ChatGPT.queries).toBe(12);
     expect(platforms.ChatGPT.mentions).toBe(10);
     expect(platforms.ChatGPT.errors).toBe(1);
-    // Per-platform SOV uses queries (not non-error) - same as
-    // run-worker's terminal write so the dashboard renders the same
+    // Per-platform SOV uses answers that came back (shared rule) - same
+    // as run-worker's terminal write so the dashboard renders the same
     // number whether a run completed normally or got reaped.
-    expect(platforms.ChatGPT.sov).toBe(83);   // 10 / 12 = 83
+    expect(platforms.ChatGPT.sov).toBe(91);   // 10 / 11 = 91
     expect(platforms.Perplexity.queries).toBe(6);
     expect(platforms.Perplexity.mentions).toBe(5);
     expect(platforms.Perplexity.errors).toBe(0);

@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
-    // Older runs stored a score that left failed answers out of the total.
+    // Scores are rebuilt on read with the shared rule (run-sov): named / answers that came back.
     return Response.json({ brand: normalizeBrandRunScores(access.brand) });
   } catch (e) {
     logError('brands.get_failed', e, { brand_id: id });

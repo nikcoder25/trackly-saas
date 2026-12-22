@@ -17,7 +17,7 @@ import { useRun } from '@/contexts/RunContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { useBrands } from '@/contexts/BrandContext';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
-import { computeSovFromResults } from '@/lib/run-sov';
+import { scoreAnswers, scoreRun, normalizeRunScores, isFailedAnswer, failedAnswersNote, type ScanScore } from '@/lib/run-sov';
 import { summarizeEngines, canonicalEngine, type EngineSummary } from '@/lib/engine-status';
 import { buildRivalRows, cleanCompetitorList, leadsRivals } from '@/lib/rival-standing';
 import { friendlyCompetitorName } from '@/lib/parser';
@@ -101,8 +101,12 @@ interface OverviewData {
   grid?: { q: string; engines: Record<string, boolean | null> }[];
   /** Latest run: answers that came back without an error. */
   answersOk?: number;
-  /** Latest run: every answer the scan asked for, failed ones included (the score's total). */
+  /** Latest run: answers that came back (the score's total). */
   answersTotal?: number;
+  /** Latest run: failed, skipped or errored answers, not counted in the score. */
+  answersFailed?: number;
+  /** Latest run's score (run-sov): found, answered, failed, sov (null when nothing came back). */
+  score?: ScanScore;
   /** Answers of the last scan that named the brand. */
   mentionsOk?: number;
   /** True when a previous scan exists inside the selected range to compare against. */
@@ -352,6 +356,8 @@ function buildFallback(): OverviewData {
 export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilters = DEFAULT_FILTERS): OverviewData {
   const fb = buildFallback();
   const runs: any[] = Array.isArray(brand.runs) ? brand.runs : [];
+  // Same score rule as every other page (run-sov): rebuilt on read, never saved.
+  for (const r of runs) normalizeRunScores(r);
   const sortedAll = [...runs].sort((a, b) => new Date(a.time || a.date || 0).getTime() - new Date(b.time || b.date || 0).getTime());
   // Apply the time-range filter as a window over loaded runs (no API change).
   // When the loaded history doesn't reach that far back, filterRunsByRange
@@ -410,20 +416,18 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
   const promptCount = distinctQ || brandQueries.length;
   const engineCount = new Set(results.map(r => r.platform).filter(Boolean)).size || PLATFORMS.length;
 
-  // Share of Voice is mention-rate across the (filtered) result set, out of
-  // every answer the scan asked for (failed answers count as not named).
-  // With no filter, prefer the precomputed lastRun.sov for parity with other pages.
-  const computedSov = computeSovFromResults(results);
-  const sov = filtersActive ? computedSov : Math.round(Number(lastRun.sov) || computedSov);
+  // Share of voice: answers that named the brand / answers that came back
+  // (run-sov, the one rule every page uses). Failed answers are not counted.
+  const score: ScanScore = filtersActive ? scoreAnswers(results) : scoreRun(lastRun);
+  const sov = score.sov ?? 0;
 
   const prevResults: any[] = Array.isArray(prevRun?.allResults) ? prevRun.allResults : [];
   const prevFiltered = filtersActive
     ? prevResults.filter(r => resultMatchesEngine(r, filters.engine) && resultMatchesIntent(r, filters.intent))
     : prevResults;
-  const prevSovComputed = computeSovFromResults(prevFiltered);
-  const prevSov = prevRun
-    ? (filtersActive ? prevSovComputed : Math.round(Number(prevRun.sov) || prevSovComputed))
-    : sov;
+  const prevScore = prevRun ? (filtersActive ? scoreAnswers(prevFiltered) : scoreRun(prevRun)) : null;
+  // A previous scan with no answers has no score to compare against.
+  const prevSov = prevScore && prevScore.sov != null ? prevScore.sov : sov;
 
   // sentiment from per-result data, fallback to mock
   // Failed answers are stored with sentiment "neutral"; they carry no tone.
@@ -434,7 +438,7 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
   const sentiment = sentTotal > 0 ? Math.round((pos * 100 + neu * 50) / sentTotal) : fb.sentiment;
 
   // health blend (visibility + sentiment)
-  const mRate = totalQ > 0 ? totalM / totalQ : 0;
+  const mRate = sov / 100;
   const health = sentTotalSafe(sentTotal) ? Math.round(Math.min(100, mRate * 55 + (sentiment / 100) * 45)) : fb.health;
 
   // Real subtitle for the Sentiment bar: the share of mentions that are positive.
@@ -630,13 +634,15 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
       if (!resultMatchesIntent(r, filters.intent)) continue;
       if (!qAgg[r.query]) qAgg[r.query] = { mentioned: 0, total: 0, platforms: new Set(), hist: [] };
       if (!per[r.query]) per[r.query] = { m: 0, t: 0 };
+      // Shared score rule (run-sov): failed answers are not counted.
+      if (isFailedAnswer(r)) continue;
       per[r.query].t++;
       qAgg[r.query].total++;
       qAgg[r.query].platforms.add(r.platform);
       if (r.mentioned) { per[r.query].m++; qAgg[r.query].mentioned++; }
     }
     for (const [q, s] of Object.entries(per)) {
-      qAgg[q].hist.push(s.t > 0 ? Math.round((s.m / s.t) * 100) : 0);
+      if (s.t > 0) qAgg[q].hist.push(Math.round((s.m / s.t) * 100));
     }
   }
   // Ensure tracked prompts with no results yet still appear - but respect the
@@ -687,9 +693,11 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
   // Reaper / emergency stamps are partial runs; keep them out of the trend
   // line unless they are all we have (matches lastRunMs in v3/hooks).
   const realRuns = sortedAll.filter(r => !r?.watchdogReap && !r?.emergencySave);
+  // A scan where every answer failed has no score: it is left out of the
+  // line rather than plotted as 0.
   const history = (realRuns.length > 0 ? realRuns : sortedAll)
-    .map(r => ({ t: new Date(r.time || r.date || r.created_at || 0).getTime(), sov: Math.round(Number(r.sov) || 0) }))
-    .filter(h => !isNaN(h.t) && h.t > 0);
+    .map(r => ({ t: new Date(r.time || r.date || r.created_at || 0).getTime(), sov: scoreRun(r).sov }))
+    .filter((h): h is { t: number; sov: number } => h.sov != null && !isNaN(h.t) && h.t > 0);
   const gridMap: Record<string, Record<string, boolean | null>> = {};
   for (const r of allResults) {
     if (!r?.query) continue;
@@ -702,18 +710,19 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
   const grid = Object.entries(gridMap).map(([q, engines]) => ({ q, engines }));
   // Tone is read from answers that came back. Failed answers are saved with
   // sentiment "neutral", so counting them made 28 of 100 read as 20%.
-  const answered = allResults.filter(r => !r.error);
+  const answered = allResults.filter(r => !isFailedAnswer(r));
   const allPos = answered.filter(r => r.sentiment === 'positive').length;
   const allSent = answered.filter(r => r.sentiment === 'positive' || r.sentiment === 'neutral' || r.sentiment === 'negative').length;
 
   return {
     history,
     grid,
-    answersOk: allResults.filter(r => !r.error).length,
-    // Every answer the scan asked for (failed included): the total the
-    // score is a percent of, so "43 of 140" and the 31% agree.
-    answersTotal: allResults.length,
-    mentionsOk: allResults.filter(r => !r.error && r.mentioned).length,
+    // The score's own counts, so "46 of 100" and 46% always agree.
+    answersOk: score.answered,
+    answersTotal: score.answered,
+    answersFailed: score.failed,
+    mentionsOk: score.found,
+    score,
     hasPrev: !!prevRun,
     engines: summarizeEngines(lastRun, prevRun, sorted),
     positivePct: allSent > 0 ? Math.round((allPos / allSent) * 100) : null,
@@ -960,7 +969,10 @@ export function PageOverview() {
         {scanning
           ? <KpiCardsSkeleton count={5} />
           : <KPIRail items={[
-              { k: 'Share of voice', term: 'sov', v: String(d.sov), suffix: '%', d: d.sovDelta, info: 'vs prev. run' },
+              // Shared score rule (run-sov): failed answers are not counted, and the page says so.
+              d.score && d.score.sov == null && d.score.asked > 0
+                ? { k: 'Share of voice', term: 'sov', v: 'No answers in this scan', info: failedAnswersNote(d.score) }
+                : { k: 'Share of voice', term: 'sov', v: String(d.sov), suffix: '%', d: d.sovDelta, info: d.answersFailed ? `${failedAnswersNote({ failed: d.answersFailed })}. vs prev. run` : 'vs prev. run' },
               { k: 'Mentions', term: 'mention', v: fmt(d.totalM), d: d.mentionsDelta, info: '5 engines' },
               { k: 'Sentiment', term: 'sentiment', v: String(d.sentiment), suffix: '%', d: d.sentimentDelta ?? undefined, info: d.sentimentDelta != null ? 'vs prev. run' : undefined },
               { k: 'False claims', term: 'hallucination', v: d.accuracyRate !== null ? String(d.openIssues) : '-', danger: d.accuracyRate !== null && d.openIssues > 0, info: d.accuracyRate !== null ? (d.fixedIssues > 0 ? `${d.fixedIssues} fixed` : 'none fixed') : 'not set up' },

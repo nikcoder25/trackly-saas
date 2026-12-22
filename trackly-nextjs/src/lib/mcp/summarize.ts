@@ -8,7 +8,7 @@
 
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { isWinningPrompt } from '@/lib/prompt-status';
-import { computeOverviewSov } from '@/lib/run-sov';
+import { scoreRun, scoreEngine, failedAnswersNote } from '@/lib/run-sov';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyObj = Record<string, any>;
@@ -46,14 +46,9 @@ export function engineName(raw: unknown): string | null {
   return null;
 }
 
-function platformSov(pd: unknown): number | null {
-  if (typeof pd === 'number') return Math.round(pd);
-  if (pd && typeof pd === 'object' && typeof (pd as AnyObj).sov === 'number') return Math.round((pd as AnyObj).sov);
-  return null;
-}
-
-function sovOf(run: AnyObj): number {
-  return computeOverviewSov(run);
+/** The shared score (run-sov): null when no answer of the scan came back. */
+function sovOf(run: AnyObj): number | null {
+  return scoreRun(run).sov;
 }
 
 export function iso(t: number | null): string | null {
@@ -98,31 +93,49 @@ export function visibilitySummary(brand: AnyObj) {
   }
   const res = results(last);
   const ok = res.filter(r => !r.error);
-  const sov = sovOf(last);
+  // Shared score rule (run-sov): named / answers that came back. Failed
+  // answers are not in the total and are reported in failedAnswers.
+  const score = scoreRun(last);
+  const sov = score.sov;
+  const prevSov = prev ? sovOf(prev) : null;
+  const keyIn = (run: AnyObj | null, name: string): string | undefined => {
+    if (!run) return undefined;
+    const keys = new Set([...Object.keys(run.platforms || {}), ...results(run).map(r => String(r.platform || ''))]);
+    return [...keys].find(k => k && engineName(k) === name);
+  };
   const engines = ENGINES.map(name => {
-    const key = Object.keys(last.platforms || {}).find(k => engineName(k) === name);
-    const prevKey = prev ? Object.keys(prev.platforms || {}).find(k => engineName(k) === name) : undefined;
-    const now = key ? platformSov(last.platforms[key]) : null;
-    const before = prevKey ? platformSov(prev!.platforms[prevKey]) : null;
-    return { engine: name, sov: now, change: now != null && before != null ? now - before : null };
-  }).filter(e => e.sov != null);
+    const key = keyIn(last, name);
+    if (!key) return null;
+    const es = scoreEngine(last, key);
+    if (es.asked === 0 && es.sov == null) return null;
+    const prevKey = keyIn(prev, name);
+    const before = prevKey ? scoreEngine(prev, prevKey).sov : null;
+    return {
+      engine: name, sov: es.sov, change: es.sov != null && before != null ? es.sov - before : null,
+      answered: es.answered, failedAnswers: es.failed,
+      ...(es.sov == null ? { noAnswers: true as const } : {}),
+    };
+  }).filter((e): e is NonNullable<typeof e> => e != null);
   const sentiments = ok.filter(r => ['positive', 'neutral', 'negative'].includes(r.sentiment));
   return {
     brand: String(brand.name || ''),
     scanned: true as const,
     lastScanAt: iso(runTime(last)),
+    // null when every answer failed: "No answers in this scan", never 0%.
     shareOfVoice: sov,
-    changeSinceLastScan: prev ? sov - sovOf(prev) : null,
-    answersNamingBrand: ok.filter(r => r.mentioned).length,
-    // Every answer the scan asked for, failed ones included: the same total
-    // the share of voice is a percent of.
-    answersTotal: res.length,
-    failedAnswers: res.length - ok.length,
+    noAnswers: sov == null,
+    changeSinceLastScan: sov != null && prevSov != null ? sov - prevSov : null,
+    answersNamingBrand: score.found,
+    // Answers that came back: the total the share of voice is a percent of.
+    answersTotal: score.answered,
+    failedAnswers: score.failed,
+    failedNote: failedAnswersNote(score) || null,
     positiveTonePercent: sentiments.length ? Math.round((sentiments.filter(r => r.sentiment === 'positive').length / sentiments.length) * 100) : null,
     goal,
-    pointsToGoal: goal ? Math.max(0, goal - sov) : null,
+    pointsToGoal: goal && sov != null ? Math.max(0, goal - sov) : null,
     engines,
-    history: runs.slice(-12).map(r => ({ date: iso(runTime(r)), shareOfVoice: sovOf(r) })),
+    // Scans where nothing came back have no score and are left out.
+    history: runs.slice(-12).map(r => ({ date: iso(runTime(r)), shareOfVoice: sovOf(r) })).filter(h => h.shareOfVoice != null),
   };
 }
 
@@ -136,8 +149,8 @@ export function competitorSummary(brand: AnyObj) {
     const total = entries.reduce((s, [, v]) => s + v, 0) + mine;
     return { entries, pct: (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0) };
   };
-  const myNow = Number(last.totalM) || results(last).filter(r => r.mentioned).length;
-  const myPrev = prev ? Number(prev.totalM) || results(prev).filter(r => r.mentioned).length : 0;
+  const myNow = scoreRun(last).found;
+  const myPrev = prev ? scoreRun(prev).found : 0;
   const now = share(last.competitors, myNow);
   const before = prev ? share(prev.competitors, myPrev) : null;
   const prevMap: AnyObj = prev?.competitors || {};

@@ -120,7 +120,8 @@ function engineInRun(run: RunLike, engine: string): { total: number; answered: n
     const mentions = rows.filter(r => !r.error && r.mentioned).length;
     return {
       total: rows.length, answered, mentions,
-      sov: Math.round((mentions / rows.length) * 100),
+      // Shared score rule (run-sov): named / answers that came back.
+      sov: answered > 0 ? Math.round((mentions / answered) * 100) : 0,
       messages: rows.filter(r => r.error).map(r => r.errorMessage ?? (typeof r.error === 'string' ? r.error : '')),
     };
   }

@@ -24,7 +24,7 @@ describe('mergeRetryIntoRun', () => {
     expect(rows[1].error).toBeUndefined();
     expect(out!.errorCount).toBe(1);
     expect(out!.totalM).toBe(2);
-    expect(out!.sov).toBe(67); // 2 named of 3 answers, the failed one included
+    expect(out!.sov).toBe(100); // 2 named of 2 answers that came back; the failed one is not counted
     expect((out!.platforms as Record<string, { errors: number }>).Grok.errors).toBe(1);
     expect(out!.citations).toEqual({ 'example.com': 1 });
   });
