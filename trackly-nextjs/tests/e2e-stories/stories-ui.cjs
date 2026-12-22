@@ -170,18 +170,25 @@ story('UI-15', 'Dashboard UI', 'As an owner, switching brand in the topbar chang
 story('UI-16', 'Dashboard UI', 'As an owner, saving an alert rule shows it in the list (no fake "Saved")', ['#668', '#771'], async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
+  // /dashboard/alerts is Settings > Alerts in v3 (per selected client).
   await page.goto(BASE + '/dashboard/alerts'); await settle(page);
+  await page.waitForSelector('[data-testid="st-section-alerts"]', { timeout: 30000 });
   const resp = [];
   page.on('response', r => { if (/\/alerts/.test(r.url()) && r.request().method() !== 'GET') resp.push(r.status()); });
-  await page.locator('button:has-text("+ Add Alert")').first().click();
-  await page.waitForTimeout(500);
-  const label = 'UI alert ' + Date.now();
-  await page.locator('input[placeholder*="SOV dropped"]').fill(label);
-  await page.locator('button:has-text("Save Alert")').click();
+  const before = await page.locator('[data-testid="st-alert-list"] li').count();
+  await page.getByRole('button', { name: 'Add alert' }).first().click();
+  await page.locator('.pa-dialog').getByRole('button', { name: 'Add alert' }).click();
   await page.waitForTimeout(2500);
   expect(resp.length && resp.every(s => s < 300), `alert save responses: ${resp}`);
   await page.reload(); await settle(page);
-  expect((await bodyText(page)).includes(label), 'saved alert not listed after reload');
+  await page.waitForSelector('[data-testid="st-alert-list"] li', { timeout: 30000 });
+  const after = await page.locator('[data-testid="st-alert-list"] li').count();
+  expect(after === before + 1, `saved alert not listed after reload (${before} -> ${after})`);
+  // Put it back: delete through the row menu, which asks first.
+  await page.locator('[data-testid="st-alert-list"] li').first().getByRole('button', { name: /More for alert/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.locator('.pa-dialog').getByRole('button', { name: 'Delete alert' }).click();
+  await page.waitForTimeout(1000);
 });
 story('UI-17', 'Dashboard UI', 'As an owner, Reports has a download button that returns a PDF', ['#588', '#590'], async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
