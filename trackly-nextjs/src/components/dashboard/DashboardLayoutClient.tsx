@@ -24,11 +24,14 @@ import AddBrandModal from '@/components/dashboard/AddBrandModal';
 import Link from 'next/link';
 
 function OnboardingModal() {
-  const { brands, loading, setSelectedBrand, refreshBrands } = useBrands();
+  const { brands, loading, error, setSelectedBrand, refreshBrands } = useBrands();
   const { user } = useAuth();
   const [dismissed, setDismissed] = useState(false);
-  // Show the AddBrandModal when user has zero brands (first-time onboarding)
-  if (loading || brands.length > 0 || dismissed) return null;
+  // Show the AddBrandModal when user has zero brands (first-time onboarding).
+  // Not when the brand list failed to load (an expired session mid-visit, a
+  // network blip): an empty list then means "unknown", not "no brands", and
+  // the wizard used to pop up over the page the user was on.
+  if (loading || error || brands.length > 0 || dismissed) return null;
 
   return (
     <AddBrandModal

@@ -295,6 +295,22 @@ async function actions(browser, width) {
 
   await step(`${tag} Recommendation status change calls the API`, async () => {
     await goto(page, '/dashboard/recommendations');
+    if (UI === 'v3') {
+      // v3: one status control per fix (To do / Doing / Done).
+      const card = page.locator(`${MAIN} [data-testid="fx-card"]`).first();
+      await card.waitFor({ timeout: 10000 });
+      const pick = async (name) => {
+        const req = waitReq(page, r => r.method() === 'PUT' && /\/recommendations/.test(r.url()));
+        await card.locator('[data-testid="fx-status"]').click();
+        await card.getByRole('menuitemradio', { name }).click();
+        await req;
+      };
+      await pick('Doing');
+      await page.waitForTimeout(400);
+      // Doing moves first; put it back so re-runs see the same data.
+      await pick('To do');
+      return;
+    }
     const sel = page.locator(`${MAIN} select`).filter({ has: page.locator('option[value="in_progress"]') }).first();
     await sel.waitFor({ timeout: 10000 });
     const req = waitReq(page, r => r.method() === 'PUT' && /\/recommendations/.test(r.url()));
@@ -312,7 +328,13 @@ async function actions(browser, width) {
       ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"error":"e2e: check blocked"}' })
       : route.continue());
     const req = waitReq(page, r => r.method() === 'PUT' && /\/accuracy$/.test(r.url()) && (r.postData() || '').includes('check'));
-    await page.getByRole('button', { name: 'Check Now' }).first().click();
+    if (UI === 'v3') {
+      // v3: a quiet secondary that says the cost and asks first.
+      await page.locator('[data-testid="fx-check"]').click();
+      await page.locator('.fx-modal [data-confirm]').click();
+    } else {
+      await page.getByRole('button', { name: 'Check Now' }).first().click();
+    }
     await req;
     await page.unroute('**/api/brands/*/accuracy');
   }, page);
