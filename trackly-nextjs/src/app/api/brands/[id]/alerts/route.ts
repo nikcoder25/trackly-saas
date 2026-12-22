@@ -2,6 +2,7 @@ import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
 import { uid } from '@/lib/helpers';
+import { AI_ALERT_CHANNELS, isRuleSending, ruleChannels } from '@/lib/ai-alerts';
 
 // The DB stores alert rules in a normalized shape (condition_type +
 // condition_params jsonb, action_type, cooldown_hours), but the Alerts page
@@ -21,6 +22,9 @@ interface AlertRow {
   action_type: string | null;
   cooldown_hours: number | null;
   enabled: boolean;
+  action_params?: Record<string, unknown> | null;
+  turned_on_at?: string | Date | null;
+  last_triggered_at?: string | Date | null;
 }
 
 function toUiRule(row: AlertRow) {
@@ -36,13 +40,17 @@ function toUiRule(row: AlertRow) {
     threshold,
     action: row.action_type || 'email',
     cooldown: row.cooldown_hours ?? 24,
-    enabled: row.enabled,
+    // "On" means the scan-finish evaluator really checks it (lib/ai-alerts):
+    // enabled AND turned on through the new flow.
+    enabled: isRuleSending({ enabled: row.enabled, turned_on_at: row.turned_on_at ?? null }),
+    channels: ruleChannels({ action_type: row.action_type, action_params: row.action_params ?? null }),
+    lastSentAt: row.last_triggered_at ?? null,
   };
 }
 
 async function listRules(brandId: string) {
   const result = await pool.query(
-    'SELECT id, brand_id, user_id, name, condition_type, condition_params, action_type, action_params, cooldown_hours, enabled, created_at FROM alert_rules WHERE brand_id = $1 ORDER BY created_at DESC LIMIT 100',
+    'SELECT id, brand_id, user_id, name, condition_type, condition_params, action_type, action_params, cooldown_hours, enabled, turned_on_at, last_triggered_at, created_at FROM alert_rules WHERE brand_id = $1 ORDER BY created_at DESC LIMIT 100',
     [brandId]
   );
   return result.rows as AlertRow[];
@@ -93,14 +101,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     condition_params = {};
   }
   const action_type = body.action_type || body.action || 'email';
-  const action_params = body.action_params && typeof body.action_params === 'object' ? body.action_params : {};
+  const action_params: Record<string, unknown> = body.action_params && typeof body.action_params === 'object' ? { ...body.action_params } : {};
+  if (Array.isArray(body.channels)) {
+    action_params.channels = AI_ALERT_CHANNELS.filter(c => (body.channels as unknown[]).includes(c));
+  }
   const cooldown_hours = Number(body.cooldown_hours ?? body.cooldown ?? 24) || 24;
 
   try {
     const id = uid();
+    // New rules start OFF: nothing is sent until the user turns the rule on
+    // (that sets turned_on_at, see PUT /api/brands/[id]/alerts/[ruleId]).
     await pool.query(
-      `INSERT INTO alert_rules (id, brand_id, user_id, name, condition_type, condition_params, action_type, action_params, cooldown_hours)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO alert_rules (id, brand_id, user_id, name, condition_type, condition_params, action_type, action_params, cooldown_hours, enabled, turned_on_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE, NULL)`,
       [id, brandId, user.id, name, condition_type, JSON.stringify(condition_params), action_type, JSON.stringify(action_params), cooldown_hours]
     );
     // Return the freshly created rule AND the full updated list (flat shape) so

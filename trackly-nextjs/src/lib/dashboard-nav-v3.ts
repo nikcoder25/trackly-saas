@@ -84,11 +84,17 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'settings', label: 'Settings', bottom: true,
     tabs: [
-      { href: '/dashboard/setup', label: 'Brand Setup' },
-      { href: '/dashboard/account', label: 'Account & Plan' },
-      { href: '/dashboard/billing', label: 'Billing & Usage' },
-      { href: '/dashboard/alerts', label: 'Alerts' },
-      { href: '/dashboard/admin', label: 'Admin Panel', adminOnly: true },
+      // Settings draws its own left nav (components/dashboard/v3/settings):
+      // "This client" (the first three, follow the top-left switcher) and
+      // "Your account" (account-wide). The admin page is not a Settings
+      // section: it is the owner-only "Owner area" link under that nav.
+      { href: '/dashboard/settings/client', label: 'Client details' },
+      { href: '/dashboard/settings/prompts', label: 'Prompts' },
+      { href: '/dashboard/settings/alerts', label: 'Alerts' },
+      { href: '/dashboard/settings/profile', label: 'Profile and security' },
+      { href: '/dashboard/settings/plan', label: 'Plan and usage', also: ['/dashboard/billing/ledger'] },
+      { href: '/dashboard/settings/apps', label: 'Connected apps' },
+      { href: '/dashboard/admin', label: 'Owner area', adminOnly: true },
     ],
   },
 ];
@@ -104,6 +110,25 @@ export const V3_REDIRECTS: Record<string, string> = {
   '/dashboard/trends': '/dashboard/competitors/trend',
   '/dashboard/volatility': '/dashboard/competitors/trend',
   '/dashboard/platforms': '/dashboard/competitors/engines',
+  // Settings: the old tabs land on their new section.
+  '/dashboard/setup': '/dashboard/settings/client',
+  '/dashboard/account': '/dashboard/settings/profile',
+  '/dashboard/billing': '/dashboard/settings/plan',
+  '/dashboard/alerts': '/dashboard/settings/alerts',
+  '/dashboard/settings': '/dashboard/settings/client',
+};
+
+/**
+ * Classic has no Settings sections: a new Settings URL opened in classic
+ * goes to the classic page that holds the same things.
+ */
+export const CLASSIC_SETTINGS_FALLBACK: Record<string, string> = {
+  client: '/dashboard/setup',
+  prompts: '/dashboard/setup',
+  alerts: '/dashboard/alerts',
+  profile: '/dashboard/account',
+  plan: '/dashboard/billing',
+  apps: '/dashboard/account',
 };
 
 /** Where an old URL lands in v3, with its query kept; null when it does not move. */
@@ -180,6 +205,12 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/account': 'Your login, plan and security settings.',
   '/dashboard/billing': 'Your plan, scan credits and invoices.',
   '/dashboard/alerts': 'Get an email when something important changes.',
+  '/dashboard/settings/client': 'What Livesov tracks for this client.',
+  '/dashboard/settings/prompts': 'The prompts Livesov asks the AI engines for this client.',
+  '/dashboard/settings/alerts': 'Messages about this client only.',
+  '/dashboard/settings/profile': 'For your whole account, all clients.',
+  '/dashboard/settings/plan': 'For your whole account, all clients.',
+  '/dashboard/settings/apps': 'Apps linked to your Livesov account.',
   '/dashboard/admin': 'Owner tools for users, runs and system health.',
 };
 
@@ -188,10 +219,10 @@ const V3_EXTRA_BLURBS: Record<string, { eyebrow: string; blurb: string }> = {
   '/dashboard/activity': { eyebrow: 'Activity', blurb: 'Everything that happened on your account, newest first.' },
   '/dashboard/connect': { eyebrow: 'Tools', blurb: 'Connect your website so fixes can be applied for you.' },
   '/dashboard/fixes': { eyebrow: 'Tools', blurb: 'Changes we can make to your site to help AI engines quote it.' },
-  '/dashboard/billing/ledger': { eyebrow: 'Settings · Billing & Usage', blurb: 'Every credit added to or taken from your account.' },
+  '/dashboard/billing/ledger': { eyebrow: 'Settings · Plan and usage', blurb: 'Every credit added to or taken from your account.' },
   '/dashboard/rank-tracking/add': { eyebrow: 'Rank tracking · Websites', blurb: 'We check Google from the city you pick, the way a local customer searches.' },
-  '/dashboard/admin/rank-spend': { eyebrow: 'Settings · Admin Panel', blurb: 'What rank tracking data costs per day, per provider.' },
-  '/dashboard/admin/runs': { eyebrow: 'Settings · Admin Panel', blurb: 'Every scan running or recently finished, across all users.' },
+  '/dashboard/admin/rank-spend': { eyebrow: 'Owner area', blurb: 'What rank tracking data costs per day, per provider.' },
+  '/dashboard/admin/runs': { eyebrow: 'Owner area', blurb: 'Every scan running or recently finished, across all users.' },
   '/dashboard/geo-audits/': { eyebrow: 'Audits · Regional Audits', blurb: 'One regional audit, question by question.' },
   '/dashboard/nap-audits/': { eyebrow: 'Audits · NAP Audits', blurb: 'Where your name, address and phone match, and where they do not.' },
 };

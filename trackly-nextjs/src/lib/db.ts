@@ -204,6 +204,9 @@ function runMigrations(): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE INDEX IF NOT EXISTS alert_rules_brand_id_idx ON alert_rules(brand_id);
+        -- Set when a user turns a rule on; the scan-finish evaluator only
+        -- sends for rules with it set (lib/ai-alerts). Nullable, no backfill.
+        ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS turned_on_at TIMESTAMPTZ;
         CREATE TABLE IF NOT EXISTS brand_facts (
           id SERIAL PRIMARY KEY,
           brand_id TEXT NOT NULL,

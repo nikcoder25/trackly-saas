@@ -13,6 +13,7 @@ import { isSearchEnabled, getRunCacheMaxAgeSeconds } from '@/lib/response-cache'
 import { resolveSearchModelWithBudget } from '@/lib/search-budget';
 import { reconcileStaleRuns } from '@/lib/run-reconciler';
 import { computeSovFromResults } from '@/lib/run-sov';
+import { evaluateAiAlertsAfterScan } from '@/lib/ai-alerts';
 import { reportEngineOutages } from '@/lib/engine-outage';
 import { getAdminModel } from '@/lib/site-config';
 import { parseResponse, buildBrandMatcher, detectCompetitors, aggregateCompetitorCounts } from '@/lib/parser';
@@ -1532,6 +1533,9 @@ async function executeRunBackgroundInner(
     // account (credits, spending cap, dead key): say so instead of silently
     // scoring it as zero.
     await reportEngineOutages({ userId: brand.userId || userId, brandId, brandName: brand.name, runId, results: allResults });
+
+    // AI visibility alert rules the user turned on for this client.
+    await evaluateAiAlertsAfterScan({ brandId, runId });
 
     auditLog(userId, 'run_queries', 'brand', brandId, { runId, queries: totalQ, mentions: totalM, sov: overallSov }, '');
 

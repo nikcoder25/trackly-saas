@@ -504,7 +504,7 @@ export default function SourcesV3() {
         {head}
         <div className="v3-card v3-empty-card" data-testid="no-sources">
           <p>No answer cited a website in the last {report.days} days.</p>
-          <p className="v3-dim">Only engines that search the web cite sources: Perplexity, Gemini with Google Search grounding, and ChatGPT on a web search model. Try a longer range, or check the engines in <Link href="/dashboard/setup" className="v3-link">Brand Setup</Link>.</p>
+          <p className="v3-dim">Only engines that search the web cite sources: Perplexity, Gemini with Google Search grounding, and ChatGPT on a web search model. Try a longer range, or check the engines in <Link href="/dashboard/settings/client" className="v3-link">Settings, Client details</Link>.</p>
         </div>
       </div>
     );

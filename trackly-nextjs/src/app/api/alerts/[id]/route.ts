@@ -40,7 +40,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     if (body.name !== undefined) { fields.push(`name = $${idx++}`); values.push(body.name.trim()); }
-    if (body.enabled !== undefined) { fields.push(`enabled = $${idx++}`); values.push(body.enabled); }
+    if (body.enabled !== undefined) {
+      fields.push(`enabled = $${idx++}`); values.push(body.enabled);
+      // turned_on_at is what the scan-finish evaluator checks (lib/ai-alerts).
+      fields.push(body.enabled ? 'turned_on_at = COALESCE(turned_on_at, NOW())' : 'turned_on_at = NULL');
+    }
     if (body.condition_params !== undefined) { fields.push(`condition_params = $${idx++}`); values.push(JSON.stringify(body.condition_params)); }
     if (body.action_params !== undefined) { fields.push(`action_params = $${idx++}`); values.push(JSON.stringify(body.action_params)); }
     if (cooldown !== undefined) { fields.push(`cooldown_hours = $${idx++}`); values.push(cooldown); }

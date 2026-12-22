@@ -69,6 +69,10 @@ vi.mock('@/lib/logger', () => ({
 import { enqueueEmail } from '@/lib/email';
 import { GET as processOutbox } from '@/app/api/cron/process-email-outbox/route';
 
+// This file tests the email pipeline itself against a mocked provider, so
+// the suite-wide email guard (tests/setup-email-guard.ts) is off here.
+delete process.env.LIVESOV_EMAIL_GUARD;
+
 interface FetchCall { url: string; init: RequestInit | undefined }
 
 function installFetchMock(handler: (url: string, init: RequestInit | undefined) => Response | Promise<Response>): {
