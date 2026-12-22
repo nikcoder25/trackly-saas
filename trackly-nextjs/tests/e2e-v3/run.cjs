@@ -154,6 +154,13 @@ async function newPage(browser, width) {
     await login(page);
     storageState = await ctx.storageState();
     loginAt = Date.now();
+  } else {
+    // A fresh access token per context, so each context gets its own 300 a
+    // minute bucket: a shared token ran out by the phone pass and the alert
+    // create (a POST that goto() cannot retry) failed with 429. Refresh is
+    // not on the 10 a minute login limit.
+    const r = await page.request.post(BASE + '/api/auth/refresh', { headers: { Origin: BASE } });
+    if (r.ok()) storageState = await ctx.storageState();
   }
   return { ctx, page };
 }

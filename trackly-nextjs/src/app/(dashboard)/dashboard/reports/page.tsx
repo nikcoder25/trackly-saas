@@ -5,7 +5,8 @@ import { useBrandData } from '@/hooks/useBrandData';
 import { useToast } from '@/components/dashboard/Toast';
 import LockedBrandBanner from '@/components/dashboard/LockedBrandBanner';
 import { Card, Badge, PageHead, PlatformTile, PLATFORMS, type Platform } from '@/app/dashboard-v2/ui';
-import { cleanStoredQuote } from '@/lib/quote';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ReportsV3 from '@/components/dashboard/v3/ReportsV3';
 
 interface Brand { id: string; name?: string }
 interface ReportItem { id: string; kind: 'mention' | 'query'; payload: Record<string, unknown>; position: number }
@@ -32,7 +33,14 @@ function platformFor(name: string): Platform {
 }
 const tagTone = (t: string) => t === 'pos' ? 'pos' : t === 'neg' ? 'neg' : t === 'warn' ? 'warn' : 'neu';
 
+// v3 shows the redesigned Reports page; classic keeps this page as it was.
 export default function ReportsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <ReportsV3 />;
+  return <ReportsClassic />;
+}
+
+function ReportsClassic() {
   const { brand: rawBrand, loading } = useBrandData();
   const brand = rawBrand as Brand | null;
   const { toast } = useToast();
@@ -283,7 +291,7 @@ export default function ReportsPage() {
                             <Badge tone={tagTone(p.tag)}>{String(p.tag || 'neu').toUpperCase()}</Badge>
                             {p.meta && <span className="quiet" style={{ fontSize: 11 }}>{p.meta}</span>}
                           </div>
-                          {(p.answer || p.quote) && <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.answer ? String(p.answer) : cleanStoredQuote(p.quote)}</p>}
+                          {p.answer && <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-2)', lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.answer}</p>}
                         </div>
                         <button className="btn-d" style={{ flexShrink: 0, padding: '4px 8px', fontSize: 11 }} onClick={() => removeItem(it.id)} disabled={busy}>Remove</button>
                       </li>
