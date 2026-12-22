@@ -4,6 +4,7 @@ import { getBrandWithAccess, decryptApiKeys } from '@/lib/helpers';
 import { runFactCheck, autoDiscoverFacts, NO_BRAND_MENTIONS_MESSAGE } from '@/lib/fact-checker';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
+import { appendAccuracy, accuracyTrend } from '@/lib/fix-list/fact-engines';
 
 interface FactRow {
   id: string;
@@ -90,6 +91,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     let platformStats: Record<string, { total: number; accurate: number }> = {};
     let categoryStats: Record<string, { total: number; accurate: number }> = {};
     let checkedRuns = 0;
+    // When the facts were last checked (not when the last scan ran, which is
+    // what `lastChecked` has always held) and one "facts right" point per
+    // check, the same number as accuracyRate.
+    let lastCheckAt: string | null = null;
+    let history: { at: string; rate: number }[] = [];
     try {
       const brandData = (access.brand as Record<string, unknown>) || {};
       const lastCheck = brandData.accuracy_last_check as Record<string, unknown> | undefined;
@@ -98,7 +104,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         platformStats = (lastCheck.platformStats as typeof platformStats) || {};
         categoryStats = (lastCheck.categoryStats as typeof categoryStats) || {};
         checkedRuns = (lastCheck.checkedRuns as number) || 0;
+        lastCheckAt = typeof lastCheck.checkedAt === 'string' ? lastCheck.checkedAt : null;
       }
+      history = accuracyTrend(brandData.accuracy_history);
     } catch {
       // fine
     }
@@ -132,6 +140,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       lastChecked,
       runCount,
       checkedRuns,
+      lastCheckAt,
+      history: facts.length === 0 ? [] : history,
       aiPowered: true,
     });
   } catch (e) {
@@ -314,21 +324,26 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const brandName = String((access.brand as { name?: string })?.name || '');
     const result = await runFactCheck(facts, runs, brandName);
 
-    // Persist accuracy rate and stats into brand data for GET to read
+    // Persist accuracy rate and stats into brand data for GET to read, and
+    // add this check to the "facts right" history the trend plots.
     try {
+      const checkedAt = new Date().toISOString();
+      const rate = result.message ? null : result.accuracyRate;
+      const prior = (access.brand as Record<string, unknown>)?.accuracy_history;
+      const history = rate == null || result.checkedRuns === 0 ? accuracyTrend(prior) : appendAccuracy(prior, { at: checkedAt, rate });
       await pool.query(
-        `UPDATE brands SET data = jsonb_set(
+        `UPDATE brands SET data = jsonb_set(jsonb_set(
            COALESCE(data, '{}'::jsonb),
            '{accuracy_last_check}',
            $2::jsonb
-         ), updated_at = NOW() WHERE id = $1`,
+         ), '{accuracy_history}', $3::jsonb), updated_at = NOW() WHERE id = $1`,
         [id, JSON.stringify({
-          accuracyRate: result.message ? null : result.accuracyRate,
+          accuracyRate: rate,
           platformStats: result.platformStats,
           categoryStats: result.categoryStats,
           checkedRuns: result.checkedRuns,
-          checkedAt: new Date().toISOString(),
-        })]
+          checkedAt,
+        }), JSON.stringify(history)]
       );
     } catch (e) {
       console.error('[Accuracy] Failed to persist check results:', (e as Error).message);
