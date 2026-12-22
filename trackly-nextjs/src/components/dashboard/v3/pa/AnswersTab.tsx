@@ -100,7 +100,11 @@ export default function AnswersTab() {
   // Deep link from Proof: ?open=<row>&run=<scan>.
   React.useEffect(() => {
     const o = sp?.get('open'); const r = sp?.get('run'); const pr = sp?.get('prompt');
+    // From a fix's Proof link: ?engine=<name>&filter=not_named|failed|...
+    const en = sp?.get('engine'); const fl = sp?.get('filter');
     if (r) setRunId(r);
+    if (en) setEngine(en);
+    if (fl && FILTERS.some(f => f.id === fl)) setFilter(fl as Filter);
     // From a live-run toast ("see the answers for this prompt").
     if (pr) setPrompt(pr);
     if (o && /^\d+$/.test(o)) setOpen(Number(o));

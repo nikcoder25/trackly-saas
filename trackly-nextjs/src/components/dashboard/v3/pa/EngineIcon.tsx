@@ -75,14 +75,28 @@ function Mark({ id }: { id: EngineId }) {
 }
 
 /** A white tile with the engine's mark. Decorative: pair it with the name. */
-export function EngineIcon({ name, size = 28 }: { name: string; size?: number }) {
+/**
+ * The one engine icon for every v3 page. With a className, label or muted it
+ * is wrapped in a span the page can style (Competitors uses cv3-ei), with the
+ * label for screen readers and a muted look for engines that did not answer.
+ */
+export function EngineIcon({ name, size = 28, label, muted, className }: {
+  name: string; size?: number; label?: string; muted?: boolean; className?: string;
+}) {
   const id = engineId(name);
   const pad = Math.round(size * 0.14);
-  return (
+  const icon = (
     <span className={`pa-eicon pa-e-${id}`} style={{ width: size, height: size, padding: pad }} aria-hidden="true" data-engine={id}>
       <svg viewBox="0 0 24 24" width={size - pad * 2 - 2} height={size - pad * 2 - 2} focusable="false">
         <Mark id={id} />
       </svg>
+    </span>
+  );
+  if (!className && !label && !muted) return icon;
+  return (
+    <span className={[className, muted ? 'muted' : ''].filter(Boolean).join(' ')} data-engine-name={name} title={label}>
+      {icon}
+      {label && <span className="v3-sr">{label}</span>}
     </span>
   );
 }

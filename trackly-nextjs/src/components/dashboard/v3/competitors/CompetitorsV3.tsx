@@ -16,7 +16,7 @@ import { pointsFor, shortDay, labelIndexes, engineChange, type TrendRange, type 
 import { rivalLabel } from '../overview-model';
 import { V3Icon } from '../icons';
 import { WhyPopover } from '../OverviewV3';
-import { EngineIcon } from './EngineIcon';
+import { EngineIcon } from '../pa/EngineIcon';
 import './competitors.css';
 
 /* ─────────────────────────── data ─────────────────────────── */
@@ -451,7 +451,7 @@ export function RivalsTab() {
                   <th scope="col" className="cv3-col-biz">Business</th>
                   <th scope="col">Named in answers</th>
                   <th scope="col">Share vs rivals</th>
-                  {data.engines.map(e => <th scope="col" key={e} className="c"><EngineIcon name={e} size={26} label={e} /></th>)}
+                  {data.engines.map(e => <th scope="col" key={e} className="c"><EngineIcon className="cv3-ei" name={e} size={26} label={e} /></th>)}
                   <th scope="col"><span className="v3-sr">Actions</span></th>
                 </tr>
               </thead>
@@ -483,7 +483,7 @@ export function RivalsTab() {
         )}
         {data.scan && data.engines.length > 0 && (
           <div className="cv3-legend">
-            {data.engines.map(e => <span key={e}><EngineIcon name={e} size={18} />{e}</span>)}
+            {data.engines.map(e => <span key={e}><EngineIcon className="cv3-ei" name={e} size={18} />{e}</span>)}
             {data.scan.failed > 0 && <span className="cv3-legend-note">{plural(data.scan.failed, 'answer')} failed and {data.scan.failed === 1 ? 'is' : 'are'} not counted.</span>}
           </div>
         )}
@@ -623,7 +623,7 @@ export function TrendTab() {
               const c = engineChange(e.sov, e.hasPrev ? e.sov - e.delta : null);
               return (
                 <div key={e.name} className="v3-card cv3-vol-card" data-engine={e.name}>
-                  <div className="cv3-vol-top"><EngineIcon name={e.name} size={28} />{e.name}</div>
+                  <div className="cv3-vol-top"><EngineIcon className="cv3-ei" name={e.name} size={28} />{e.name}</div>
                   <span className={'cv3-vol-l ' + c.dir}>{c.label}</span>
                   <span className="cv3-vol-t">{c.text}</span>
                 </div>
@@ -681,7 +681,7 @@ export function EngineHealthTab() {
                   const ok = e.state === 'ok';
                   return (
                     <tr key={e.name} className={ok ? '' : 'cv3-amber'} data-engine={e.name} data-state={e.state}>
-                      <th scope="row"><span className="cv3-eng"><EngineIcon name={e.name} size={28} muted={!ok} />{e.name}</span></th>
+                      <th scope="row"><span className="cv3-eng"><EngineIcon className="cv3-ei" name={e.name} size={28} muted={!ok} />{e.name}</span></th>
                       <td>{ok ? (
                         <span className="cv3-rate"><span className="v3-num">{e.sov}%</span><span className="v3-bar cv3-rate-bar" aria-hidden="true"><i style={{ width: `${e.sov}%` }} /></span></span>
                       ) : <span className="v3-dim">No answers to score</span>}</td>
