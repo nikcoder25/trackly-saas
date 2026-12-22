@@ -295,7 +295,9 @@ html[data-ui="v3"] body {
    through beside the strip. top is 0, not the bar height: .v3-main's top
    padding already clears the bar and sticky offsets count from inside it
    (64px here pinned the strip 64px below the bar). */
-.v3 .v3-tabs-sticky { position: sticky; top: 0; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
+/* The negative margin and matching padding pull the strip up over the
+   content's top padding, so nothing scrolls by in a gap under the bar. */
+.v3 .v3-tabs-sticky { position: sticky; top: 0; margin-top: -8px; padding-top: 8px; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
 .v3 .v3-tabs { display: inline-flex; gap: 24px; }
 .v3 .v3-tab {
   position: relative; display: inline-flex; align-items: center; min-height: 42px; padding: 0 1px;
@@ -369,6 +371,7 @@ html[data-ui="v3"] body {
   .v3 .v3-content { padding: 4px 16px calc(100px + env(safe-area-inset-bottom, 0px)); }
   .v3 .v3-bottombar { display: grid; }
   .v3 .v3-tabs-wrap { margin: 0 -16px 20px; padding: 0 16px; }
+  .v3 .v3-tabs-wrap.v3-tabs-sticky { margin-top: -4px; padding-top: 4px; }
   .v3 .v3-tabs { gap: 20px; }
   .v3 .v3-btn { height: 44px; }
   .v3 .v3-icon-btn { width: 44px; height: 44px; }
