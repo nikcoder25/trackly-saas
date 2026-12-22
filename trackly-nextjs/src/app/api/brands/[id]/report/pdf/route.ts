@@ -5,7 +5,12 @@ import { getBrandWithAccess } from '@/lib/helpers';
 import { getEffectivePlan } from '@/lib/constants';
 import { generateReport, reportFilename } from '@/lib/pdf-report';
 import { normalizeBrandRunScores, scoreRun } from '@/lib/run-sov';
-import { ensureReportSchema, recordReport } from '@/lib/report-builder';
+import { ensureReportSchema, listHistory, recordReport } from '@/lib/report-builder';
+import { parseSections, pdfFilename, reportTitle, type SectionKey } from '@/lib/client-report';
+import {
+  agencyBranding, comparisonFor, fixesDone, logoDataUri, parseRange, promptRates, promptKey, savedQuotes, trackedPrompts,
+} from '@/lib/client-report-data';
+import type { ReportOptions } from '@/lib/report/ai-visibility-data';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -13,9 +18,41 @@ export const dynamic = 'force-dynamic';
 // Chrome cold start + render takes a few seconds.
 export const maxDuration = 60;
 
+/**
+ * What a request asks the PDF to hold.
+ *   GET  without `sections`: the default PDF, exactly as before (classic,
+ *        Overview, MCP).
+ *   GET  ?sections=score,engines,...: the v3 "Download report", with the
+ *        toggles of "What goes in the report".
+ *   POST { sections, prompts, quotes, days }: the v3 custom report, with the
+ *        prompts and saved quotes picked in the side panel.
+ */
+interface PdfAsk { kind: 'standard' | 'custom'; v3: boolean; sections: SectionKey[]; prompts: string[] | null; quoteIds: string[] | null; days: 7 | 30 | 90 }
+
+async function readAsk(request: Request): Promise<PdfAsk | Response> {
+  const url = new URL(request.url);
+  if (request.method === 'POST') {
+    let b: Record<string, unknown>;
+    try { b = await request.json(); } catch { return Response.json({ error: 'Invalid JSON body' }, { status: 400 }); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+    const list = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : null);
+    return { kind: 'custom', v3: true, sections: parseSections(b.sections ?? []), prompts: list(b.prompts, 200), quoteIds: list(b.quotes, 200), days: parseRange(b.days) };
+  }
+  const raw = url.searchParams.get('sections');
+  return { kind: 'standard', v3: raw != null, sections: parseSections(raw), prompts: null, quoteIds: null, days: parseRange(url.searchParams.get('days')) };
+}
+
 // Pro+ feature: download the AI Visibility PDF report for a brand.
 // Ported from the Express handler at routes/brands.js:2254.
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  return handle(request, ctx);
+}
+
+export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  return handle(request, ctx);
+}
+
+async function handle(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const authResult = await requireVerifiedAuth(request, pool);
   if (authResult instanceof Response) return authResult;
   const user = authResult;
@@ -45,6 +82,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
+    const ask = await readAsk(request);
+    if (ask instanceof Response) return ask;
 
     // Scores are rebuilt on read with the shared rule (run-sov).
     const brand = normalizeBrandRunScores(access.brand as Record<string, unknown>) as Record<string, unknown> & {
@@ -65,10 +104,33 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       recommendations = recs.rows;
     } catch { /* table may not exist yet on a fresh install */ }
 
-    // HTML template rendered to PDF by headless Chrome (see lib/pdf-report.ts).
-    const buffer = await generateReport(brand, { recommendations });
+    // v3: the sections, saved quotes, fixes done, the comparison with the
+    // last report and the agency branding. All read for this brand only.
+    const opts: ReportOptions = { recommendations, sections: ask.sections };
+    if (ask.v3) {
+      const owner = String((brand as Record<string, unknown>).userId || user.id);
+      await ensureReportSchema();
+      const [history, quotes, fixes, branding] = await Promise.all([
+        listHistory(id), savedQuotes(id), fixesDone(id, ask.days), agencyBranding(owner),
+      ]);
+      opts.comparison = comparisonFor(access.brand as Record<string, unknown>, history);
+      opts.quotes = ask.quoteIds ? quotes.filter(q => ask.quoteIds!.includes(q.id)) : quotes;
+      opts.fixesDone = fixes;
+      opts.rangeDays = ask.days;
+      opts.agency = { name: branding.agencyName, logo: await logoDataUri(branding.logoUrl) };
+      if (ask.prompts) {
+        const tracked = trackedPrompts(brand);
+        const want = new Set(ask.prompts.map(promptKey));
+        const picked = tracked.filter(p => want.has(promptKey(p)));
+        opts.prompts = picked;
+        opts.promptRates = await promptRates(id, picked, ask.days);
+      }
+    }
 
-    const filename = reportFilename(brand.name);
+    // HTML template rendered to PDF by headless Chrome (see lib/pdf-report.ts).
+    const buffer = await generateReport(brand, opts);
+
+    const filename = ask.v3 ? pdfFilename(brand.name, ask.kind) : reportFilename(brand.name);
 
     // Record in history (best-effort) so it's re-downloadable from /dashboard/reports.
     // Must never block the download: a schema migration glitch or transient DB
@@ -80,7 +142,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       // Shared score rule (run-sov); null when no answer came back.
       const lastSov = runs.length ? scoreRun(runs[runs.length - 1]).sov : null;
       await ensureReportSchema();
-      await recordReport(id, user.id, 'standard', `${brand.name || 'Brand'} - AI Visibility Report`, filename, buffer, { sov: lastSov });
+      const title = ask.v3 ? reportTitle(ask.kind, String(brand.name || '')) : `${brand.name || 'Brand'} - AI Visibility Report`;
+      await recordReport(id, user.id, ask.kind, title, filename, buffer, ask.v3 ? { sov: lastSov, sections: ask.sections } : { sov: lastSov });
     } catch (recErr) {
       console.error('[PDF Report] History record failed (non-fatal):', (recErr as Error).message);
       Sentry.captureException(recErr, { tags: { route: 'brands.report.pdf', step: 'history-record' } });

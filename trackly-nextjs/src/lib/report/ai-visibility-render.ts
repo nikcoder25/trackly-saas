@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { WINNING_RATE } from '@/lib/prompt-status';
-import { SHORT_ENGINE, band, type ReportData, type QuestionRow } from './ai-visibility-data';
+import { SHORT_ENGINE, band, fmtReportDate, type ReportData, type QuestionRow } from './ai-visibility-data';
+import { direction } from '@/lib/client-report';
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -51,12 +52,30 @@ function chg(d: number | null, none = 'first scan'): string {
   return '<span class="chg fl">no change</span>';
 }
 
+/** The agency's logo or name when set (Rank tracking branding), else Livesov. */
+export function mark(d: ReportData): string {
+  if (d.agency.logo) return `<img class="alogo" src="${e(d.agency.logo)}" alt="${e(d.agency.name || 'Agency logo')}">`;
+  return `<span class="lg">${e(d.agency.name || 'livesov')}</span>`;
+}
+
+const has = (d: ReportData, k: ReportData['sections'][number]) => d.sections.includes(k);
+
 function foot(d: ReportData, n: number, total: number, dark = false): string {
-  return `<div class="foot${dark ? ' dk' : ''}"><span class="lg">livesov</span><span>${e(d.brand)} AI visibility report, ${e(d.scanDate)}</span><span>${n} / ${total}</span></div>`;
+  return `<div class="foot${dark ? ' dk' : ''}">${mark(d)}<span>${e(d.brand)} AI visibility report, ${e(d.scanDate)}</span><span>${n} / ${total}</span></div>`;
 }
 
 function head(d: ReportData, title: string, sub: string): string {
-  return `<div class="ph"><span class="lg">livesov</span><span class="pt">${e(d.brand)}</span></div><h2>${e(title)}</h2><p class="lede">${e(sub)}</p>`;
+  return `<div class="ph">${mark(d)}<span class="pt">${e(d.brand)}</span></div><h2>${e(title)}</h2><p class="lede">${e(sub)}</p>`;
+}
+
+/** "Up from 23% on May 30, 2026." Both from stored answers; '' when there is no comparison. */
+export function trendText(d: ReportData): string {
+  const c = d.comparison;
+  const dir = c ? direction(c) : null;
+  if (!c?.then || !dir) return '';
+  const when = fmtReportDate(c.then.at);
+  if (dir === 'same') return `Same as on ${when} (${c.then.sov}%).`;
+  return `${dir === 'up' ? 'Up' : 'Down'} from ${c.then.sov}% on ${when}.`;
 }
 
 /** Cover title size: 96px for short names, smaller for long ones so they fit the page. */
@@ -89,13 +108,23 @@ function cover(d: ReportData, total: number): string {
   const fact1 = d.goal
     ? `<div><b>${d.goal}%</b><span>Goal. ${d.noAnswers ? 'No score this scan.' : d.goal > d.sov ? `${d.goal - d.sov} points to go.` : 'Reached.'}</span></div>`
     : `<div><b>${d.named}/${d.total}</b><span>Mentions in this scan</span></div>`;
+  if (!has(d, 'score')) {
+    return `<div class="page cover">
+ <div class="top">${mark(d)}<span>AI visibility report</span></div>
+ <h1 style="font-size:${titleSize(d.brand)}px">${e(d.brand)}</h1>
+ <div class="meta">${e(meta)}${meta ? '. ' : ''}Scan of ${e(d.scanDate)}.</div>
+ ${foot(d, 1, total, true)}
+</div>`;
+  }
+  const trend = trendText(d);
   return `<div class="page cover">
- <div class="top"><span class="lg">livesov</span><span>AI visibility report</span></div>
+ <div class="top">${mark(d)}<span>AI visibility report</span></div>
  <h1 style="font-size:${titleSize(d.brand)}px">${e(d.brand)}</h1>
  <div class="meta">${e(meta)}${meta ? '. ' : ''}Scan of ${e(d.scanDate)}.</div>
  <div class="field" style="width:${width.toFixed(1)}mm">${dots}</div>
  <div class="hero" style="margin-top:10mm"><div class="big">${d.noAnswers ? '<span style="font-size:.4em">No answers in this scan</span>' : `${d.sov}<small>%</small>`}</div>
   <p>${d.noAnswers ? '' : dotText}${failText}</p></div>
+ ${trend ? `<div class="trend">${e(trend)}</div>` : ''}
  <div class="facts">
   ${fact1}
   <div><b>${d.best ? d.best.sov : 0}%</b><span>Best engine: ${e(S(d.best?.engine || 'none'))}</span></div>
@@ -141,13 +170,14 @@ function groupHeader(d: ReportData, g: QuestionRow['group'], count: number, cont
     weak: ['Weak', `Named, but by under ${WINNING_RATE}% of the engines`],
     miss: ['Missing', `No engine named ${d.brand}`],
   }[g];
-  return `<tr class="gh ${g}"><td colspan="${E + 2}"><span class="gn">${meta[0]}${cont ? ' (continued)' : ''}</span><span class="gc">${count}</span><span class="gd">${e(meta[1])}</span></td></tr>`;
+  return `<tr class="gh ${g}"><td colspan="${E + 2 + (d.promptRates ? 1 : 0)}"><span class="gn">${meta[0]}${cont ? ' (continued)' : ''}</span><span class="gc">${count}</span><span class="gd">${e(meta[1])}</span></td></tr>`;
 }
 
 function questionsPage(d: ReportData, rows: QuestionRow[], first: boolean, n: number, total: number): string {
   const counts = { win: 0, weak: 0, miss: 0 };
   d.questions.forEach(q => { counts[q.group]++; });
   const th = d.columns.map(c => `<th>${e(SHORT_ENGINE[c] || c)}</th>`).join('');
+  const span = d.columns.length + 2 + (d.promptRates ? 1 : 0);
   let body = '';
   let current: QuestionRow['group'] | null = null;
   rows.forEach((q, i) => {
@@ -159,12 +189,15 @@ function questionsPage(d: ReportData, rows: QuestionRow[], first: boolean, n: nu
     }
     const cells = d.columns.map(c => `<td class="c"><i class="${q.named.includes(c) ? 'y' : 'n'}"></i></td>`).join('');
     const rv = q.rivals.length && q.group !== 'win' ? `<span class="rv">Rivals named: ${e(q.rivals.join(', '))}</span>` : '';
-    body += `<tr class="${q.group}"><td class="q">${e(q.question)}${rv}</td>${cells}<td class="k">${q.named.length}<span>/${q.answered.length}</span></td></tr>`;
+    const wr = d.promptRates ? d.promptRates.get(q.question.trim().replace(/\s+/g, ' ').toLowerCase()) : undefined;
+    const rateCell = d.promptRates ? `<td class="w">${wr && wr.rate != null ? `${wr.rate}%<span>${wr.named} of ${wr.answered}</span>` : '<span>no answers</span>'}</td>` : '';
+    body += `<tr class="${q.group}"><td class="q">${e(q.question)}${rv}</td>${cells}<td class="k">${q.named.length}<span>/${q.answered.length}</span></td>${rateCell}</tr>`;
   });
-  if (!rows.length) body = `<tr><td colspan="${d.columns.length + 2}" class="q">No tracked questions were answered in this scan.</td></tr>`;
+  if (!rows.length) body = `<tr><td colspan="${span}" class="q">No tracked questions were answered in this scan.</td></tr>`;
+  const rateTh = d.promptRates ? `<th style="text-align:right;width:20mm">Win rate, ${d.rangeDays || 30} days</th>` : '';
   return `<div class="page">
- ${head(d, 'What buyers ask, and who AI names', `The ${d.questions.length} question${d.questions.length === 1 ? '' : 's'} we track. A filled dot means that engine named ${d.brand} in its answer.`)}
- <table><thead><tr><th>Question</th>${th}<th style="text-align:right;width:12mm">Found</th></tr></thead><tbody>${body}</tbody></table>
+ ${head(d, 'What buyers ask, and who AI names', `The ${d.questions.length} question${d.questions.length === 1 ? '' : 's'} ${d.promptRates ? 'picked for this report' : 'we track'}. A filled dot means that engine named ${d.brand} in its answer in the last scan.`)}
+ <table><thead><tr><th>Question</th>${th}<th style="text-align:right;width:12mm">Found</th>${rateTh}</tr></thead><tbody>${body}</tbody></table>
  ${foot(d, n, total)}
 </div>`;
 }
@@ -230,9 +263,32 @@ function planPage(d: ReportData, n: number, total: number): string {
 </div>`;
 }
 
+const QUOTES_PER_PAGE = 6;
+
+function quotesPage(d: ReportData, rows: ReportData['quotes'], first: boolean, n: number, total: number): string {
+  const items = rows.map(q => {
+    const meta = [q.engine, q.prompt ? `asked “${q.prompt}”` : '', q.at ? fmtReportDate(q.at) : ''].filter(Boolean).join(', ');
+    return `<div class="qt"><blockquote>${e(q.quote.length > 600 ? q.quote.slice(0, 597).trimEnd() + '...' : q.quote)}</blockquote><p>${e(meta)}</p></div>`;
+  }).join('');
+  return `<div class="page">
+ ${head(d, first ? 'What AI says about you' : 'What AI says about you (continued)', `${d.quotes.length} quote${d.quotes.length === 1 ? '' : 's'} from real AI answers, saved for this report.`)}
+ ${items}
+ ${foot(d, n, total)}
+</div>`;
+}
+
+function fixesPage(d: ReportData, n: number, total: number): string {
+  const items = d.fixesDone.map(f => `<div class="fx"><i></i><b>${e(f.title)}</b><span>${e(fmtReportDate(f.at))}</span></div>`).join('');
+  return `<div class="page">
+ ${head(d, 'Fixes done', `${d.fixesDone.length} fix${d.fixesDone.length === 1 ? '' : 'es'} marked done in the last ${d.rangeDays || 30} days.`)}
+ ${items}
+ ${foot(d, n, total)}
+</div>`;
+}
+
 function emptyPage(d: ReportData): string {
   return `<div class="page cover">
- <div class="top"><span class="lg">livesov</span><span>AI visibility report</span></div>
+ <div class="top">${mark(d)}<span>AI visibility report</span></div>
  <h1 style="font-size:${titleSize(d.brand)}px">${e(d.brand)}</h1>
  <div class="meta">${e(d.site)}${d.site ? '. ' : ''}No scan yet.</div>
  <div class="hero" style="margin-top:30mm"><p style="max-width:120mm">Run the first scan in Livesov to fill this report with real AI visibility data.</p></div>
@@ -245,15 +301,21 @@ export function renderReportHtml(d: ReportData): string {
   if (!d.scanned) {
     pages = emptyPage(d);
   } else {
-    const qp = questionPages(d);
-    const total = 4 + qp.length;
-    pages = [
-      cover(d, total),
-      enginesPage(d, 2, total),
-      ...qp.map((rows, i) => questionsPage(d, rows, i === 0, 3 + i, total)),
-      marketPage(d, 3 + qp.length, total),
-      planPage(d, 4 + qp.length, total),
-    ].join('\n');
+    // Each page is a function of its number and the total, so sections can
+    // be left out and the page numbers still run 1 to N.
+    const list: Array<(n: number, total: number) => string> = [(n, t) => cover(d, t)];
+    if (has(d, 'engines')) list.push((n, t) => enginesPage(d, n, t));
+    if (has(d, 'prompts')) questionPages(d).forEach((rows, i) => list.push((n, t) => questionsPage(d, rows, i === 0, n, t)));
+    if (has(d, 'quotes') && d.quotes.length) {
+      for (let i = 0; i < d.quotes.length; i += QUOTES_PER_PAGE) {
+        const rows = d.quotes.slice(i, i + QUOTES_PER_PAGE);
+        list.push((n, t) => quotesPage(d, rows, i === 0, n, t));
+      }
+    }
+    if (has(d, 'rivals')) list.push((n, t) => marketPage(d, n, t));
+    if (has(d, 'fixes') && d.fixesDone.length) list.push((n, t) => fixesPage(d, n, t));
+    list.push((n, t) => planPage(d, n, t));
+    pages = list.map((f, i) => f(i + 1, list.length)).join('\n');
   }
   return template()
     .replace('{{TITLE}}', () => e(`${d.brand} AI visibility report`))
