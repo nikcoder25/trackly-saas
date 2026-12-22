@@ -14,9 +14,18 @@ const story = (id, area, title, prs, fn, opts = {}) => S.push({ id, area, title,
 const sessions = {};
 async function login(page, email = 'owner@test.dev', { fresh = false } = {}) {
   if (!fresh && sessions[email]) {
+    // The cached cookies come from the first sign-in of the run. The access
+    // token lives 15 minutes and the UI stories run longer, so a cached
+    // session can be stale: /dashboard still loads (the page refreshes it
+    // later) but /api/auth/me says 401 and the site header shows Sign in.
+    // Reuse the session only while the server still accepts it.
     await page.context().addCookies(sessions[email]);
-    await page.goto(BASE + '/dashboard');
-    if (/\/dashboard/.test(page.url())) return;
+    const me = await page.request.get(BASE + '/api/auth/me');
+    if (me.ok()) {
+      await page.goto(BASE + '/dashboard');
+      if (/\/dashboard/.test(page.url())) return;
+    }
+    await page.context().clearCookies();
   }
   await formLogin(page, email);
   sessions[email] = await page.context().cookies();

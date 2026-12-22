@@ -54,6 +54,8 @@ export const DELETE_STATEMENTS: ReadonlyArray<readonly [string, string]> = [
   // cascade alone would miss some.
   ['nap_audits', 'DELETE FROM nap_audits WHERE user_id = $1'],
   ['geo_audits', 'DELETE FROM geo_audits WHERE user_id = $1'],
+  // page_audits.brand_id is ON DELETE SET NULL (a check outlives its client).
+  ['page_audits', 'DELETE FROM page_audits WHERE user_id = $1'],
 
   // Rank tracking. account_id is the user id and has no FK to users.
   // rt_groups / rt_keywords / rt_checks cascade off rt_websites.

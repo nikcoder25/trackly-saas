@@ -171,9 +171,77 @@ async function seedCitations(db, b) {
       { url: urls[1], httpStatus: 200, reachable: true, extracted: {}, fields: { name: field, phone: { status: 'mismatch' }, address: field, postcode: field, suite: field }, tags: ['wrong phone'], matchScore: 70 },
     ];
     await db.query(
-      `INSERT INTO nap_audits (id, user_id, brand_id, label, canonical, urls, status, score, results, last_run_at)
-       VALUES ('00000000-0000-4000-8000-00000000c001', $1, $2, 'Cool Breeze listings', $3, $4, 'done', 85, $5, NOW() - interval '1 day')`,
-      [USER_ID, b.id, JSON.stringify({ name: b.name, phone: '(303) 555-0142' }), urls, JSON.stringify(results)],
+      `INSERT INTO nap_audits (id, user_id, brand_id, label, canonical, urls, status, score, summary, results, last_run_at, created_at)
+       VALUES ('00000000-0000-4000-8000-00000000c001', $1, $2, 'Cool Breeze listings', $3, $4, 'done', 85, $5, $6, NOW() - interval '4 days', NOW() - interval '4 days')`,
+      [USER_ID, b.id, JSON.stringify({ name: b.name, phone: '(303) 555-0142' }), urls,
+        JSON.stringify({ total: 2, clean: 1, withIssues: 1, deadLinks: 0, blocked: 0, avgScore: 85 }), JSON.stringify(results)],
+    );
+  }
+  await seedAudits(db, b);
+}
+
+/**
+ * Audits area (v3): page checks, city audits and a listings check with no
+ * client. Brand 1 has page checks, a listings check and no city audit;
+ * brand 2 has a city audit, no listings check, and an old page check with
+ * no client whose domain is its website (linked at read time). One page
+ * check of livesov.com belongs to no client ("Not linked to a client").
+ */
+async function seedAudits(db, b) {
+  await db.query(`CREATE TABLE IF NOT EXISTS page_audits (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL, brand_id TEXT, url TEXT NOT NULL, host TEXT NOT NULL DEFAULT '',
+      score INTEGER NOT NULL, title TEXT, result JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.query(`CREATE TABLE IF NOT EXISTS geo_audits (
+      id UUID PRIMARY KEY, user_id TEXT NOT NULL, brand_id TEXT NOT NULL, regions TEXT[] NOT NULL,
+      prompts TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[], prompts_count INTEGER NOT NULL DEFAULT 0,
+      total_expected INTEGER NOT NULL DEFAULT 0, received INTEGER NOT NULL DEFAULT 0, mentions_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'queued', error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      started_at TIMESTAMPTZ, completed_at TIMESTAMPTZ)`);
+  await db.query('ALTER TABLE geo_audits ADD COLUMN IF NOT EXISTS mention_rate NUMERIC');
+  // Same shape POST /api/geo-audit saves.
+  const pageResult = (url, score) => JSON.stringify({
+    url, overallScore: score,
+    categories: [
+      { name: 'Content Structure', score: Math.min(100, score + 10), findings: ['Has clear H1 heading', 'Missing FAQ section - adding questions in headings helps AI citation'] },
+      { name: 'Schema & Structured Data', score: Math.max(0, score - 30), findings: ['No JSON-LD structured data found'] },
+      { name: 'AI Readability', score, findings: ['Paragraphs have good depth'] },
+    ],
+    recommendations: ['Add LocalBusiness JSON-LD with your name, address and phone.', 'Add an FAQ section with real customer questions.'],
+    meta: { title: 'Seed page', description: '', wordCount: 800, fetchTimeMs: 300 },
+  });
+  if (b.id === 'seed_brand_1') {
+    await db.query("DELETE FROM page_audits WHERE user_id = $1 AND (brand_id IS NULL OR brand_id = ANY($2))", [USER_ID, ['seed_brand_1', 'seed_brand_2']]);
+    await db.query('DELETE FROM geo_audits WHERE user_id = $1', [USER_ID]).catch(() => {});
+    await db.query("DELETE FROM nap_audits WHERE id = '00000000-0000-4000-8000-00000000c0f1'");
+    const rows = [
+      ['00000000-0000-4000-8000-0000000a0001', 'seed_brand_1', 'https://coolbreezehvac.com/', 72, 3],
+      ['00000000-0000-4000-8000-0000000a0002', 'seed_brand_1', 'https://coolbreezehvac.com/', 58, 20],
+      ['00000000-0000-4000-8000-0000000a0003', null, 'https://livesov.com', 64, 9],
+      ['00000000-0000-4000-8000-0000000a0004', null, 'https://www.aspenplumbing.com/contact', 47, 12],
+    ];
+    for (const [id, brand, url, score, days] of rows) {
+      await db.query(
+        `INSERT INTO page_audits (id, user_id, brand_id, url, host, score, title, result, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'Seed page', $7, NOW() - ($8 || ' days')::interval)`,
+        [id, USER_ID, brand, url, new URL(url).hostname.replace(/^www\./, ''), score, pageResult(url, score), String(days)],
+      );
+    }
+    // A listings check saved before checks were tied to a client, for a
+    // site no client has: stays listed under "Not linked to a client".
+    await db.query(
+      `INSERT INTO nap_audits (id, user_id, brand_id, label, canonical, urls, status, score, summary, results, last_run_at, created_at)
+       VALUES ('00000000-0000-4000-8000-00000000c0f1', $1, NULL, 'Old listings check', $2, $3, 'done', 60, $4, '[]'::jsonb, NOW() - interval '40 days', NOW() - interval '40 days')`,
+      [USER_ID, JSON.stringify({ name: 'Livesov', website: 'livesov.com' }), ['https://www.yelp.com/biz/livesov'],
+        JSON.stringify({ total: 1, clean: 0, withIssues: 1, deadLinks: 0, blocked: 0, avgScore: 60 })],
+    );
+  }
+  if (b.id === 'seed_brand_2') {
+    await db.query(
+      `INSERT INTO geo_audits (id, user_id, brand_id, regions, prompts, prompts_count, total_expected, received, mentions_count,
+                               mention_rate, status, created_at, started_at, completed_at)
+       VALUES ('00000000-0000-4000-8000-0000000b0001', $1, $2, ARRAY['Boulder, CO','Denver, CO'], ARRAY['best plumber in boulder'], 1, 10, 10, 4,
+               0.4, 'done', NOW() - interval '6 days', NOW() - interval '6 days', NOW() - interval '6 days')`,
+      [USER_ID, b.id],
     );
   }
 }

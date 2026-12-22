@@ -22,6 +22,9 @@ import {
   NAP_SCHEDULES,
   type NapAuditSchedule,
 } from '@/lib/nap-audits';
+import { napAuditOutOfScope } from '@/lib/nap-audit-scope';
+
+const outOfScope = napAuditOutOfScope;
 
 export async function GET(
   request: Request,
@@ -31,6 +34,8 @@ export async function GET(
   if (auth instanceof Response) return auth;
   const { id } = await params;
   try {
+    const denied = await outOfScope(request, auth.id, id, false);
+    if (denied) return denied;
     const audit = await getNapAudit(auth.id, id);
     if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
     return Response.json({ audit }, { headers: { 'Cache-Control': 'no-store' } });
@@ -55,6 +60,8 @@ export async function POST(
   });
   if (!rl.allowed) return rateLimitResponse(rl.retryAfter);
   try {
+    const denied = await outOfScope(request, auth.id, id, true);
+    if (denied) return denied;
     const audit = await requeueNapAudit(auth.id, id);
     if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
     after(async () => {
@@ -89,6 +96,8 @@ export async function PATCH(
     return Response.json({ error: `schedule must be one of ${NAP_SCHEDULES.join(', ')}` }, { status: 400 });
   }
   try {
+    const denied = await outOfScope(request, auth.id, id, true);
+    if (denied) return denied;
     const audit = await setNapAuditSchedule(auth.id, id, schedule);
     if (!audit) return Response.json({ error: 'Audit not found' }, { status: 404 });
     return Response.json({ audit });
@@ -133,6 +142,8 @@ export async function PUT(
   if (urls.length === 0) return Response.json({ error: 'Add at least one citation URL' }, { status: 400 });
 
   try {
+    const denied = await outOfScope(request, auth.id, id, true);
+    if (denied) return denied;
     const updated = await updateNapAudit(auth.id, id, { label, canonical, urls });
     if (!updated) return Response.json({ error: 'Audit not found' }, { status: 404 });
     // Re-run against the new inputs so results aren't stale.
@@ -161,6 +172,8 @@ export async function DELETE(
   if (auth instanceof Response) return auth;
   const { id } = await params;
   try {
+    const denied = await outOfScope(request, auth.id, id, true);
+    if (denied) return denied;
     const ok = await deleteNapAudit(auth.id, id);
     if (!ok) return Response.json({ error: 'Audit not found' }, { status: 404 });
     return Response.json({ ok: true });

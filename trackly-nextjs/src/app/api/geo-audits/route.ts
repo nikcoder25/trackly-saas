@@ -62,18 +62,31 @@ export async function GET(request: Request): Promise<Response> {
   if (auth instanceof Response) return auth;
   const user = auth;
 
+  // ?brandId= scopes the list to one client (the v3 Audits area always
+  // sends it). A client that is not the caller's own gets an empty list.
+  // Without it the whole account is listed, as the classic page and the
+  // API/MCP clients expect.
+  const brandId = (new URL(request.url).searchParams.get('brandId') || '').trim() || null;
+
   try {
     await ensureGeoAuditsSchema();
+
+    if (brandId) {
+      const own = await pool.query(`SELECT id FROM brands WHERE id = $1 AND user_id = $2 LIMIT 1`, [brandId, user.id]);
+      if (own.rows.length === 0) {
+        return Response.json({ audits: [], brandId }, { headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
 
     const res = await pool.query(
       `SELECT id, brand_id, regions, prompts, prompts_count, status, mentions_count,
               mention_rate, total_expected, received, error,
               created_at, started_at, completed_at
          FROM geo_audits
-        WHERE user_id = $1
+        WHERE user_id = $1 AND ($2::text IS NULL OR brand_id = $2)
         ORDER BY created_at DESC
         LIMIT 100`,
-      [user.id],
+      [user.id, brandId],
     );
 
     const audits: GeoAuditListItem[] = (res.rows as Array<{
@@ -105,7 +118,23 @@ export async function GET(request: Request): Promise<Response> {
       completedAt: r.completed_at == null ? null : (typeof r.completed_at === 'string' ? r.completed_at : r.completed_at.toISOString()),
     }));
 
-    return Response.json({ audits }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!brandId) return Response.json({ audits }, { headers: { 'Cache-Control': 'no-store' } });
+
+    // The monthly Regional Audit allowance is per account (see POST), so
+    // the client view shows the account's use next to its own audits.
+    const planRow = await pool.query(`SELECT plan, trial_ends_at FROM users WHERE id = $1 LIMIT 1`, [user.id]);
+    const plan = getEffectivePlan(planRow.rows[0]?.plan || 'free', planRow.rows[0]?.trial_ends_at);
+    const usedRes = await pool.query(
+      `SELECT COUNT(*)::int AS used FROM geo_audits
+        WHERE user_id = $1 AND created_at >= NOW() - INTERVAL '30 days' AND status <> 'cancelled'`,
+      [user.id],
+    );
+    const limit = getPlanLimits(plan).geoAudits ?? 0;
+    return Response.json({
+      audits,
+      brandId,
+      monthly: { used: Number(usedRes.rows[0]?.used) || 0, limit, unlimited: plan === 'owner' },
+    }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     // Without this catch, schema-bootstrap or DB errors propagate as
     // an empty-body 500 from Next.js (no JSON, no error message).

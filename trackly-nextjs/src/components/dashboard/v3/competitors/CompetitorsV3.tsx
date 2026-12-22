@@ -16,7 +16,7 @@ import { pointsFor, shortDay, labelIndexes, engineChange, type TrendRange, type 
 import { rivalLabel } from '../overview-model';
 import { V3Icon } from '../icons';
 import { WhyPopover } from '../OverviewV3';
-import { EngineIcon } from './EngineIcon';
+import { EngineIcon } from '../pa/EngineIcon';
 import './competitors.css';
 
 /* ─────────────────────────── data ─────────────────────────── */
@@ -476,7 +476,7 @@ export function RivalsTab() {
         )}
         {data.scan && data.engines.length > 0 && (
           <div className="cv3-legend">
-            {data.engines.map(e => <span key={e}><EngineIcon name={e} size={18} />{e}</span>)}
+            {data.engines.map(e => <span key={e}><EngineIcon name={e} size={18} muted={false} />{e}</span>)}
             {data.scan.failed > 0 && <span className="cv3-legend-note">{plural(data.scan.failed, 'answer')} failed and {data.scan.failed === 1 ? 'is' : 'are'} not counted.</span>}
           </div>
         )}
@@ -616,7 +616,7 @@ export function TrendTab() {
               const c = engineChange(e.sov, e.hasPrev ? e.sov - e.delta : null);
               return (
                 <div key={e.name} className="v3-card cv3-vol-card" data-engine={e.name}>
-                  <div className="cv3-vol-top"><EngineIcon name={e.name} size={28} />{e.name}</div>
+                  <div className="cv3-vol-top"><EngineIcon name={e.name} size={28} muted={false} />{e.name}</div>
                   <span className={'cv3-vol-l ' + c.dir}>{c.label}</span>
                   <span className="cv3-vol-t">{c.text}</span>
                 </div>
