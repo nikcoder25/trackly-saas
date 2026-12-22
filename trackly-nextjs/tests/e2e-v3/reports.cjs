@@ -245,7 +245,10 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       rep7.prompts.forEach(p => expect(statRate7.get(p.prompt.trim().toLowerCase()) === p.rate, `7d ${p.prompt}: report ${p.rate} vs prompts ${statRate7.get(p.prompt.trim().toLowerCase())}`));
       // Untick the first prompt, tick the quote, download.
       await page.locator('[data-testid="pick-prompt"] input').first().uncheck();
-      await page.locator('[data-testid="pick-quote"] input').first().check();
+      // Tick this suite's own quote by its text: other suites (prompts-answers
+      // "Add to report") save real quotes for this client, so it is not
+      // always the first row.
+      await page.locator('[data-testid="pick-quote"]', { hasText: 'top pick for same day furnace' }).locator('input').check();
       await page.locator('[data-testid="panel"] .v3-btn-primary').click();
       await page.waitForTimeout(600);
       const post = seen.posts.at(-1);
