@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import FactsV3 from '@/components/dashboard/v3/fixes/FactsV3';
 import LockedBrandBanner from '@/components/dashboard/LockedBrandBanner';
 import { useToast } from '@/components/dashboard/Toast';
 import { useBrandData } from '@/hooks/useBrandData';
@@ -266,7 +268,7 @@ function platformFor(name: string): Platform {
 }
 
 // ── Main Page ───────────────────────────────────────────────────
-export default function AccuracyPage() {
+function AccuracyClassic() {
   const { brand: rawBrand, loading } = useBrandData();
   const brand = rawBrand as Brand | null;
 
@@ -906,4 +908,11 @@ export default function AccuracyPage() {
       </div>
     </div>
   );
+}
+
+
+/** v3 gets the redesigned Facts tab; classic keeps its page as it was. */
+export default function AccuracyPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <FactsV3 /> : <AccuracyClassic />;
 }

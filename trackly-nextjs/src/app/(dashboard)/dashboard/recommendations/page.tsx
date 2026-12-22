@@ -7,6 +7,7 @@ import { useToast } from '@/components/dashboard/Toast';
 import { logger } from '@/lib/logger';
 import { RECS_UPDATED_EVENT } from '@/components/dashboard/v3/hooks';
 import { useUiFlag } from '@/contexts/UiFlagContext';
+import ToDoV3 from '@/components/dashboard/v3/fixes/ToDoV3';
 import { loadRecsWithRetry, defaultRefresh, type RecommendationRow } from './load-recs';
 import {
   PageHead,
@@ -24,7 +25,7 @@ type Recommendation = RecommendationRow;
 
 interface Brand { id: string; name: string; }
 
-export default function RecommendationsPage() {
+function RecommendationsClassic() {
   const { brand: selectedBrand, brands, loading } = useBrandData();
   const { toast } = useToast();
   const { isV3 } = useUiFlag();
@@ -457,4 +458,11 @@ function RecGroups({ recs, platformFor, onStatus }: {
       ))}
     </div>
   );
+}
+
+
+/** v3 gets the redesigned To do tab; classic keeps its page as it was. */
+export default function RecommendationsPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <ToDoV3 /> : <RecommendationsClassic />;
 }
