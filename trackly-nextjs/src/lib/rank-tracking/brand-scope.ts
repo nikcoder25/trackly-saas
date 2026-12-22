@@ -1,0 +1,118 @@
+/**
+ * Rank tracking per client (brand).
+ *
+ * Each rank tracking website belongs to at most one brand (rt_websites.brand_id).
+ * The client picked in the sidebar sends ?brand=<id>; every route then reads
+ * and acts on that brand's websites only.
+ *
+ * Linking: a website with no brand is linked to the brand of the same
+ * account whose website has the same domain (protocol, www, path and case
+ * ignored). Exactly one such brand, or the website stays unlinked. A link is
+ * never changed or removed here, and an unlinked website keeps every keyword
+ * and check: it is listed, never hidden or deleted.
+ */
+import { pool } from '@/lib/db';
+import { logger } from '@/lib/logger';
+import { normalizeDomain } from './domain';
+
+export interface BrandRef { id: string; name: string; website: string }
+
+/** The account's brands with their normalised website domain. */
+export async function accountBrands(accountId: string): Promise<(BrandRef & { domain: string })[]> {
+  const r = await pool.query<{ id: string; name: string | null; website: string | null }>(
+    `SELECT id, data->>'name' AS name, data->>'website' AS website FROM brands WHERE user_id = $1 ORDER BY created_at`, [accountId]);
+  return r.rows.map((b) => ({ id: b.id, name: b.name || '', website: b.website || '', domain: normalizeDomain(b.website) }));
+}
+
+/** The one brand whose website is this domain, or null (none, or more than one). */
+export function brandForDomain<B extends { id: string; domain: string }>(brands: B[], domain: string): B | null {
+  const d = normalizeDomain(domain);
+  if (!d) return null;
+  const hits = brands.filter((b) => b.domain && b.domain === d);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/**
+ * Link the account's unlinked websites to brands by domain (see the header).
+ * Returns how many were linked. Safe to run any number of times.
+ */
+export async function linkUnlinkedSites(accountId: string): Promise<number> {
+  const sites = await pool.query<{ id: string; domain: string }>(
+    `SELECT id, domain FROM rt_websites WHERE account_id = $1 AND brand_id IS NULL`, [accountId]);
+  if (!sites.rows.length) return 0;
+  const brands = await accountBrands(accountId);
+  let n = 0;
+  for (const s of sites.rows) {
+    const b = brandForDomain(brands, s.domain);
+    if (!b) continue;
+    const u = await pool.query(`UPDATE rt_websites SET brand_id = $2 WHERE id = $1 AND brand_id IS NULL`, [s.id, b.id]);
+    n += u.rowCount || 0;
+  }
+  return n;
+}
+
+/** Every account with an unlinked website: link what matches. Used by the one-off data fix. */
+export async function linkAllUnlinkedSites(): Promise<number> {
+  const a = await pool.query<{ account_id: string }>(`SELECT DISTINCT account_id FROM rt_websites WHERE brand_id IS NULL`);
+  let n = 0;
+  for (const row of a.rows) {
+    try { n += await linkUnlinkedSites(row.account_id); } catch (e) { logger.warn('rank.link_sites_failed', { accountId: row.account_id, err: (e as Error).message }); }
+  }
+  return n;
+}
+
+export interface BrandScope {
+  brandId: string;
+  name: string;
+  /** The brand's own website domain ('' when it has none set). */
+  domain: string;
+  /** Rank tracking websites linked to this brand. */
+  websiteIds: string[];
+}
+
+/** The brand's scope, or null when the brand is not on this account. */
+export async function loadBrandScope(accountId: string, brandId: string): Promise<BrandScope | null> {
+  const b = await pool.query<{ id: string; name: string | null; website: string | null }>(
+    `SELECT id, data->>'name' AS name, data->>'website' AS website FROM brands WHERE id = $1 AND user_id = $2`, [brandId, accountId]);
+  if (!b.rows.length) return null;
+  await linkUnlinkedSites(accountId);
+  const w = await pool.query<{ id: string }>(`SELECT id FROM rt_websites WHERE account_id = $1 AND brand_id = $2 ORDER BY domain`, [accountId, brandId]);
+  return { brandId, name: b.rows[0].name || '', domain: normalizeDomain(b.rows[0].website), websiteIds: w.rows.map((x) => x.id) };
+}
+
+/** True when the website is in scope (no scope = the whole account). */
+export const siteInScope = (scope: BrandScope | undefined, websiteId: string | null | undefined): boolean =>
+  !scope || (!!websiteId && scope.websiteIds.includes(websiteId));
+
+/** The ids that belong to keywords of in-scope websites of the account. */
+export async function keywordIdsInScope(accountId: string, scope: BrandScope | undefined, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const r = await pool.query<{ id: string }>(
+    `SELECT k.id FROM rt_keywords k JOIN rt_websites w ON w.id = k.website_id
+      WHERE w.account_id = $1 AND k.id = ANY($2::text[]) AND ($3::text[] IS NULL OR k.website_id = ANY($3::text[]))`,
+    [accountId, ids, scope ? scope.websiteIds : null]);
+  return r.rows.map((x) => x.id);
+}
+
+/** The site filter the read queries take: a brand's linked websites, a domain (classic ?domain=), or undefined for every website. */
+export type SiteFilter = string | { websiteIds: string[] } | undefined;
+
+/** Keep the websites (and their rows) the filter allows. An empty domain matches nothing. */
+export function filterSites<S extends { id: string; domain: string }, R extends { website_id: string }>(sites: S[], rows: R[], f: SiteFilter, matches: (a: string, b: string) => boolean): { sites: S[]; rows: R[] } {
+  if (f === undefined) return { sites, rows };
+  const kept = typeof f === 'string' ? sites.filter((s) => !!f && matches(s.domain, f)) : sites.filter((s) => f.websiteIds.includes(s.id));
+  const ids = new Set(kept.map((s) => s.id));
+  return { sites: kept, rows: rows.filter((r) => ids.has(r.website_id)) };
+}
+
+/**
+ * True when a client login only reaches the brand's websites: every listed
+ * website (or every listed group's website) is one of the brand's. A login
+ * that also reaches another client's website is not shown or changed from
+ * this brand's view.
+ */
+export function clientLoginInScope(scope: BrandScope | undefined, row: { scope: string; website_ids: string[]; group_ids: string[] }, groupSite: Map<string, string>): boolean {
+  if (!scope) return true;
+  if (row.scope === 'groups') return row.group_ids.length > 0 && row.group_ids.every((g) => scope.websiteIds.includes(groupSite.get(g) || ''));
+  return row.website_ids.length > 0 && row.website_ids.every((w) => scope.websiteIds.includes(w));
+}

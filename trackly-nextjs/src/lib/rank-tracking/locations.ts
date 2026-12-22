@@ -11,6 +11,7 @@
  */
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { cleanLocationName } from './location-name';
 import { ensureRankSchema } from './schema';
 import { dataForSeoProvider, fetchDfsLocations } from './providers/dataforseo';
 import { STATE_ABBR } from './queries';
@@ -141,11 +142,16 @@ export async function searchLocations(q: string, limit = 10): Promise<LocationOp
       ORDER BY (name_lc LIKE $1) DESC, (split_part(name_lc, ',', 1) = $4) DESC, (type = 'City') DESC, rank NULLS LAST, (country_iso = 'US') DESC, length(name), name
       LIMIT $3`,
     [term.replace(/[%_]/g, '') + '%', '%,' + term.replace(/[%_]/g, '') + '%', limit, term.split(',')[0]]);
-  return r.rows;
+  return r.rows.map((x) => ({ ...x, name: cleanLocationName(x.name) }));
 }
 
 /** Resolve a typed location ("Austin, TX", "Austin,Texas,United States" or a code) to a cached location. */
 export async function resolveLocation(input: { code?: number | null; name?: string | null }): Promise<LocationOption | null> {
+  const hit = await resolveRaw(input);
+  return hit ? { ...hit, name: cleanLocationName(hit.name) } : null;
+}
+
+async function resolveRaw(input: { code?: number | null; name?: string | null }): Promise<LocationOption | null> {
   await ensureLoaded();
   if (input.code) {
     const r = await pool.query(`SELECT code, name, type FROM rt_locations WHERE code = $1`, [input.code]);
@@ -153,7 +159,10 @@ export async function resolveLocation(input: { code?: number | null; name?: stri
   }
   const name = String(input.name || '').trim();
   if (!name) return null;
-  const exact = await pool.query(`SELECT code, name, type FROM rt_locations WHERE name_lc = $1 LIMIT 1`, [name.toLowerCase().replace(/\s*,\s*/g, ',')]);
+  const lc = name.toLowerCase().replace(/\s*,\s*/g, ',');
+  // A clean name ("chesham,england,united kingdom") also finds the cached doubled one ("chesham,chesham,england,...").
+  const first = lc.split(',')[0];
+  const exact = await pool.query(`SELECT code, name, type FROM rt_locations WHERE name_lc = $1 OR name_lc = $2 ORDER BY (name_lc = $1) DESC LIMIT 1`, [lc, `${first},${lc}`]);
   if (exact.rows.length) return exact.rows[0];
   // "Austin, TX" -> "austin,texas": the state narrows Austin, TX from Austin, MN.
   const [city, state] = name.split(',').map((x) => x.trim());

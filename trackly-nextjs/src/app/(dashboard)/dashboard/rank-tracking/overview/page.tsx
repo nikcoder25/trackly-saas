@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { PageHead } from '@/app/dashboard-v2/ui';
 import type { MoverDto, RankOverview } from '@/lib/rank-tracking/types';
 import { RT, rtFetch, useBrandScope, RankTabs, RankBadge, Change, Toggle, SpreadLegend, SPREAD_BANDS, CompareNote, activityTag, fmtDay, btnPrimary, btnSecondary, cardStyle } from '@/components/rank-tracking/RankUi';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import OverviewRankV3 from '@/components/rank-tracking/v3/OverviewRankV3';
 
 type Period = 'last' | '30' | '90';
 
@@ -71,7 +73,7 @@ function WeeksChart({ weeks }: { weeks: RankOverview['weeks'] }) {
   );
 }
 
-export default function RankOverviewPage() {
+function RankOverviewPageClassic() {
   const [period, setPeriod] = useState<Period>('last');
   const [data, setData] = useState<RankOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -184,4 +186,10 @@ export default function RankOverviewPage() {
       )}
     </div>
   );
+}
+
+/** v3 shows the client-scoped redesign; classic stays as it was. */
+export default function RankOverviewPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <OverviewRankV3 /> : <RankOverviewPageClassic />;
 }
