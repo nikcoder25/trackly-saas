@@ -450,6 +450,7 @@ function runMigrations(): Promise<void> {
         ALTER TABLE prompt_runs ADD COLUMN IF NOT EXISTS mentioned BOOLEAN DEFAULT FALSE;
         ALTER TABLE prompt_runs ADD COLUMN IF NOT EXISTS response_raw TEXT;
         ALTER TABLE prompt_runs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
+        ALTER TABLE prompt_runs ADD COLUMN IF NOT EXISTS error_message TEXT;
         -- Citation Decoder (Phase 1): one row per cited URL per prompt per
         -- engine. Normalized out of prompt_runs.citations (JSONB array) so
         -- the pattern engine can group/aggregate by url, domain, platform

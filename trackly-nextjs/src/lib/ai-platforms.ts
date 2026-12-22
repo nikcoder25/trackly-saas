@@ -87,6 +87,36 @@ export interface AiError extends Error {
   // another retry attempt locally.
   needsDeferral?: boolean;
   deferralMs?: number;
+  // The provider account itself can't serve calls: out of credits, over its
+  // spending limit, or the key was revoked. Retrying won't help, so this is
+  // never transient.
+  isBilling?: boolean;
+}
+
+/**
+ * True when a provider's error reply says the account can't pay or the key
+ * is dead, as opposed to a short rate limit. xAI sends credit exhaustion as
+ * HTTP 429 ("used all available credits or reached its monthly spending
+ * limit") and Perplexity / OpenAI send "insufficient_quota", so the status
+ * alone can't tell a billing stop from a busy minute.
+ */
+export function isBillingFailure(status: number, body: string): boolean {
+  if (status === 402) return true;
+  const b = (body || '').toLowerCase();
+  // Deliberately narrow: Gemini's per-minute 429 also says "exceeded your
+  // current quota ... billing details" but clears in seconds, so "quota"
+  // and "billing" alone are not enough.
+  return /insufficient[_ ]quota|insufficient[_ ](credit|balance|fund)|out of credits|no credits|available credits|credit balance|spending limit|payment required|account (is )?(suspended|disabled|deactivated)|api key (is )?(invalid|revoked|disabled)|invalid api key|incorrect api key/.test(b);
+}
+
+/** Pull a readable message out of a provider error body (JSON or text). */
+function providerErrorText(body: string): string {
+  try {
+    const d = JSON.parse(body);
+    const m = typeof d?.error === 'string' ? d.error : (d?.error?.message || d?.message || d?.detail);
+    if (typeof m === 'string' && m.trim()) return m.trim();
+  } catch { /* not JSON */ }
+  return (body || '').trim().slice(0, 300);
 }
 function tagError(msg: string, flags: Partial<AiError> = {}): AiError {
   const e = new Error(msg) as AiError;
@@ -453,6 +483,7 @@ export function pickBestKey(keysArray: string[]): string | null {
 export function isTransientError(e: unknown): boolean {
   if (!e) return false;
   const err = e as AiError;
+  if (err.isBilling) return false;
   if (err.isRateLimit || err.isTransient) return true;
   const msg = (err.message || '').toLowerCase();
   return msg.includes('rate limit')
@@ -1362,14 +1393,30 @@ async function fetchAI(url: string, options: RequestInit, timeoutMs = AI_REQUEST
     // below still need the deadline. Cleared in every exit path.
 
     try {
+      // Read the body once for every "can't serve you" status so a billing
+      // stop (credits gone, spending cap, dead key) is told apart from a
+      // short rate limit and reported in plain words instead of retried.
+      const errBody = [401, 402, 403, 429].includes(resp.status)
+        ? await resp.text().catch(() => '')
+        : '';
+      if (errBody !== '' || resp.status === 402) {
+        if (isBillingFailure(resp.status, errBody)) {
+          if (apiKey) recordApiKeyFailure(apiKey);
+          const who = platform || 'Provider';
+          throw tagError(
+            `${who} account can't serve requests (HTTP ${resp.status}): ${providerErrorText(errBody) || 'payment required'}. Top up credits or replace the API key.`,
+            { isBilling: true, isTransient: false },
+          );
+        }
+      }
+
       if (resp.status === 401 || resp.status === 403) {
         if (apiKey) recordApiKeyFailure(apiKey);
-        const data = await resp.json().catch(() => ({}));
-        throw new Error((typeof data.error === 'string' ? data.error : data.error?.message) || `Auth error ${resp.status}`);
+        throw new Error(providerErrorText(errBody) || `Auth error ${resp.status}`);
       }
 
       if (resp.status === 429 || resp.status === 529) {
-        const bodyText = await resp.text().catch(() => '');
+        const bodyText = resp.status === 429 ? errBody : await resp.text().catch(() => '');
         let body: unknown = bodyText;
         try { body = JSON.parse(bodyText); } catch { /* keep as text */ }
         // Take the MAX of every reset/retry signal the server emits -
