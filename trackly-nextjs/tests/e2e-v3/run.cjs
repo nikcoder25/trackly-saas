@@ -26,7 +26,8 @@ const WIDTHS = (process.env.WIDTHS || '375,390,768,1024,1440').split(',').map(Nu
 const SHOTS = process.env.SHOTS || '';
 const ROUTES = (process.env.ROUTES || [
   '/dashboard', '/dashboard/mentions', '/dashboard/proof', '/dashboard/results', '/dashboard/query-tracker',
-  '/dashboard/prompts', '/dashboard/fanout', '/dashboard/competitors', '/dashboard/trends', '/dashboard/volatility',
+  '/dashboard/prompts', '/dashboard/fanout', '/dashboard/competitors', '/dashboard/competitors/trend', '/dashboard/competitors/engines',
+  '/dashboard/trends', '/dashboard/volatility',
   '/dashboard/platforms', '/dashboard/citations', '/dashboard/recommendations', '/dashboard/accuracy',
   '/dashboard/reports', '/dashboard/geo-audit', '/dashboard/geo-audits', '/dashboard/nap-audits', '/dashboard/setup',
   '/dashboard/account', '/dashboard/billing', '/dashboard/billing/ledger', '/dashboard/alerts', '/dashboard/admin',
@@ -344,9 +345,20 @@ async function actions(browser, width) {
     await goto(page, '/dashboard/setup');
     await page.getByPlaceholder('Add a query...').fill(prompt);
     await page.getByPlaceholder('Add a query...').press('Enter');
-    const save = page.waitForResponse(r => r.request().method() === 'PUT' && /\/api\/brands\/[^/]+$/.test(r.url()), { timeout: 15000 });
+    const isPut = r => r.request().method() === 'PUT' && /\/api\/brands\/[^/]+$/.test(r.url());
+    const save = page.waitForResponse(isPut, { timeout: 15000 });
     await page.getByRole('button', { name: 'Save changes' }).click();
-    if (!(await save).ok()) throw new Error('save failed');
+    let saved = await save;
+    if (saved.status() === 429) {
+      // One session gets 300 API calls a minute; a full width of this suite
+      // can spend that by the time it reaches Setup. Honour Retry-After once.
+      const wait = ((await saved.json().catch(() => ({}))).retryAfter || 10) * 1000 + 1000;
+      await page.waitForTimeout(wait);
+      const again = page.waitForResponse(isPut, { timeout: 15000 });
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      saved = await again;
+    }
+    if (!saved.ok()) throw new Error(`save failed ${saved.status()} ${(await saved.text().catch(() => '')).slice(0, 200)}`);
     await goto(page, '/dashboard/prompts');
     const row = page.locator(`${MAIN} tr, ${MAIN} li, ${MAIN} [role="row"]`, { hasText: prompt }).first();
     await row.waitFor({ timeout: 15000 });
