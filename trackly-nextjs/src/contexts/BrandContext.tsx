@@ -158,6 +158,13 @@ export function BrandProvider({ children }: { children: ReactNode }) {
           res = await fetchBrands();
         }
       }
+      // A 429 is a short burst limit, not "no brands": wait as asked and try
+      // again, instead of showing an empty switcher and the add-brand flow.
+      for (let i = 0; res.status === 429 && i < 3; i++) {
+        const wait = Math.min(Math.max(Number(res.headers.get('Retry-After')) || 2, 1), 20);
+        await new Promise(r => setTimeout(r, wait * 1000));
+        res = await fetchBrands();
+      }
       if (!res.ok) {
         setError(res.status === 401 ? 'Your session expired. Please log in again.' : 'Unable to load brands. Please retry.');
         setLoading(false);

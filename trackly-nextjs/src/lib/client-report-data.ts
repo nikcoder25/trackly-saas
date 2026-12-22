@@ -1,0 +1,179 @@
+/**
+ * Data for the v3 Reports page and the client PDF, for ONE brand.
+ *
+ * Every function takes the brand id the route already checked access to,
+ * and every query filters on that id alone, so one client never sees or
+ * changes another client's reports, prompts, quotes, fixes or schedule.
+ */
+
+import { pool } from './db';
+import { safeFetch } from './safe-fetch';
+import { RUN_KEY_SQL } from './prompt-run-counts';
+import { promptMentionRate } from './prompt-status';
+import { promptKey } from './prompts-answers';
+import { getBranding, logoSrc } from './rank-tracking/reports';
+import { ensureReportSchema, getSchedule, listHistory } from './report-builder';
+import { heroComparison, reportTitle, type Comparison } from './client-report';
+
+export type RangeDays = 7 | 30 | 90;
+export function parseRange(v: unknown): RangeDays {
+  const n = Number(v);
+  return n === 7 || n === 90 ? n : 30;
+}
+
+/** The Prompts & answers key (trimmed, single spaces, lower case). */
+export { promptKey };
+
+/** The brand's own tracked prompts, deduped by promptKey, in their order. */
+export function trackedPrompts(brand: Record<string, unknown>): string[] {
+  const list = Array.isArray(brand.queries) ? brand.queries : [];
+  const m = new Map<string, string>();
+  for (const q of list) if (typeof q === 'string' && q.trim()) { const k = promptKey(q); if (!m.has(k)) m.set(k, q.trim()); }
+  return [...m.values()];
+}
+
+export interface PromptRate { prompt: string; answered: number; named: number; rate: number | null }
+
+/**
+ * Win rate per tracked prompt over the last `days` days. The same count as
+ * the Prompts tab of Prompts & answers: one engine answering one prompt in
+ * one scan counts once (RUN_KEY_SQL), failed answers are not answered, and
+ * rate = named / answered (promptMentionRate). Null when nothing answered.
+ */
+export async function promptRates(brandId: string, prompts: string[], days: RangeDays): Promise<PromptRate[]> {
+  if (!prompts.length) return [];
+  const r = await pool.query(
+    `SELECT lower(regexp_replace(btrim(prompt), '\\s+', ' ', 'g')) AS k,
+            COUNT(DISTINCT CASE WHEN success THEN ${RUN_KEY_SQL} END)::int AS answered,
+            COUNT(DISTINCT CASE WHEN success AND mentioned THEN ${RUN_KEY_SQL} END)::int AS named
+       FROM prompt_runs
+      WHERE brand_id = $1 AND created_at >= NOW() - make_interval(days => $2::int)
+      GROUP BY 1`,
+    [brandId, days],
+  );
+  const by = new Map<string, { answered: number; named: number }>();
+  for (const row of r.rows as Array<{ k: string; answered: number; named: number }>) by.set(row.k, row);
+  return prompts.map(p => {
+    const w = by.get(promptKey(p)) || { answered: 0, named: 0 };
+    return { prompt: p, answered: w.answered, named: w.named, rate: w.answered > 0 ? promptMentionRate(w.named, w.answered) : null };
+  });
+}
+
+export interface SavedQuote { id: string; engine: string; prompt: string; quote: string; at: string | null }
+
+/**
+ * Quotes saved for this brand with "Add to report" (report_items, kind
+ * mention). Newer items store `quote`; older ones the answer text.
+ */
+export async function savedQuotes(brandId: string): Promise<SavedQuote[]> {
+  await ensureReportSchema();
+  const r = await pool.query(
+    `SELECT id, payload, created_at FROM report_items WHERE brand_id = $1 AND kind = 'mention' ORDER BY position ASC, created_at ASC`,
+    [brandId],
+  );
+  return (r.rows as Array<{ id: string; payload: Record<string, unknown>; created_at: Date }>).map(row => {
+    const p = row.payload || {};
+    const quote = String(p.quote || p.answer || '').trim();
+    const at = p.scanAt || p.date || row.created_at;
+    return {
+      id: String(row.id), engine: String(p.platform || ''), prompt: String(p.query || ''), quote,
+      at: at ? new Date(String(at instanceof Date ? at.toISOString() : at)).toISOString() : null,
+    };
+  }).filter(q => q.quote);
+}
+
+export interface FixDone { title: string; at: string }
+
+/** Recommendations of this brand marked done in the last `days` days, newest first. */
+export async function fixesDone(brandId: string, days: RangeDays): Promise<FixDone[]> {
+  try {
+    const r = await pool.query(
+      `SELECT title, COALESCE(updated_at, created_at) AS at FROM recommendations
+        WHERE brand_id = $1 AND status = 'done' AND COALESCE(updated_at, created_at) >= NOW() - make_interval(days => $2::int)
+        ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 20`,
+      [brandId, days],
+    );
+    return (r.rows as Array<{ title: string; at: Date }>).map(x => ({ title: String(x.title || '').trim(), at: new Date(x.at).toISOString() })).filter(x => x.title);
+  } catch {
+    return []; // table may not exist on a fresh install
+  }
+}
+
+export interface AgencyBranding { agencyName: string; logoSrc: string; logoUrl: string }
+
+/** The agency branding set in Rank tracking (Client access), on the brand owner's account. */
+export async function agencyBranding(ownerId: string): Promise<AgencyBranding> {
+  try {
+    const b = await getBranding(ownerId);
+    return { agencyName: b.agencyName || '', logoUrl: b.logoUrl || '', logoSrc: logoSrc(ownerId, b.logoUrl) };
+  } catch {
+    return { agencyName: '', logoUrl: '', logoSrc: '' };
+  }
+}
+
+const LOGO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+/** The agency logo as a data URI for the PDF (SSRF-guarded, raster only, 1 MB). '' when unset or unreadable. */
+export async function logoDataUri(logoUrl: string): Promise<string> {
+  if (!logoUrl) return '';
+  try {
+    const res = await safeFetch(logoUrl, { timeoutMs: 8000, maxBytes: 1_000_000 });
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!res.ok || !LOGO_TYPES.has(type)) return '';
+    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
+  } catch {
+    return '';
+  }
+}
+
+export interface PastReport {
+  id: string; kind: 'standard' | 'custom'; title: string; createdAt: string;
+  /** The score saved with the report, as stored. Null when none was saved. */
+  storedSov: number | null;
+}
+
+export async function pastReports(brandId: string, brandName: string): Promise<PastReport[]> {
+  await ensureReportSchema();
+  const rows = await listHistory(brandId);
+  return rows.map(h => {
+    const s = h.meta?.sov;
+    return {
+      id: h.id, kind: h.kind, title: reportTitle(h.kind, brandName, h.title), createdAt: h.createdAt,
+      storedSov: typeof s === 'number' && Number.isFinite(s) ? Math.round(s) : null,
+    };
+  });
+}
+
+/** The comparison shown in the hero and written on the PDF cover. */
+export function comparisonFor(brand: Record<string, unknown>, history: ReadonlyArray<{ createdAt: string }>): Comparison {
+  const last = history.reduce<string | null>((a, h) => (!a || h.createdAt > a ? h.createdAt : a), null);
+  return heroComparison(brand.runs, last);
+}
+
+/** Everything the v3 Reports page shows, for one brand. */
+export async function reportPageData(brand: Record<string, unknown> & { id: string; userId: string; name?: string }, role: string, days: RangeDays) {
+  const brandId = brand.id;
+  const name = String(brand.name || '');
+  const prompts = trackedPrompts(brand);
+  const [history, schedule, quotes, rates, fixes, branding] = await Promise.all([
+    pastReports(brandId, name),
+    (async () => { await ensureReportSchema(); return getSchedule(brandId); })(),
+    savedQuotes(brandId),
+    promptRates(brandId, prompts, days),
+    fixesDone(brandId, days),
+    agencyBranding(brand.userId),
+  ]);
+  return {
+    brandId,
+    brandName: name,
+    days,
+    canEdit: role !== 'viewer',
+    comparison: comparisonFor(brand, history),
+    history,
+    schedule: { frequency: schedule.frequency, recipients: schedule.recipients, sections: schedule.sections, lastRunAt: schedule.lastRunAt },
+    prompts: rates,
+    quotes,
+    fixesDone: fixes,
+    branding: { agencyName: branding.agencyName, logoSrc: branding.logoSrc },
+  };
+}
