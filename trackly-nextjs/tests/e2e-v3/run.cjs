@@ -83,6 +83,15 @@ async function settle(page) {
   await page.waitForTimeout(700);
 }
 
+/** Playwright's own reason for a timeout (what blocked the click, which
+ *  locator it waited for), so a failure says why and not only that it
+ *  happened. */
+function why(e) {
+  return String(e.message || e).split('\n')
+    .filter((l) => /intercepts pointer events|waiting for (locator|getBy)|not visible|not stable|not enabled|navigated to/.test(l))
+    .slice(-2).map((l) => l.trim()).join(' / ');
+}
+
 async function login(page) {
   const r = await page.request.post(BASE + '/api/auth/login', {
     data: { email: process.env.E2E_EMAIL || 'owner@test.dev', password: process.env.E2E_PASSWORD || 'Passw0rd!Passw0rd' },
@@ -201,13 +210,19 @@ async function layoutAndShell(browser, width) {
     await page.keyboard.press('Escape');
     pass(`[${width}] search opens`);
   } catch (e) {
-    fail(`[${width}] shell: ${e.message.split('\n')[0]}`);
+    const w = why(e);
+    fail(`[${width}] shell: ${e.message.split('\n')[0]} (at ${page.url().replace(BASE, '')})${w ? ' ' + w : ''}`);
+    if (process.env.FAIL_SHOTS) await page.screenshot({ path: path.join(process.env.FAIL_SHOTS, `shell-${width}.png`) }).catch(() => {});
   }
   await ctx.close();
 }
 
-async function step(name, fn) {
-  try { await fn(); pass(name); } catch (e) { fail(`${name}: ${e.message.split('\n')[0]}`); }
+async function step(name, fn, page) {
+  try { await fn(); pass(name); } catch (e) {
+    const w = why(e);
+    fail(`${name}: ${e.message.split('\n')[0]}${page ? ` (at ${page.url().replace(BASE, '')})` : ''}${w ? ' ' + w : ''}`);
+    if (page && process.env.FAIL_SHOTS) await page.screenshot({ path: path.join(process.env.FAIL_SHOTS, `${name.replace(/\W+/g, '-')}.png`) }).catch(() => {});
+  }
 }
 
 async function actions(browser, width) {
@@ -230,7 +245,7 @@ async function actions(browser, width) {
     await page.getByText('Add New Brand').waitFor({ state: 'visible', timeout: 5000 });
     await page.locator('.add-brand-box button', { hasText: '×' }).first().click();
     await page.getByText('Add New Brand').waitFor({ state: 'detached', timeout: 5000 });
-  });
+  }, page);
 
   await step(`${tag} Run all engines calls the run API`, async () => {
     await goto(page, '/dashboard');
@@ -250,7 +265,7 @@ async function actions(browser, width) {
     await req;
     await page.unroute('**/api/brands/*/run?**');
     await page.keyboard.press('Escape');
-  });
+  }, page);
 
   await step(`${tag} Mentions filter changes rows`, async () => {
     await goto(page, '/dashboard/mentions');
@@ -268,7 +283,7 @@ async function actions(browser, width) {
     const after = await snapshot();
     const body = await page.locator(MAIN).innerText();
     if (before === after && !/No matching results/.test(body)) throw new Error('rows unchanged after filtering');
-  });
+  }, page);
 
   await step(`${tag} Mentions export downloads a CSV`, async () => {
     await page.getByRole('button', { name: /^all$/i }).first().click();
@@ -276,7 +291,7 @@ async function actions(browser, width) {
     await page.getByRole('button', { name: /Export CSV/ }).first().click();
     const d = await dl;
     if (!/\.csv$/i.test(d.suggestedFilename())) throw new Error('not a csv: ' + d.suggestedFilename());
-  });
+  }, page);
 
   await step(`${tag} Recommendation status change calls the API`, async () => {
     await goto(page, '/dashboard/recommendations');
@@ -289,7 +304,7 @@ async function actions(browser, width) {
     const req2 = waitReq(page, r => r.method() === 'PUT' && /\/recommendations/.test(r.url()));
     await page.locator(`${MAIN} select`).filter({ has: page.locator('option[value="in_progress"]') }).first().selectOption('open');
     await req2;
-  });
+  }, page);
 
   await step(`${tag} Accuracy Check Now calls the API`, async () => {
     await goto(page, '/dashboard/accuracy');
@@ -300,7 +315,7 @@ async function actions(browser, width) {
     await page.getByRole('button', { name: 'Check Now' }).first().click();
     await req;
     await page.unroute('**/api/brands/*/accuracy');
-  });
+  }, page);
 
   await step(`${tag} Alerts add (and delete when offered)`, async () => {
     await goto(page, '/dashboard/alerts');
@@ -322,7 +337,7 @@ async function actions(browser, width) {
     } else if (UI === 'v3') {
       throw new Error('v3 alerts table has no Delete button');
     }
-  });
+  }, page);
 
   await step(`${tag} Prompt add (Brand Setup) and delete (Tracked Prompts)`, async () => {
     const prompt = `e2e prompt ${width} ${Date.now() % 100000}`;
@@ -348,7 +363,7 @@ async function actions(browser, width) {
       dres = await again;
     }
     if (!dres.ok()) throw new Error(`delete failed ${dres.status()} ${(await dres.text()).slice(0, 160)}`);
-  });
+  }, page);
 
   await ctx.close();
 }

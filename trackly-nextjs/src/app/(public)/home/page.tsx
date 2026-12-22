@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PRICING_PLANS } from '@/lib/constants';
 import SiteShell from '@/components/site/SiteShell';
+import { FeatureIcon, type FeatureIconName } from '@/components/site/FeatureIcon';
 
 /* ──────────────────────────────────────────────────────────────────────────
    Livesov home page, built from the "Livesov home page redesign" Claude
@@ -184,17 +185,8 @@ function HowItWorks() {
 }
 
 /* ─── Features ─── */
-const FEATURE_ICONS: Record<string, React.ReactNode> = {
-  sov: <><path d="M21.2 15.9A10 10 0 1 1 8 2.8" /><path d="M22 12A10 10 0 0 0 12 2v10z" /></>,
-  proof: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8M8 17h5" /></>,
-  sentiment: <><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9.5h.01M15 9.5h.01" /></>,
-  halluc: <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></>,
-  bench: <><path d="M3 21h18" /><path d="M7 21V11M12 21V5M17 21v-7" /></>,
-  custom: <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M12 7v6M9 10h6" /></>,
-};
-
 function Features() {
-  const feats = [
+  const feats: { i: FeatureIconName; t: string; d: string }[] = [
     { i: 'sov', t: 'Share of voice', d: 'A daily percentage of how often each client shows up across the engines you track.' },
     { i: 'proof', t: 'Evidence and proof', d: 'Verbatim output, the exact prompt and every cited source. Drill to the exact line.' },
     { i: 'sentiment', t: 'Sentiment', d: 'Every mention scored and charted, with alerts when tone drops.' },
@@ -211,9 +203,7 @@ function Features() {
       <div className="lh-grid-3">
         {feats.map((f) => (
           <div key={f.t} className="lh-card">
-            <span className="lh-feat-ic">
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{FEATURE_ICONS[f.i]}</svg>
-            </span>
+            <FeatureIcon name={f.i} />
             <h3 className="lh-h3 sm">{f.t}</h3>
             <p className="lh-body">{f.d}</p>
           </div>

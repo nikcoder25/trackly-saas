@@ -339,4 +339,66 @@ story('HOME-04', 'Home', 'As a search engine, the home page keeps its title, one
   for (const h of ['/features', '/pricing', '/tools', '/blog', '/about', '/contact']) expect(r.ft.includes(h), `footer has no ${h}`);
 });
 
+// Features page redesign. Read-only: never submits a form or starts a trial.
+story('FEAT-01', 'Features', 'As a desktop visitor (1440x900), /features shows the hero preview beside the copy and the first feature panel peeks above the fold', [], async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + '/features'); await settle(page);
+  const r = await page.evaluate(() => {
+    const card = document.querySelector('[data-testid="features-preview"]');
+    const panel = document.querySelector('[data-testid="feature-panel-1"]');
+    const h1 = document.querySelector('h1');
+    if (!card || !panel || !h1) return null;
+    const c = card.getBoundingClientRect(); const p = panel.getBoundingClientRect(); const h = h1.getBoundingClientRect();
+    return { cTop: c.top, cLeft: c.left, h1Right: h.right, pTop: p.top, pOpacity: getComputedStyle(panel).opacity, vh: window.innerHeight };
+  });
+  expect(r, 'preview card, first panel or H1 missing');
+  expect(r.cTop >= 0 && r.cTop < r.vh - 200, `preview top ${r.cTop} not above the fold`);
+  expect(r.cLeft >= r.h1Right - 1, `preview (left ${r.cLeft}) is not beside the H1 (right ${r.h1Right})`);
+  expect(r.pTop > 0 && r.pTop < r.vh - 80, `first panel top ${r.pTop} does not peek above the fold (${r.vh})`);
+  // The panel already on screen is never hidden by the scroll reveal.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="feature-panel-1"]')).opacity === '1', null, { timeout: 5000 });
+  const o = await noSideScroll(page);
+  expect(o.sw <= o.vw + 1, `scrollWidth ${o.sw} > ${o.vw}`);
+});
+story('FEAT-02', 'Features', 'As a visitor at 1024px and 390px, /features has no sideways scroll and every panel fits the screen', [], async ({ page }) => {
+  for (const [w, h] of [[1024, 768], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(BASE + '/features'); await settle(page);
+    const o = await noSideScroll(page);
+    expect(o.sw <= o.vw + 1, `${w}px: scrollWidth ${o.sw} > ${o.vw}`);
+    const spill = await page.evaluate((vw) => [...document.querySelectorAll('main article, main [data-testid], main h1, main h2')]
+      .map((e) => e.getBoundingClientRect()).filter((b) => b.left < -1 || b.right > vw + 1).length, w);
+    expect(spill === 0, `${w}px: ${spill} blocks spill past the viewport`);
+  }
+});
+story('FEAT-03', 'Features', 'As a visitor who scrolls /features, every panel ends up shown (scroll reveal never leaves content hidden)', [], async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + '/features'); await settle(page);
+  const n = await page.locator('[data-reveal]').count();
+  expect(n >= 6, `only ${n} reveal blocks`);
+  for (let i = 0; i < n; i++) await page.locator('[data-reveal]').nth(i).scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-reveal]')].every((e) => getComputedStyle(e).opacity === '1'), null, { timeout: 5000 });
+});
+story('FEAT-04', 'Features', 'As a search engine, /features keeps its title, one H1, canonical, breadcrumb schema and internal links', [], async ({ page }) => {
+  await page.goto(BASE + '/features'); await settle(page);
+  const r = await page.evaluate(() => ({
+    title: document.title,
+    h1: [...document.querySelectorAll('h1')].map((h) => h.textContent.trim()),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '',
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent).join(' '),
+    main: [...document.querySelectorAll('main a')].map((a) => a.getAttribute('href')),
+    ft: [...document.querySelectorAll('footer a')].map((a) => a.getAttribute('href')),
+    current: document.querySelector('header a[aria-current="page"]')?.getAttribute('href') || '',
+  }));
+  expect(r.title === 'Livesov Features | Share of Voice, Sentiment and Cited Sources', `title: ${r.title}`);
+  expect(r.h1.length === 1 && r.h1[0] === 'Everything AI says about your clients, in one pane of glass.', `h1: ${JSON.stringify(r.h1)}`);
+  expect(/\/features$/.test(r.canonical), `canonical: ${r.canonical}`);
+  expect(r.desc.startsWith('Share of voice, sentiment, cited sources'), `description: ${r.desc}`);
+  expect(r.ld.includes('"BreadcrumbList"'), 'breadcrumb JSON-LD missing');
+  for (const h of ['/signup', '/geo-audit', '/how-it-works', '/pricing']) expect(r.main.includes(h), `main has no ${h} link`);
+  for (const h of ['/features', '/pricing', '/how-it-works']) expect(r.ft.includes(h), `footer has no ${h}`);
+  expect(r.current === '/features', `header active link: ${r.current}`);
+});
+
 module.exports = { stories: S };
