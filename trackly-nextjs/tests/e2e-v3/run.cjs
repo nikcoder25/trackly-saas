@@ -102,6 +102,7 @@ async function login(page) {
 }
 
 async function goto(page, route) {
+  page.__retryAfter = 0;
   await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
   try {
     await settle(page);
@@ -109,6 +110,13 @@ async function goto(page, route) {
     // A long run can outlive the access token; log in again and retry once.
     if (!/\/login/.test(page.url()) && await page.locator(MAIN).count()) throw e;
     await login(page);
+    await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await settle(page);
+  }
+  if (page.__retryAfter) {
+    // Rate limited while loading: wait it out and load the page again.
+    await page.waitForTimeout(page.__retryAfter * 1000 + 1000);
+    page.__retryAfter = 0;
     await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await settle(page);
   }
@@ -134,6 +142,13 @@ async function newPage(browser, width) {
   await ctx.addCookies([{ name: 'lvx_ui', value: UI, url: BASE }]);
   const page = await ctx.newPage();
   page.on('dialog', d => d.accept().catch(() => {}));
+  // One session gets 300 API calls a minute. A full width of this suite can
+  // spend that; a 429 on /api/brands then reads as "no brands" and the page
+  // opens onboarding. goto() waits out Retry-After and loads the page again.
+  page.on('response', r => {
+    if (r.status() !== 429 || !/\/api\//.test(r.url())) return;
+    page.__retryAfter = Math.max(page.__retryAfter || 0, Number(r.headers()['retry-after']) || 10);
+  });
   if (!storageState || Date.now() - loginAt > 8 * 60_000) {
     // Log in once and reuse the session: the login route is rate limited.
     await login(page);
