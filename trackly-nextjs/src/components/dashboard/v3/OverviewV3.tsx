@@ -333,30 +333,41 @@ function HeroCard({
 /** Fixes marked done, so a ticked move stays in today's list. */
 function useDoneRecs(brandId?: string) {
   const [done, setDone] = React.useState<MoveRec[]>([]);
+  // The moves list and its "N of 3 done" wait for this, so the count does not
+  // show 0 and then jump once the done list arrives.
+  const [loaded, setLoaded] = React.useState(false);
   const load = React.useCallback(async (signal?: AbortSignal) => {
-    if (!brandId) return;
+    if (!brandId) { setLoaded(true); return; }
     try {
       const res = await fetch(`/api/brands/${brandId}/recommendations?status=done`, { credentials: 'include', cache: 'no-store', signal });
-      if (!res.ok || signal?.aborted) return;
-      const data = await res.json();
-      if (!signal?.aborted) setDone(Array.isArray(data?.recommendations) ? data.recommendations : []);
-    } catch { /* aborted or offline: keep the last list */ }
+      if (signal?.aborted) return;
+      if (res.ok) {
+        const data = await res.json();
+        if (signal?.aborted) return;
+        setDone(Array.isArray(data?.recommendations) ? data.recommendations : []);
+      }
+      setLoaded(true);
+    } catch {
+      // Offline: keep the last list and show the open moves anyway.
+      if (!signal?.aborted) setLoaded(true);
+    }
   }, [brandId]);
   React.useEffect(() => {
     const ac = new AbortController();
     setDone([]);
+    setLoaded(false);
     load(ac.signal);
     const h = () => load();
     window.addEventListener(RECS_UPDATED_EVENT, h);
     window.addEventListener('livesov:run-complete', h);
     return () => { ac.abort(); window.removeEventListener(RECS_UPDATED_EVENT, h); window.removeEventListener('livesov:run-complete', h); };
   }, [load]);
-  return { done, reload: load };
+  return { done, loaded, reload: load };
 }
 
 function Moves({ brandId, readOnly }: { brandId?: string; readOnly: boolean }) {
   const { recs, loaded, failed, available, reload } = useOpenRecommendations();
-  const { done, reload: reloadDone } = useDoneRecs(brandId);
+  const { done, loaded: doneLoaded, reload: reloadDone } = useDoneRecs(brandId);
   const { toast } = useToast();
   // Optimistic ticks while the save is in flight.
   const [pending, setPending] = React.useState<Record<string, 'done' | 'open'>>({});
@@ -389,16 +400,16 @@ function Moves({ brandId, readOnly }: { brandId?: string; readOnly: boolean }) {
     <section className="v3-card v3-moves v3-rise" aria-labelledby="v3-next-t">
       <div className="v3-moves-head">
         <h2 id="v3-next-t" className="v3-card-title">Today&apos;s {moves.length > 0 ? moves.length : 3} moves</h2>
-        {available && moves.length > 0 && <span className="v3-moves-count">{doneCount} of {moves.length} done</span>}
+        {available && loaded && doneLoaded && moves.length > 0 && <span className="v3-moves-count">{doneCount} of {moves.length} done</span>}
       </div>
-      {available && moves.length > 0 && (
+      {available && loaded && doneLoaded && moves.length > 0 && (
         <div className="v3-moves-bar" role="progressbar" aria-label="Moves done" aria-valuemin={0} aria-valuemax={moves.length} aria-valuenow={doneCount}>
           <i style={{ width: `${(doneCount / moves.length) * 100}%` }} />
         </div>
       )}
       {!available ? (
         <div className="v3-fixes-empty"><p>Fix suggestions come with the Starter plan and up.</p></div>
-      ) : !loaded ? (
+      ) : !loaded || !doneLoaded ? (
         <p className="v3-empty" aria-busy="true">Loading your fixes…</p>
       ) : failed && moves.length === 0 ? (
         <div className="v3-fixes-empty">

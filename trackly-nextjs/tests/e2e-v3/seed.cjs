@@ -18,7 +18,11 @@ const bcrypt = require('bcryptjs');
 const EMAIL = 'owner@test.dev';
 const PASSWORD = 'Passw0rd!Passw0rd';
 const USER_ID = 'seed_owner_1';
-const ENGINES = ['ChatGPT', 'Claude', 'Gemini', 'Perplexity', 'Grok'];
+const ENGINES = ['ChatGPT', 'Claude', 'Gemini', 'Perplexity', 'Grok', 'Google AI Overview', 'Google AI Mode'];
+// In the main brand's latest scan Perplexity fails every answer the way a
+// provider out of credits does, so the Overview shows its no-answer state.
+const FAILED_ENGINE = 'Perplexity';
+const FAILED_MSG = "Perplexity account can't serve requests (HTTP 401): You exceeded your current quota.";
 const RIVALS = ['Polar Air Pros', 'Summit Heating', 'BlueFlame HVAC'];
 const QUERIES = [
   'best hvac company in denver',
@@ -35,7 +39,7 @@ const CITES = ['legendoztransportationservicesdetroitmetro.com', 'yelp.com', 'an
 let seed = 42;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-function buildRun(i, total, brandName) {
+function buildRun(i, total, brandName, failEngine) {
   const time = new Date(Date.now() - (total - 1 - i) * 3 * 86400_000 - 2 * 3600_000).toISOString();
   const allResults = [];
   const platforms = {};
@@ -45,6 +49,16 @@ function buildRun(i, total, brandName) {
     // Grok is the deliberate weak spot; everything else improves over time.
     const base = engine === 'Grok' ? 0.12 : 0.32 + i * 0.03 + (engine === 'ChatGPT' ? 0.1 : 0);
     let m = 0;
+    if (engine === failEngine) {
+      for (const q of QUERIES) {
+        allResults.push({
+          query: q, platform: engine, model: engine.toLowerCase() + '-model', mentioned: false, sentiment: 'neutral',
+          competitorMentions: [], citations: [], response: '', error: true, errorMessage: FAILED_MSG,
+        });
+      }
+      platforms[engine] = { sov: 0, total: QUERIES.length, mentions: 0, errors: QUERIES.length };
+      continue;
+    }
     for (const q of QUERIES) {
       const mentioned = rnd() < base;
       if (mentioned) m++;
@@ -94,7 +108,7 @@ async function main() {
     await db.query('DELETE FROM alert_rules WHERE brand_id = $1', [b.id]);
     await db.query('DELETE FROM brand_facts WHERE brand_id = $1', [b.id]);
     await db.query('DELETE FROM brands WHERE id = $1', [b.id]);
-    const runs = Array.from({ length: b.runs }, (_, i) => buildRun(i, b.runs, b.name));
+    const runs = Array.from({ length: b.runs }, (_, i) => buildRun(i, b.runs, b.name, b.id === 'seed_brand_1' && i === b.runs - 1 ? FAILED_ENGINE : null));
     const data = {
       name: b.name, website: b.website, city: b.city, industry: 'HVAC', goal: 60,
       description: `${b.name} is a family owned home services company.`,
@@ -112,6 +126,7 @@ async function main() {
     let pr = 0;
     for (const run of runs.slice(-2)) {
       for (const r of run.allResults) {
+        if (r.error) continue;
         await db.query(
           `INSERT INTO prompt_runs (id, brand_id, prompt, platform, model, mentioned, sentiment, list_position, citations,
              competitor_mentions, success, response_raw, status, created_at)
@@ -136,6 +151,11 @@ async function main() {
         [`rec_${b.id}_${n}`, b.id, severity, title, description, String(n++)],
       );
     }
+    // One move already done today, so the Overview shows "1 of 3 done".
+    await db.query(
+      `INSERT INTO recommendations (id, brand_id, type, severity, title, description, status, created_at, updated_at)
+       VALUES ($1, $2, 'content', 'high', 'Claim your Bing Places listing', 'Copilot reads Bing Places for local answers.', 'done', NOW() - interval '2 days', NOW())`,
+      [`rec_${b.id}_done`, b.id]);
     // A recommendation left over from before prompts were cleaned up: it names
     // a prompt the brand no longer tracks, so regenerating should retire it.
     await db.query(
