@@ -5,34 +5,36 @@
  * RANK_SERP_PROVIDER is not, so DataForSEO/Serper only answer the pages
  * Litescrape fails on.
  *
- * Every page, 1 to 10. Page 1 is a plain search. Later pages:
- *   1. page_token: Litescrape's own way to page. Page N returns
- *      pagination.next_page_token, which repeats the same search (query,
- *      location, device) on page N+1. It is good for 5 minutes, and the
- *      checker carries it from one page to the next.
- *   2. start offset ((page - 1) * 10), when there is no token (a check that
- *      resumes on a later page) or the token call fails or comes back empty.
- * Tested Dec 2026 from High Point, NC: start=10 and start=20 returned the
- * right local results. (In Oct 2026 offsets came back unrelated, which is
- * why later pages used to be refused and left to Serper.)
+ * Every page, 1 to 10, by start offset: page N is start = (N - 1) * 10.
+ * Each page numbers its results from 1, so later pages are moved to
+ * 11-20, 21-30, ... here.
  *
- * Later pages number their results from 1 again, so they are moved to
- * 11-20, 21-30, ... here. About 1 to 5 s a page; 503 under load is
+ * Checked 22 Dec 2026 from High Point, NC against Google itself and
+ * DataForSEO: "plumber elon nc" had the tracked site as result 10 of
+ * start=30 (rank 40); Google showed it 10th on page 4 and DataForSEO at 39.
+ *
+ * Do NOT page by pagination.next_page_token. It was live for an hour on
+ * 22 Dec 2026 and its pages did not line up with Google's: the same site
+ * came back as rank 30. (In Oct 2026 offsets came back unrelated, which
+ * is why later pages used to be refused and left to Serper. They are
+ * right now.)
+ *
+ * About 1 s for page 1, up to 15 s for deep pages; 503 under load is
  * retryable and falls through to the next provider.
  *
  * LITESCRAPE_COST_PER_PAGE sets the price used for the spend log
  * (default $0.00015).
  */
 import { normalizeDomain } from '../domain';
-import { ProviderError, type OrganicResult, type SerpPage, type SerpPageRequest, type SerpProvider } from './types';
+import { ProviderError, type OrganicResult, type SerpPageRequest, type SerpProvider } from './types';
 
 const COST = Number(process.env.LITESCRAPE_COST_PER_PAGE) || 0.00015;
 const ENDPOINT = 'https://api.litescrape.com/api/google/search';
 
 interface LitescrapeOrganic { title?: string; link?: string; position?: number }
-interface LitescrapeBody { organic_results?: LitescrapeOrganic[]; error?: string; pagination?: { next_page_token?: string } }
+interface LitescrapeBody { organic_results?: LitescrapeOrganic[]; error?: string }
 
-/** Query for a plain search: page 1, or a later page by start offset. */
+/** The search for one page: page 1 plain, later pages by start offset. */
 export function litescrapeQuery(req: SerpPageRequest): URLSearchParams {
   const parts = req.locationName.split(',').map((s) => s.trim()).filter(Boolean);
   const country = parts[parts.length - 1] || 'United States';
@@ -64,29 +66,6 @@ export function litescrapeOrganic(rows: LitescrapeOrganic[] | undefined, page: n
   }));
 }
 
-async function call(key: string, params: URLSearchParams): Promise<LitescrapeBody> {
-  let res: Response;
-  try {
-    res = await fetch(`${ENDPOINT}?${params}`, {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(Number(process.env.LITESCRAPE_TIMEOUT_MS) || 45000),
-    });
-  } catch (e) {
-    throw new ProviderError('litescrape', `request failed: ${(e as Error).message}`);
-  }
-  if (!res.ok) {
-    throw new ProviderError('litescrape', `HTTP ${res.status}`, res.status === 429 || res.status >= 500);
-  }
-  const j = (await res.json()) as LitescrapeBody;
-  if (j.error) throw new ProviderError('litescrape', j.error);
-  return j;
-}
-
-function toPage(j: LitescrapeBody, page: number, cost: number): SerpPage {
-  const next = j.pagination?.next_page_token;
-  return { organic: litescrapeOrganic(j.organic_results, page), raw: j, cost, ...(next ? { nextPageToken: String(next) } : {}) };
-}
-
 export const litescrapeProvider: SerpProvider = {
   name: 'litescrape',
   costPerPage: COST,
@@ -95,18 +74,20 @@ export const litescrapeProvider: SerpProvider = {
   async fetchSerpPage(req) {
     const key = process.env.LITESCRAPE_API_KEY;
     if (!key) throw new ProviderError('litescrape', 'not configured', false);
-    const token = req.page > 1 ? req.pageTokens?.litescrape : undefined;
-    let spent = 0;
-    if (token) {
-      // A failed call is not billed. A page that comes back empty is asked for once more by offset.
-      try {
-        const byToken = toPage(await call(key, new URLSearchParams({ page_token: token })), req.page, COST);
-        if (byToken.organic.length) return byToken;
-        spent = COST;
-      } catch {
-        // Expired or refused token: the offset below asks for the same page.
-      }
+    let res: Response;
+    try {
+      res = await fetch(`${ENDPOINT}?${litescrapeQuery(req)}`, {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(Number(process.env.LITESCRAPE_TIMEOUT_MS) || 45000),
+      });
+    } catch (e) {
+      throw new ProviderError('litescrape', `request failed: ${(e as Error).message}`);
     }
-    return toPage(await call(key, litescrapeQuery(req)), req.page, COST + spent);
+    if (!res.ok) {
+      throw new ProviderError('litescrape', `HTTP ${res.status}`, res.status === 429 || res.status >= 500);
+    }
+    const j = (await res.json()) as LitescrapeBody;
+    if (j.error) throw new ProviderError('litescrape', j.error);
+    return { organic: litescrapeOrganic(j.organic_results, req.page), raw: j, cost: COST };
   },
 };
