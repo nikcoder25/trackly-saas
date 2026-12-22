@@ -53,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
   if (body.action === 'retry_failing') {
     // Due now, back-off cleared. Keywords already waiting on a provider are left alone.
     const u = await pool.query(
-      `UPDATE rt_keywords SET next_check_at = NOW(), fail_count = 0
+      `UPDATE rt_keywords SET next_check_at = NOW(), fail_count = 0, last_error = NULL
         WHERE fail_count > 0 AND pending_provider IS NULL AND pending_task_id IS NULL`);
     return Response.json({ ok: true, retried: u.rowCount || 0 });
   }
