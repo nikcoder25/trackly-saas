@@ -57,21 +57,25 @@ function useOutsideClose(open: boolean, close: () => void) {
 /* ─────────────────────────── brand selector ─────────────────────────── */
 
 function BrandMenu({ onAddBrand, compact = false, onPicked }: { onAddBrand: () => void; compact?: boolean; onPicked?: () => void }) {
-  const { brands, selectedBrand, selectBrandById, brandLimit, loading } = useBrands();
+  const { brands, selectedBrand, selectBrandById, brandLimit, loading, brandHint } = useBrands();
   const [open, setOpen] = React.useState(false);
   const close = React.useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
   const atLimit = brands.length >= brandLimit;
-  const name = selectedBrand?.name || (loading ? 'Loading…' : 'Add your first brand');
-  const city = (selectedBrand as Record<string, unknown> | null)?.city as string | undefined;
-  const countLabel = loading ? '' : `${brands.length} brand${brands.length === 1 ? '' : 's'}`;
+  // While brands load, show the saved client at once; never a "Loading" name.
+  const shown = selectedBrand?.name ? selectedBrand : (loading ? brandHint : null);
+  const name = shown?.name || (loading ? '' : 'Add your first brand');
+  const city = (shown as Record<string, unknown> | null)?.city as string | undefined;
+  const count = loading ? brandHint?.count : brands.length;
+  const countLabel = count == null ? '' : `${count} brand${count === 1 ? '' : 's'}`;
 
   return (
     <div className={'v3-brand' + (compact ? ' compact' : '')} ref={ref}>
       <button type="button" className="v3-brand-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <span className="v3-brand-tile">{initials(selectedBrand?.name)}</span>
+        <span className="v3-brand-tile">{name ? initials(name) : null}</span>
         <span className="v3-brand-txt">
-          <span className="v3-brand-name" title={name}>{name}</span>
+          {name ? <span className="v3-brand-name" title={name} data-testid="v3-brand-name">{name}</span>
+            : <span className="v3-brand-name v3-skel" aria-label="Loading clients" style={{ width: 110, height: 14, borderRadius: 6, display: 'block' }} />}
           {!compact && <span className="v3-brand-meta">{[city, countLabel].filter(Boolean).join(' · ')}</span>}
         </span>
         <V3Icon name="chevron-down" size={16} className="v3-brand-caret" />
@@ -251,7 +255,7 @@ function SectionTabs() {
   const tabs = v3VisibleTabs(match.section, isAdmin);
   if (tabs.length < 2) return null;
   return (
-    <div className="v3-tabs-wrap" ref={wrapRef}>
+    <div className={'v3-tabs-wrap' + (match.section.id === 'prompts' ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
       <nav className="v3-tabs" aria-label={match.section.label}>
         {tabs.map(t => (
           <Link key={t.href} href={t.href} className={'v3-tab' + (t.href === match.tab.href ? ' on' : '')}
