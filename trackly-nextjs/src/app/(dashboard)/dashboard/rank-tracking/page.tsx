@@ -12,6 +12,8 @@ import { rtFetch, useBrandScope, RankTabs, btnPrimary, btnSecondary, cardStyle, 
 import SitesTable from '@/components/rank-tracking/classic/SitesTable';
 import AddKeywordsModal from '@/components/rank-tracking/classic/AddKeywordsModal';
 import { C } from '@/components/rank-tracking/classic/theme';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import WebsitesV3 from '@/components/rank-tracking/v3/WebsitesV3';
 
 const CSS = `
 .rtc-row:hover{background:#f8f9fd}
@@ -27,7 +29,7 @@ function fmtWhen(iso: string | null): string {
   return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-export default function RankTrackingPage() {
+function RankTrackingPageClassic() {
   const brand = useBrandScope();
   const [sites, setSites] = useState<RankSiteRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -186,4 +188,10 @@ export default function RankTrackingPage() {
       )}
     </div>
   );
+}
+
+/** v3 shows the client-scoped redesign; classic stays as it was. */
+export default function RankTrackingPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <WebsitesV3 /> : <RankTrackingPageClassic />;
 }

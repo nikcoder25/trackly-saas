@@ -5,7 +5,8 @@
  * per-module CREATE TABLE IF NOT EXISTS pattern as nap_audits / geo_audits),
  * so a deploy needs no separate migrate step.
  *
- *   rt_websites      one tracked domain per row, owned by an account
+ *   rt_websites      one tracked domain per row, owned by an account, linked
+ *                    to at most one brand (brand_id)
  *   rt_groups        keyword groups inside a website
  *   rt_keywords      a keyword checked from one city on one device; holds
  *                    the schedule (next_check_at) and the state of a check
@@ -90,6 +91,9 @@ export const ensureRankSchema: () => Promise<void> = schemaOnce(async () => {
     ALTER TABLE rt_keywords ADD COLUMN IF NOT EXISTS location_changed BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE rt_checks ADD COLUMN IF NOT EXISTS location_change BOOLEAN NOT NULL DEFAULT FALSE;
     CREATE INDEX IF NOT EXISTS rt_checks_checked_idx ON rt_checks(checked_at);
+    -- The client (brand) a website belongs to; NULL = not linked to any client (see brand-scope.ts).
+    ALTER TABLE rt_websites ADD COLUMN IF NOT EXISTS brand_id TEXT;
+    CREATE INDEX IF NOT EXISTS rt_websites_brand_idx ON rt_websites(account_id, brand_id);
     CREATE TABLE IF NOT EXISTS rt_spend (
       id         BIGSERIAL PRIMARY KEY,
       at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
