@@ -74,15 +74,27 @@ function Mark({ id }: { id: EngineId }) {
   }
 }
 
-/** A white tile with the engine's mark. Decorative: pair it with the name. */
-export function EngineIcon({ name, size = 28 }: { name: string; size?: number }) {
+/**
+ * A white tile with the engine's mark: the one engine icon in v3.
+ * Decorative by default: pair it with the name. Pass `label` to add a
+ * screen-reader name (and a hover title), and `muted` for an engine that
+ * did not answer.
+ */
+export function EngineIcon({ name, size = 28, label, muted }: { name: string; size?: number; label?: string; muted?: boolean }) {
   const id = engineId(name);
   const pad = Math.round(size * 0.14);
-  return (
+  const tile = (
     <span className={`pa-eicon pa-e-${id}`} style={{ width: size, height: size, padding: pad }} aria-hidden="true" data-engine={id}>
       <svg viewBox="0 0 24 24" width={size - pad * 2 - 2} height={size - pad * 2 - 2} focusable="false">
         <Mark id={id} />
       </svg>
+    </span>
+  );
+  if (label === undefined && muted === undefined) return tile;
+  return (
+    <span className={'cv3-ei' + (muted ? ' muted' : '')} data-engine-name={name} title={label}>
+      {tile}
+      {label && <span className="v3-sr">{label}</span>}
     </span>
   );
 }

@@ -4,6 +4,7 @@
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
+import { napAuditOutOfScope } from '@/lib/nap-audit-scope';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { getNapAudit } from '@/lib/nap-audits';
 import { generateNapAuditPdf } from '@/lib/nap-pdf';
@@ -18,6 +19,8 @@ export async function GET(
   const auth = await requireVerifiedAuth(request, pool);
   if (auth instanceof Response) return auth;
   const { id } = await params;
+  const denied = await napAuditOutOfScope(request, auth.id, id, false);
+  if (denied) return denied;
 
   const rl = await checkUserIpRateLimit('nap_audit_pdf', auth.id, getClientIp(request), {
     user: { max: 30, windowMs: 60 * 60 * 1000 },

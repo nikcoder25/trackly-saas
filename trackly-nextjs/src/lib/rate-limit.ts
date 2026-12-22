@@ -96,6 +96,24 @@ export async function rateLimit(key: string, windowMs: number, max: number): Pro
   }
 }
 
+/**
+ * Read a limiter's current count without spending from it: 0 when the key
+ * has no live window. Used to show "N left this month" before an action.
+ */
+export async function peekRateLimit(key: string): Promise<number> {
+  const now = Date.now();
+  try {
+    await ensureTable();
+    const res = await pool.query('SELECT count, reset_at FROM rate_limits WHERE key = $1', [key]);
+    const row = res.rows[0];
+    if (!row || Number(row.reset_at) < now) return 0;
+    return Number(row.count) || 0;
+  } catch {
+    const entry = memStore.get(key);
+    return entry && now <= entry.resetAt ? entry.count : 0;
+  }
+}
+
 export function rateLimitResponse(retryAfter: number): Response {
   return Response.json(
     { error: `Too many requests. Please retry after ${retryAfter} seconds.`, retryAfter },

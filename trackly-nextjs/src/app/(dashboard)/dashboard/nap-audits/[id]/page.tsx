@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Card, PageHead } from '@/app/dashboard-v2/ui';
 import NapResults, { type NapResultsData, scoreColor } from '@/components/tools/NapResults';
+import { useBrands } from '@/contexts/BrandContext';
+import { useUiFlag } from '@/contexts/UiFlagContext';
 import NapAuditForm, { type NapAuditFormValues } from '@/components/dashboard/NapAuditForm';
 
 interface CanonicalNap {
@@ -160,6 +162,12 @@ export default function NapAuditDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params?.id;
+  const { selectedBrand } = useBrands();
+  const { isV3 } = useUiFlag();
+  // v3: every read and action is limited to the client picked in the
+  // sidebar switcher. The API answers 404 for another client's audit.
+  const scopeBrandId = isV3 ? selectedBrand?.id ?? null : null;
+  const qs = scopeBrandId ? `?brandId=${encodeURIComponent(scopeBrandId)}` : '';
   const [audit, setAudit] = useState<NapAuditRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,7 +179,7 @@ export default function NapAuditDetailPage() {
   async function toggleOverride(url: string, ok: boolean) {
     setOverrideBusy(url);
     try {
-      const res = await fetch(`/api/nap-audits/${id}/override`, {
+      const res = await fetch(`/api/nap-audits/${id}/override${qs}`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -198,7 +206,7 @@ export default function NapAuditDetailPage() {
 
   async function downloadPdf() {
     try {
-      const res = await fetch(`/api/nap-audits/${id}/pdf`, { credentials: 'include' });
+      const res = await fetch(`/api/nap-audits/${id}/pdf${qs}`, { credentials: 'include' });
       if (!res.ok) { flash('Could not generate the PDF.'); return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -211,7 +219,7 @@ export default function NapAuditDetailPage() {
   }
 
   async function saveEdit(values: NapAuditFormValues) {
-    const res = await fetch(`/api/nap-audits/${id}`, {
+    const res = await fetch(`/api/nap-audits/${id}${qs}`, {
       method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(values),
     });
@@ -224,15 +232,19 @@ export default function NapAuditDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/nap-audits/${id}`, { credentials: 'include' });
-      if (!res.ok) { setError(`Failed to load (HTTP ${res.status})`); return; }
+      const res = await fetch(`/api/nap-audits/${id}${qs}`, { credentials: 'include' });
+      if (!res.ok) {
+        if (res.status === 404 && qs) { setAudit(null); setError('This audit is not for the selected client.'); return; }
+        setError(`Failed to load (HTTP ${res.status})`);
+        return;
+      }
       const data = await res.json();
       setAudit(data.audit);
       setError(null);
     } catch (e) {
       setError((e as Error).message || 'Network error');
     }
-  }, [id]);
+  }, [id, qs]);
 
   useEffect(() => {
     if (id) load();
@@ -253,7 +265,7 @@ export default function NapAuditDetailPage() {
 
   async function changeSchedule(schedule: NapAuditSchedule) {
     try {
-      const res = await fetch(`/api/nap-audits/${id}`, {
+      const res = await fetch(`/api/nap-audits/${id}${qs}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -266,7 +278,7 @@ export default function NapAuditDetailPage() {
   async function rerun() {
     setBusy(true);
     try {
-      const res = await fetch(`/api/nap-audits/${id}`, { method: 'POST', credentials: 'include' });
+      const res = await fetch(`/api/nap-audits/${id}${qs}`, { method: 'POST', credentials: 'include' });
       if (res.ok) { const data = await res.json(); setAudit(data.audit); }
     } finally {
       setBusy(false);
@@ -277,8 +289,8 @@ export default function NapAuditDetailPage() {
     if (!window.confirm('Delete this saved audit? This cannot be undone.')) return;
     setBusy(true);
     try {
-      await fetch(`/api/nap-audits/${id}`, { method: 'DELETE', credentials: 'include' });
-      router.push('/dashboard/nap-audits');
+      await fetch(`/api/nap-audits/${id}${qs}`, { method: 'DELETE', credentials: 'include' });
+      router.push(isV3 ? '/dashboard/audits/listings' : '/dashboard/nap-audits');
     } finally {
       setBusy(false);
     }

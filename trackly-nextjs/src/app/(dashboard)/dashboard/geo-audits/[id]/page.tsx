@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useBrands } from '@/contexts/BrandContext';
+import { useUiFlag } from '@/contexts/UiFlagContext';
 import AuditCreditConfirmModal, {
   AUDIT_PER_UNIT_COST,
   AUDIT_PLATFORMS_COUNT,
@@ -41,7 +42,12 @@ export default function AuditDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const auditId = params?.id;
-  const { brands } = useBrands();
+  const { brands, selectedBrand } = useBrands();
+  const { isV3 } = useUiFlag();
+  // v3: only the client picked in the sidebar switcher. The API answers
+  // 404 for another client's audit.
+  const scopeBrandId = isV3 ? selectedBrand?.id ?? null : null;
+  const scopeQs = scopeBrandId ? `?brandId=${encodeURIComponent(scopeBrandId)}` : '';
 
   const [audit, setAudit] = useState<AuditDetail | null>(null);
   const [results, setResults] = useState<PromptResultRow[] | null>(null);
@@ -63,10 +69,16 @@ export default function AuditDetailPage() {
     if (!auditId || inFlight.current) return;
     inFlight.current = true;
     try {
-      const res = await fetch(`/api/geo-audits/${encodeURIComponent(auditId)}`, {
+      const res = await fetch(`/api/geo-audits/${encodeURIComponent(auditId)}${scopeQs}`, {
         credentials: 'include',
       });
       if (!res.ok) {
+        if (res.status === 404 && scopeBrandId) {
+          setAudit(null);
+          setResults(null);
+          setError('This audit is not for the selected client.');
+          return;
+        }
         if (audit === null) setError(`Failed to load (HTTP ${res.status})`);
         return;
       }
@@ -87,7 +99,7 @@ export default function AuditDetailPage() {
       if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auditId]);
+  }, [auditId, scopeBrandId]);
 
   // Poll while queued/running so the user sees results land in real time.
   useEffect(() => {
