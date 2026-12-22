@@ -229,6 +229,10 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       const quotes = await page.locator('[data-testid="pick-quote"]').allInnerTexts();
       expect(quotes.length === rep.quotes.length && quotes.some(q => q.includes('top pick for same day furnace')), `quotes ${quotes}`);
       expect((await page.locator('[data-testid="panel"] .v3-btn-primary').count()) === 1, 'panel primary');
+      // Same numbers as Prompts & answers (its prompt-stats API, 30 days).
+      const stats = await (await page.request.get(`${BASE}/api/brands/${A}/prompt-stats?period=month`)).json();
+      const statRate = new Map(stats.prompts.map(p => [p.prompt.trim().toLowerCase(), p.rate]));
+      rep.prompts.forEach(p => expect(statRate.get(p.prompt.trim().toLowerCase()) === p.rate, `${p.prompt}: report ${p.rate} vs prompts ${statRate.get(p.prompt.trim().toLowerCase())}`));
       // Pick 7 days: the rates reload for 7 days.
       await page.locator('[data-testid="panel"] .v3-seg button', { hasText: '7 days' }).click();
       await page.waitForFunction(() => document.querySelector('[data-testid="rate-label"]').textContent.includes('7 days'));
@@ -236,6 +240,9 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       await page.waitForTimeout(400);
       const rows7 = await page.locator('[data-testid="pick-prompt"]').allInnerTexts();
       rep7.prompts.forEach((p, i) => expect(p.rate == null || rows7[i].includes(`${p.rate}%`), `7d row ${i}: ${rows7[i]} vs ${p.rate}`));
+      const stats7 = await (await page.request.get(`${BASE}/api/brands/${A}/prompt-stats?period=week`)).json();
+      const statRate7 = new Map(stats7.prompts.map(p => [p.prompt.trim().toLowerCase(), p.rate]));
+      rep7.prompts.forEach(p => expect(statRate7.get(p.prompt.trim().toLowerCase()) === p.rate, `7d ${p.prompt}: report ${p.rate} vs prompts ${statRate7.get(p.prompt.trim().toLowerCase())}`));
       // Untick the first prompt, tick the quote, download.
       await page.locator('[data-testid="pick-prompt"] input').first().uncheck();
       await page.locator('[data-testid="pick-quote"] input').first().check();

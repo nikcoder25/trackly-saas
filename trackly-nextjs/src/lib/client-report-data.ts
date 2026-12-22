@@ -10,6 +10,7 @@ import { pool } from './db';
 import { safeFetch } from './safe-fetch';
 import { RUN_KEY_SQL } from './prompt-run-counts';
 import { promptMentionRate } from './prompt-status';
+import { promptKey } from './prompts-answers';
 import { getBranding, logoSrc } from './rank-tracking/reports';
 import { ensureReportSchema, getSchedule, listHistory } from './report-builder';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
@@ -20,10 +21,8 @@ export function parseRange(v: unknown): RangeDays {
   return n === 7 || n === 90 ? n : 30;
 }
 
-/** Same key as Prompts & answers: trimmed, single spaces, lower case. */
-export function promptKey(q: string): string {
-  return String(q || '').trim().replace(/\s+/g, ' ').toLowerCase();
-}
+/** The Prompts & answers key (trimmed, single spaces, lower case). */
+export { promptKey };
 
 /** The brand's own tracked prompts, deduped by promptKey, in their order. */
 export function trackedPrompts(brand: Record<string, unknown>): string[] {
