@@ -91,6 +91,12 @@ async function main() {
   const db = new Client({ connectionString: process.env.DATABASE_URL || 'postgres://postgres@localhost:5432/livesov' });
   await db.connect();
   const hash = await bcrypt.hash(PASSWORD, 10);
+  // Login and refresh limits live in Postgres (rate_limits) and outlast a
+  // run. Without this, running the user-story suite and then this one within
+  // 15 minutes spends the owner account's 10 sign-ins, and the next sign-in
+  // here gets 429 halfway through. Re-seeding resets them like every other
+  // seed row (the user-story setup does the same).
+  await db.query('DELETE FROM rate_limits').catch(() => {});
   await db.query('DELETE FROM users WHERE email = $1 OR id = $2', [EMAIL, USER_ID]);
   await db.query(`DELETE FROM brands WHERE user_id = $1`, [USER_ID]);
   await db.query(
