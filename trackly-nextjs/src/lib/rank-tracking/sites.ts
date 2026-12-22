@@ -6,6 +6,7 @@
  * compares each keyword's latest check with the check before it, counting a
  * keyword that is not ranking as position depth + 1.
  */
+import { cleanLocationName } from './location-name';
 import { pool } from '@/lib/db';
 import { ensureRankSchema } from './schema';
 import { keywordAiStatus } from './ai';
@@ -14,21 +15,18 @@ import { publicCheckError } from './errors';
 import { keywordRows, shortCity, usedThisMonthByAccount, type RawKw } from './queries';
 import { canSpendCredits, creditsPerCheck, spendRefusalMessage, type SpendCheck } from './credits';
 import { siteKeywordOrder } from './order';
+import { isStale, keywordChange, rankStats } from './stats';
+import { filterSites, type SiteFilter } from './brand-scope';
 import type { RankHistoryRange, RankHistoryRow, RankSiteKeyword, RankSiteKeywords, RankSiteRow } from './types';
 
 export { siteKeywordOrder };
 
-const pos = (r: number | null, depth: number) => (r == null ? depth + 1 : r);
-
-/** Positions gained (positive) or lost (negative) since the previous check; 0 without one. */
-export function keywordChange(k: Pick<RawKw, 'has_prev' | 'checked_at' | 'prev_rank' | 'rank' | 'depth'>): number {
-  return k.has_prev && k.checked_at ? pos(k.prev_rank, k.depth) - pos(k.rank, k.depth) : 0;
-}
+/** Positions gained (positive) or lost (negative): the shared rule in stats.ts. */
+export { keywordChange };
 
 /** Roll a site's keyword rows up into one sites-table row. */
 export function siteRollup(site: { id: string; domain: string }, rows: RawKw[]): RankSiteRow {
-  const ranks = rows.map((r) => r.rank).filter((r): r is number => r != null);
-  const changes = rows.map(keywordChange);
+  const st = rankStats(rows);
   const cities = new Map<string, number>();
   const devices = new Map<string, number>();
   for (const r of rows) {
@@ -44,24 +42,24 @@ export function siteRollup(site: { id: string; domain: string }, rows: RawKw[]):
     location: top(cities) || '',
     device: (top(devices) as 'desktop' | 'mobile') || 'desktop',
     keywords: rows.length,
-    high: ranks.length ? Math.min(...ranks) : null,
-    low: ranks.length ? Math.max(...ranks) : null,
-    change: changes.reduce((s, x) => s + x, 0),
-    improved: changes.filter((x) => x > 0).length,
-    dropped: changes.filter((x) => x < 0).length,
-    unchanged: changes.filter((x) => x === 0).length,
+    high: st.high,
+    low: st.low,
+    change: st.net,
+    improved: st.up,
+    dropped: st.down,
+    unchanged: st.unchanged,
     checkedAt: last ? new Date(last).toISOString() : null,
   };
 }
 
 /** Every website on the account (optionally one brand's domain), with its rollup. */
-export async function rankSites(accountId: string, domain?: string): Promise<RankSiteRow[]> {
+export async function rankSites(accountId: string, domain?: SiteFilter): Promise<RankSiteRow[]> {
   await ensureRankSchema();
   const [sites, rows] = await Promise.all([
     pool.query<{ id: string; domain: string }>(`SELECT id, domain FROM rt_websites WHERE account_id = $1 ORDER BY domain`, [accountId]),
     keywordRows('w.account_id = $1', [accountId], 'last', false, 1),
   ]);
-  const kept = domain === undefined ? sites.rows : sites.rows.filter((s) => !!domain && matchesDomain(s.domain, domain));
+  const kept = filterSites(sites.rows, [] as RawKw[], domain, matchesDomain).sites;
   return kept.map((s) => siteRollup(s, rows.filter((r) => r.website_id === s.id)));
 }
 
@@ -70,7 +68,7 @@ export function toSiteKeyword(k: RawKw, ai: import('./ai').AiStatus): RankSiteKe
     id: k.id,
     keyword: k.keyword,
     location: shortCity(k.location_name) || k.location_name,
-    locationName: k.location_name,
+    locationName: cleanLocationName(k.location_name),
     device: k.device,
     starred: k.starred,
     groupId: k.group_id,
@@ -89,6 +87,7 @@ export function toSiteKeyword(k: RawKw, ai: import('./ai').AiStatus): RankSiteKe
     depth: k.depth,
     pending: !!k.pending_provider,
     error: publicCheckError(k.last_error),
+    stale: isStale(k),
   };
 }
 

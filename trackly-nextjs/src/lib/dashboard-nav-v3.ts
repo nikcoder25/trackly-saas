@@ -41,7 +41,7 @@ export const V3_SECTIONS: V3Section[] = [
       { href: '/dashboard/rank-tracking/overview', label: 'Overview' },
       { href: '/dashboard/rank-tracking/alerts', label: 'Alerts' },
       { href: '/dashboard/rank-tracking/reports', label: 'Reports' },
-      { href: '/dashboard/rank-tracking/clients', label: 'Clients' },
+      { href: '/dashboard/rank-tracking/clients', label: 'Client access' },
     ],
   },
   {

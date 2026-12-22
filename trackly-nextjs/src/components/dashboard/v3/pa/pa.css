@@ -3,10 +3,6 @@
    Scoped under .v3 like the rest of the v3 shell; classic is untouched.
    ========================================================================== */
 
-/* Sticky tab row for this section. .v3-main's 64px top padding already
-   clears the top bar, and sticky offsets count from inside that padding. */
-.v3 .v3-tabs-wrap.v3-tabs-sticky { position: sticky; top: 0; z-index: 15; background: var(--v3-bg); margin-top: -8px; padding-top: 8px; }
-
 .v3 .pa-page { gap: 20px; }
 
 /* Header: title, client chip, blurb; quiet actions on the right. */

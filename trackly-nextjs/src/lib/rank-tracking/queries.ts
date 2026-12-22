@@ -11,6 +11,9 @@ import { keywordAiStatus, shareOfVoice } from './ai';
 import { monthlyCommitment, rankCreditsForPlan, DAILY_PLANS, TOP100_PLANS, type Frequency } from './credits';
 import { providerChain } from './providers';
 import { matchesDomain } from './domain';
+import { cleanLocationName } from './location-name';
+import { isStale, keywordChange, rankStats } from './stats';
+import { filterSites, type SiteFilter } from './brand-scope';
 import { publicCheckError } from './errors';
 import type { ComparePeriod, GroupSummary, KeywordDto, KeywordHistory, RankCreditStatus, RankOverview, RankSummary, WebsiteDetail, WebsiteSummary } from './types';
 
@@ -22,7 +25,7 @@ const periodDays = (p: ComparePeriod): number | null => (p === 'last' ? null : N
 /** "Austin,Texas,United States" -> "Austin, TX" style short city. */
 export const STATE_ABBR: Record<string, string> = { Alabama: 'AL', Alaska: 'AK', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', 'District of Columbia': 'DC', Florida: 'FL', Georgia: 'GA', Hawaii: 'HI', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY' };
 export function shortCity(locationName: string): string {
-  const parts = String(locationName || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const parts = cleanLocationName(locationName).split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return '';
   if (parts.length >= 3 && parts[parts.length - 1] === 'United States') return `${parts[0]}, ${STATE_ABBR[parts[1]] || parts[1]}`;
   if (parts.length === 1) return parts[0];
@@ -97,6 +100,8 @@ export interface RawKw {
   volume: number | null; next_check_at: Date; pending_task_id: string | null; pending_provider: string | null; last_error: string | null;
   rank: number | null; url: string | null; checked_at: Date | null; prev_rank: number | null; prev_checked_at: Date | null; has_prev: boolean;
   first_checked_at: Date | null; best: number | null; spark: (number | null)[] | null;
+  /** Best rank of the checks before the latest one (only with withBest). */
+  best_before?: number | null;
 }
 
 /** Keyword rows with latest rank, comparison rank, best and the last `sparkLen` ranks (default 8). `where` filters alias k (and w). */
@@ -110,7 +115,7 @@ export async function keywordRows(where: string, params: unknown[], period: Comp
             l.rank, l.url, l.checked_at,
             COALESCE(p.rank, o.rank) AS prev_rank, COALESCE(p.checked_at, o.checked_at) AS prev_checked_at, (p.has OR o.has) IS TRUE AS has_prev,
             f.first_checked_at,
-            ${withBest ? 'b.best' : 'NULL::int AS best'}, s.spark
+            ${withBest ? 'b.best, bb.best_before' : 'NULL::int AS best, NULL::int AS best_before'}, s.spark
        FROM rt_keywords k
        JOIN rt_websites w ON w.id = k.website_id
        LEFT JOIN rt_groups g ON g.id = k.group_id
@@ -125,7 +130,8 @@ export async function keywordRows(where: string, params: unknown[], period: Comp
                             AND (lc.at IS NULL OR checked_at >= lc.at)
                           ORDER BY checked_at ASC LIMIT 1) o ON TRUE
        LEFT JOIN LATERAL (SELECT MIN(checked_at) AS first_checked_at FROM rt_checks WHERE keyword_id = k.id) f ON TRUE
-       ${withBest ? 'LEFT JOIN LATERAL (SELECT MIN(rank) AS best FROM rt_checks WHERE keyword_id = k.id) b ON TRUE' : ''}
+       ${withBest ? `LEFT JOIN LATERAL (SELECT MIN(rank) AS best FROM rt_checks WHERE keyword_id = k.id) b ON TRUE
+       LEFT JOIN LATERAL (SELECT MIN(rank) AS best_before FROM rt_checks WHERE keyword_id = k.id AND checked_at < l.checked_at) bb ON TRUE` : ''}
        LEFT JOIN LATERAL (SELECT array_agg(rank ORDER BY checked_at) AS spark FROM
                             (SELECT rank, checked_at FROM rt_checks WHERE keyword_id = k.id ORDER BY checked_at DESC LIMIT ${Math.max(1, Math.min(100, Math.floor(sparkLen)))}) x) s ON TRUE
       WHERE ${where}
@@ -135,14 +141,14 @@ export async function keywordRows(where: string, params: unknown[], period: Comp
 }
 
 function toDto(k: RawKw, ai: Map<string, import('./ai').AiStatus>): KeywordDto {
-  const change = k.has_prev && k.checked_at ? pos(k.prev_rank, k.depth) - pos(k.rank, k.depth) : 0;
+  const change = keywordChange(k);
   return {
     id: k.id, keyword: k.keyword, groupId: k.group_id, groupName: k.group_name, starred: k.starred,
-    rank: k.rank, prevRank: k.prev_rank, hasPrev: !!k.has_prev, change, best: k.best, url: k.url,
-    locationName: k.location_name, locationCode: k.location_code, city: shortCity(k.location_name), device: k.device,
+    rank: k.rank, prevRank: k.prev_rank, hasPrev: !!k.has_prev, change, best: k.best, bestBefore: k.best_before ?? null, url: k.url,
+    locationName: cleanLocationName(k.location_name), locationCode: k.location_code, city: shortCity(k.location_name), device: k.device,
     frequency: k.frequency, depth: k.depth, volume: k.volume, ai: ai.get(k.keyword.toLowerCase()) ?? null,
     checkedAt: k.checked_at ? new Date(k.checked_at).toISOString() : null, nextCheckAt: new Date(k.next_check_at).toISOString(),
-    pending: !!k.pending_provider, error: publicCheckError(k.last_error), spark: k.spark || [],
+    pending: !!k.pending_provider, error: publicCheckError(k.last_error), spark: k.spark || [], stale: isStale(k),
   };
 }
 
@@ -203,19 +209,12 @@ function rollup(rows: RawKw[]) {
   };
 }
 
-/**
- * Limit websites (and their keyword rows) to one brand's domain. `undefined`
- * means no brand scope (all websites); an empty string means the brand has no
- * website yet, so nothing matches.
- */
-function scopeToDomain<S extends { id: string; domain: string }, R extends { website_id: string }>(sites: S[], rows: R[], domain: string | undefined): { sites: S[]; rows: R[] } {
-  if (domain === undefined) return { sites, rows };
-  const kept = sites.filter((s) => !!domain && matchesDomain(s.domain, domain));
-  const ids = new Set(kept.map((s) => s.id));
-  return { sites: kept, rows: rows.filter((r) => ids.has(r.website_id)) };
+/** Limit websites (and their keyword rows) to a brand's websites or a classic ?domain= (see brand-scope.ts). */
+function scopeToDomain<S extends { id: string; domain: string }, R extends { website_id: string }>(sites: S[], rows: R[], filter: SiteFilter): { sites: S[]; rows: R[] } {
+  return filterSites(sites, rows, filter, matchesDomain);
 }
 
-export async function rankSummary(accountId: string, plan: string, period: ComparePeriod, domain?: string): Promise<RankSummary> {
+export async function rankSummary(accountId: string, plan: string, period: ComparePeriod, domain?: SiteFilter): Promise<RankSummary> {
   await ensureRankSchema();
   const [allRows, credits, allSites, allGroups, trend] = await Promise.all([
     keywordRows('w.account_id = $1', [accountId], period, false),
@@ -244,8 +243,9 @@ export async function rankSummary(accountId: string, plan: string, period: Compa
   const prevAvg = avgOf(prevChecked.map((r) => r.prev_rank));
   const last = checked.reduce<Date | null>((m, r) => (!m || (r.checked_at as Date) > m ? (r.checked_at as Date) : m), null);
   const next = rows.reduce<Date | null>((m, r) => (!m || r.next_check_at < m ? r.next_check_at : m), null);
-  const top3 = ranks.filter((r) => r != null && r <= 3).length;
-  const top10 = ranks.filter((r) => r != null && r <= 10).length;
+  const shared = rankStats(rows);
+  const top3 = shared.top3;
+  const top10 = shared.top10;
   const visNow = visibilityOf(ranks);
   const visPrev = visibilityOf(prevChecked.map((r) => r.prev_rank));
   const sovVals = websites.map((w) => w.sov).filter((x): x is number => x != null);
@@ -255,7 +255,7 @@ export async function rankSummary(accountId: string, plan: string, period: Compa
       keywords: rows.length, websites: sites.rows.length, avg: nowAvg, avgChange: nowAvg != null && prevAvg != null ? round1(prevAvg - nowAvg) : 0,
       top3, top3Change: top3 - prevChecked.filter((r) => r.prev_rank != null && r.prev_rank <= 3).length - checked.filter((r) => !r.has_prev && r.rank != null && r.rank <= 3).length,
       top10, top10Change: top10 - prevChecked.filter((r) => r.prev_rank != null && r.prev_rank <= 10).length - checked.filter((r) => !r.has_prev && r.rank != null && r.rank <= 10).length,
-      dropped: prevChecked.filter((r) => r.prev_rank != null && r.rank == null).length,
+      dropped: prevChecked.filter((r) => r.prev_rank != null && r.rank == null && !isStale(r)).length,
       visibility: visNow, visibilityChange: visNow != null && visPrev != null ? round1(visNow - visPrev) : 0,
       sov: sovVals.length ? Math.round(sovVals.reduce((a, x) => a + x, 0) / sovVals.length) : null,
     },
@@ -283,14 +283,7 @@ export async function websiteDetail(accountId: string, websiteId: string, period
   return {
     website: { id: w.rows[0].id, domain: w.rows[0].domain, createdAt: new Date(w.rows[0].created_at).toISOString() },
     groups: groups.rows.map((g) => ({ id: g.id, name: g.name, count: keywords.filter((k) => k.groupId === g.id).length })),
-    stats: {
-      up: keywords.filter((k) => k.change > 0).length,
-      down: keywords.filter((k) => k.change < 0).length,
-      top10: keywords.filter((k) => k.rank != null && k.rank <= 10).length,
-      ranking: keywords.filter((k) => k.rank != null).length,
-      total: keywords.length,
-      nextCheck: next,
-    },
+    stats: { ...rankStats(rows), nextCheck: next },
     keywords,
     sov,
     comparison: comparisonOf(rows, period),
@@ -336,34 +329,44 @@ async function weeklyBands(accountId: string, siteIds: Set<string>): Promise<Ran
   return weeks;
 }
 
-export async function rankOverview(accountId: string, period: ComparePeriod, domain?: string): Promise<RankOverview> {
+export async function rankOverview(accountId: string, period: ComparePeriod, domain?: SiteFilter): Promise<RankOverview> {
   await ensureRankSchema();
   const allRows = await keywordRows('w.account_id = $1', [accountId], period, false);
   const allSites = await pool.query(`SELECT id, domain FROM rt_websites WHERE account_id = $1 ORDER BY domain`, [accountId]);
   const { sites: siteRows, rows } = scopeToDomain(allSites.rows, allRows, domain);
   const sites = { rows: siteRows };
   const sov = await shareOfVoice(accountId, sites.rows.map((s) => s.domain));
-  const moves = rows.filter((r) => r.has_prev && r.checked_at).map((r) => ({
-    keywordId: r.id, websiteId: r.website_id, keyword: r.keyword, domain: r.domain, rank: r.rank, change: pos(r.prev_rank, r.depth) - pos(r.rank, r.depth),
-  }));
+  const moves = rows.map((r) => ({
+    keywordId: r.id, websiteId: r.website_id, keyword: r.keyword, domain: r.domain, rank: r.rank, change: keywordChange(r),
+  })).filter((m) => m.change !== 0);
+  const st = rankStats(rows);
   const sovVals = [...sov.values()];
-  const activity = await pool.query(
-    `SELECT message, kind, created_at FROM rt_alert_log WHERE account_id = $1 ORDER BY created_at DESC LIMIT ${domain === undefined ? 12 : 200}`, [accountId]);
-  // Brand scope: keep only activity that names one of the brand's websites.
-  if (domain !== undefined) {
+  const activity = domain !== undefined && typeof domain !== 'string'
+    // A brand: only activity about keywords of its own websites.
+    ? await pool.query(
+      `SELECT l.message, l.kind, l.created_at FROM rt_alert_log l JOIN rt_keywords k ON k.id = l.keyword_id
+        WHERE l.account_id = $1 AND k.website_id = ANY($2::text[]) ORDER BY l.created_at DESC LIMIT 12`, [accountId, domain.websiteIds])
+    : await pool.query(
+      `SELECT message, kind, created_at FROM rt_alert_log WHERE account_id = $1 ORDER BY created_at DESC LIMIT ${domain === undefined ? 12 : 200}`, [accountId]);
+  // Classic ?domain=: keep only activity that names one of the brand's websites.
+  if (typeof domain === 'string') {
     const names = siteRows.map((x) => String(x.domain).toLowerCase());
     activity.rows = activity.rows.filter((a) => names.some((n) => String(a.message || '').toLowerCase().includes(n))).slice(0, 12);
   }
   return {
     comparison: comparisonOf(rows, period),
     stats: {
-      up: moves.filter((m) => m.change > 0).length,
-      down: moves.filter((m) => m.change < 0).length,
-      upAvg: avgOf(moves.filter((m) => m.change > 0).map((m) => m.change)) ?? 0,
-      downAvg: avgOf(moves.filter((m) => m.change < 0).map((m) => -m.change)) ?? 0,
-      top10: rows.filter((r) => r.rank != null && r.rank <= 10).length,
-      ranking: rows.filter((r) => r.rank != null).length,
-      total: rows.length,
+      up: st.up,
+      down: st.down,
+      upAvg: st.upAvg,
+      downAvg: st.downAvg,
+      top10: st.top10,
+      ranking: st.ranking,
+      total: st.total,
+      top3: st.top3,
+      stale: st.stale,
+      notRanking: st.notRanking,
+      droppedOut: moves.filter((m) => m.change < 0 && m.rank == null).length,
       sov: sovVals.length ? Math.round(sovVals.reduce((s, x) => s + x, 0) / sovVals.length) : null,
     },
     gainers: moves.filter((m) => m.change > 0).sort((a, b) => b.change - a.change).slice(0, 6),

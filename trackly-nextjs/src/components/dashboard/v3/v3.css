@@ -290,6 +290,12 @@ html[data-ui="v3"] body {
 /* ─── Section tabs: quiet underline strip ─── */
 .v3 .v3-tabs-wrap { position: relative; margin: 0 0 28px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--v3-line); }
 .v3 .v3-tabs-wrap::-webkit-scrollbar { display: none; }
+/* Sticky tabs (rank tracking, prompts & answers): pinned under the top bar;
+   the page colour runs to both edges of the content so rows never show
+   through beside the strip. top is 0, not the bar height: .v3-main's top
+   padding already clears the bar and sticky offsets count from inside it
+   (64px here pinned the strip 64px below the bar). */
+.v3 .v3-tabs-sticky { position: sticky; top: 0; z-index: 15; background: var(--v3-bg); box-shadow: 0 0 0 100vmax var(--v3-bg); clip-path: inset(0 -100vmax); }
 .v3 .v3-tabs { display: inline-flex; gap: 24px; }
 .v3 .v3-tab {
   position: relative; display: inline-flex; align-items: center; min-height: 42px; padding: 0 1px;

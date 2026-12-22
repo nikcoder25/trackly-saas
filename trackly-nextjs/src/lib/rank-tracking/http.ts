@@ -8,6 +8,8 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getUserEffectivePlan } from '@/lib/helpers';
 import { ensureRankSchema } from './schema';
 import { normalizeDomain } from './domain';
+import { loadBrandScope, type BrandScope, type SiteFilter } from './brand-scope';
+export type { SiteFilter };
 
 export interface RankCaller { userId: string; accountId: string; email: string; plan: string }
 
@@ -39,4 +41,21 @@ export const strList = (v: unknown, max = 1000) => (Array.isArray(v) ? v.filter(
 export function scopeDomain(request: Request): string | undefined {
   const q = new URL(request.url).searchParams;
   return q.has('domain') ? normalizeDomain(q.get('domain')) : undefined;
+}
+
+/**
+ * The client picked in the sidebar, from `?brand=<id>`: undefined when the
+ * request names none (the whole account, as the classic pages and the MCP
+ * tools ask), a 404 when the brand is not on this account.
+ */
+export async function brandScope(request: Request, c: RankCaller): Promise<BrandScope | undefined | Response> {
+  const id = new URL(request.url).searchParams.get('brand');
+  if (id == null) return undefined;
+  const s = id ? await loadBrandScope(c.accountId, id) : null;
+  return s || Response.json({ error: 'Client not found' }, { status: 404 });
+}
+
+/** The site filter the read queries take: a brand's linked websites, else a `?domain=`, else everything. */
+export function siteFilter(request: Request, scope: BrandScope | undefined): SiteFilter {
+  return scope ? { websiteIds: scope.websiteIds } : scopeDomain(request);
 }
