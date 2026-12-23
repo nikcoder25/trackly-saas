@@ -91,7 +91,7 @@ const faqs = [
   {
     question: 'Do I need an API key?',
     answer:
-      'No, and there is no API key to get — Livesov has no public API yet. The Catch Hook URL is the only credential involved, and it is Zapier\'s, not ours. Treat it as a secret: anyone holding it can post into your Zap.',
+      'Not for this route. The Catch Hook URL is the only credential involved, and it is Zapier\'s, not ours. Treat it as a secret: anyone holding it can post into your Zap. To pull data from a Zap instead, use Webhooks by Zapier with a Livesov API key against the REST API.',
   },
   {
     question: 'Can Zapier write back into Livesov?',
@@ -152,8 +152,9 @@ export default function ZapierIntegrationPage() {
           <Callout title="What this is, precisely" variant="note">
             Zapier&rsquo;s generic <strong>Catch Hook</strong> receiving Livesov&rsquo;s outbound
             webhook — not a published Livesov app in the Zapier directory. Searching Zapier for
-            &quot;Livesov&quot; will not find anything, and there is no API key step, because
-            Livesov has no public API yet. The upside is that it works today. The cost is that you
+            &quot;Livesov&quot; will not find anything, and there is no API key step. To pull
+            data into a Zap, call the <a href="/integrations/api">REST API</a> from Webhooks by
+            Zapier. The upside is that it works today. The cost is that you
             map fields out of the payload yourself instead of picking from named triggers.
           </Callout>
 

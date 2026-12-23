@@ -42,6 +42,8 @@ const CSRF_EXEMPT_PREFIXES = [
   // Authorization header and never reads cookies, so there is no session
   // for a cross-site request to ride. AI clients send no Origin header.
   '/api/mcp',
+  // REST API: the same key-in-header auth as the MCP server, no cookies.
+  '/api/v1/',
   // OAuth endpoints MCP clients call server-to-server (or from their own
   // origin): registration, token exchange and revocation authenticate with
   // codes/tokens in the body and never read cookies. /api/oauth/authorize
