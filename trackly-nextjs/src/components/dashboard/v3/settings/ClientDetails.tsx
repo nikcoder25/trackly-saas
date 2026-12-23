@@ -350,7 +350,7 @@ export default function ClientDetails() {
             </span>
             of answers
           </label>
-          <div className={'st-bar' + (goalBad ? ' warn' : '')} role="img" aria-label={goalNum != null && !goalBad ? `Goal ${goalNum} percent` : 'No goal set'}>
+          <div className={'st-goal-bar' + (goalBad ? ' warn' : '')} role="img" aria-label={goalNum != null && !goalBad ? `Goal ${goalNum} percent` : 'No goal set'}>
             <i style={{ width: `${goalNum != null && !goalBad ? goalNum : 0}%` }} />
           </div>
         </div>

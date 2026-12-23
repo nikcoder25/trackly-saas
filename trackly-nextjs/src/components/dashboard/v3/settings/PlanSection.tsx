@@ -48,6 +48,9 @@ function historyRow(h: Record<string, unknown>): HistoryRow {
 
 function Meter({ label, used, total, testid }: { label: string; used: number; total: number | null; testid: string }) {
   const pct = total ? Math.min(100, Math.round((used / total) * 100)) : 0;
+  // Any use shows at least a 2px sliver, so a small amount never reads as none.
+  const width = used > 0 && total ? `max(2px, ${pct}%)` : `${pct}%`;
+  const said = used > 0 && pct === 0 ? 'less than 1 percent used' : `${pct} percent used`;
   return (
     <div className="st-meter" data-testid={testid}>
       <div className="st-meter-top">
@@ -55,7 +58,7 @@ function Meter({ label, used, total, testid }: { label: string; used: number; to
         <span>{total == null ? `${used.toLocaleString('en-US')} used, no monthly cap` : `${used.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`}</span>
       </div>
       {total != null && (
-        <div className={'st-bar' + (pct >= 90 ? ' warn' : '')} role="img" aria-label={`${label}: ${pct} percent used`}><i style={{ width: `${pct}%` }} /></div>
+        <div className={'st-meter-bar' + (pct >= 90 ? ' warn' : '')} role="img" aria-label={`${label}: ${said}`}><i style={{ width }} /></div>
       )}
     </div>
   );

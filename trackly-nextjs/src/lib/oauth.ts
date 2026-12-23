@@ -295,6 +295,8 @@ export interface ConnectedApp {
   lastUsedAt: string | null;
   /** Host the app's sign-in returns to (from its registered redirect URI), e.g. "claude.ai" or "localhost". Tells two apps with the same name apart. */
   redirectHost: string | null;
+  /** When this app registered with Livesov (oauth_clients.created_at). */
+  registeredAt: string;
 }
 
 /** Host of the first registered redirect URI, or null. */
@@ -310,10 +312,10 @@ export function redirectHostOf(uris: unknown): string | null {
 export async function listConnectedApps(userId: string): Promise<ConnectedApp[]> {
   await ensureOAuthSchema();
   const { rows } = await pool.query(
-    `SELECT t.client_id, c.client_name, c.redirect_uris, MIN(t.created_at) AS connected_at, MAX(t.last_used_at) AS last_used_at
+    `SELECT t.client_id, c.client_name, c.redirect_uris, c.created_at AS registered_at, MIN(t.created_at) AS connected_at, MAX(t.last_used_at) AS last_used_at
        FROM oauth_tokens t JOIN oauth_clients c ON c.client_id = t.client_id
       WHERE t.user_id = $1 AND t.revoked_at IS NULL AND t.expires_at > NOW()
-      GROUP BY t.client_id, c.client_name, c.redirect_uris
+      GROUP BY t.client_id, c.client_name, c.redirect_uris, c.created_at
       ORDER BY MIN(t.created_at) DESC`,
     [userId],
   );
@@ -323,6 +325,7 @@ export async function listConnectedApps(userId: string): Promise<ConnectedApp[]>
     connectedAt: new Date(r.connected_at as string).toISOString(),
     lastUsedAt: r.last_used_at ? new Date(r.last_used_at as string).toISOString() : null,
     redirectHost: redirectHostOf(r.redirect_uris),
+    registeredAt: new Date(r.registered_at as string).toISOString(),
   }));
 }
 
