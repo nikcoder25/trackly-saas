@@ -623,6 +623,16 @@
 .ls-seo-prose a { color: var(--ls-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
 .ls-seo-prose strong { color: var(--ls-ink); }
 
+/* Lists in long-form copy. The Tailwind reset takes the marker off every
+   list, so the prose containers put it back: an accent bullet, and accent
+   numbers in the mono face (the blog post style). A list with its own class
+   or an inline list-style is a designed list and is left alone. */
+.ls :is(.ls-s-prose, .ls-seo-prose, .tool-article-prose, .ls-takeaways, .ls-tpl-method) ul:not([class]) { list-style: disc outside; }
+.ls :is(.ls-s-prose, .ls-seo-prose, .tool-article-prose, .ls-takeaways, .ls-tpl-method) ol:not([class]) { list-style: decimal outside; }
+.ls :is(.ls-s-prose, .ls-seo-prose, .tool-article-prose, .ls-takeaways, .ls-tpl-method) :is(ul, ol):not([class]) > li { padding-left: 4px; }
+.ls :is(.ls-s-prose, .ls-seo-prose, .tool-article-prose, .ls-takeaways, .ls-tpl-method) :is(ul, ol):not([class]) > li::marker { color: var(--ls-accent); }
+.ls :is(.ls-s-prose, .ls-seo-prose, .tool-article-prose, .ls-takeaways, .ls-tpl-method) ol:not([class]) > li::marker { font-family: var(--ls-mono-f); font-size: 0.9em; }
+
 /* Product screenshot frame (matches the home preview frame). */
 .ls-figure { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
 .ls-figure-frame { background: var(--ls-ink); border-radius: 24px; padding: 12px; box-shadow: 0 40px 80px -40px rgba(11, 12, 20, .45); }
