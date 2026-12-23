@@ -21,6 +21,30 @@ export function fmtDay(t: number): string {
 }
 
 /**
+ * Which points get a date under the chart. One label every `every` points
+ * plus the latest, as before, but a date is never printed twice: when two
+ * scans share a day the later label is dropped (or the earlier one, when the
+ * later is the latest point, which always keeps its label). Every point
+ * stays on the line; only the labels are deduped.
+ */
+export function xTickIndexes(times: number[], every: number): number[] {
+  const n = times.length;
+  const step = Math.max(1, Math.floor(every) || 1);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const wanted = (i % step === 0 || i === n - 1) && (i === n - 1 || n - 1 - i >= step);
+    if (!wanted) continue;
+    const prev = out[out.length - 1];
+    if (prev !== undefined && fmtDay(times[prev]) === fmtDay(times[i])) {
+      if (i === n - 1 && out.length > 1) out[out.length - 1] = i;
+      continue;
+    }
+    out.push(i);
+  }
+  return out;
+}
+
+/**
  * "Up 9 points since 13 Dec (24% to 33%)" from the first scan in the range
  * to the latest one. Null with fewer than two scans in the range.
  */

@@ -23,7 +23,7 @@ function LoginForm() {
   const [honeypot, setHoneypot] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, user, loading: authLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const verified = searchParams.get('verified');
@@ -31,6 +31,12 @@ function LoginForm() {
   // which Chrome/Firefox normalise to "//evil.com" on navigation - an
   // open-redirect that also pairs with "javascript:..." tricks.
   const redirect = safeRedirectPath(searchParams.get('redirect'), '/dashboard');
+  // A visitor who reaches /login with a session that is still good (the auth
+  // check above just refreshed it, or another tab did) goes straight to the
+  // page they asked for instead of seeing a sign-in form they do not need.
+  useEffect(() => {
+    if (!authLoading && user) router.replace(redirect);
+  }, [authLoading, user, redirect, router]);
   const googleClientIdRef = useRef<string | null>(null);
   const gsiLoadedRef = useRef(false);
 

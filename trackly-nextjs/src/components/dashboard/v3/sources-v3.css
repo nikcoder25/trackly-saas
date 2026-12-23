@@ -57,8 +57,11 @@
 .v3 .v3-src-mix-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #F1DFA6; font-size: 14px; }
 .v3 .v3-src-mix-list li .v3-src-dom { font-weight: 500; min-width: 0; }
 .v3 .v3-src-mix-list li .v3-num { white-space: nowrap; }
-.v3 .v3-src-mix-see { align-self: flex-start; margin-top: 6px; color: #92400E; text-decoration: underline; min-height: 32px; }
+.v3 .v3-src-mix-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; margin-top: 6px; }
+.v3 .v3-src-mix-see { color: #92400E; text-decoration: underline; min-height: 32px; }
 .v3 .v3-src-mix-see:hover { color: #6B2E05; }
+.v3 .v3-src-mix-more { color: #92400E; font-weight: 600; min-height: 32px; }
+.v3 .v3-src-mix-more:hover { color: #6B2E05; }
 
 /* ─── Chips ─── */
 .v3 .v3-src-chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font: 600 12px/1.2 var(--v3-sans); white-space: nowrap; background: #EEEEF1; color: #4B5563; }

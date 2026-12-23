@@ -578,7 +578,7 @@ export default function ReportsV3() {
               </span>
             </div>
           </div>
-          <Preview d={d} sections={active} />
+          <div className="v3-rep-stage"><Preview d={d} sections={active} /></div>
         </section>
 
         <div className="v3-rep-pair">

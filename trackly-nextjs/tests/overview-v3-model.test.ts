@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  sinceLine, pointsInRange, streakOf, yAxis, cleanDomain, rivalLabel, todaysMoves, listShort, type MoveRec,
+  sinceLine, pointsInRange, streakOf, yAxis, xTickIndexes, fmtDay, cleanDomain, rivalLabel, todaysMoves, listShort, type MoveRec,
 } from '@/components/dashboard/v3/overview-model';
 import { buildFromBrand } from '@/app/dashboard-v2/pages/overview';
 
@@ -97,5 +97,30 @@ describe('Overview data for a scan where two engines failed', () => {
   it('the headline score is named / answers that came back (45 of 100)', () => {
     expect(data.sov).toBe(45);
     expect(data.score).toMatchObject({ found: 45, answered: 100, failed: 40, asked: 140, sov: 45 });
+  });
+});
+
+describe('xTickIndexes', () => {
+  const at = (iso: string) => new Date(iso).getTime();
+  it('prints a date once when two scans share a day', () => {
+    const times = [at('2026-12-18T09:00:00Z'), at('2026-12-20T08:00:00Z'), at('2026-12-20T15:00:00Z'), at('2026-12-22T09:00:00Z')];
+    const idx = xTickIndexes(times, 1);
+    const labels = idx.map(i => fmtDay(times[i]));
+    expect(labels).toEqual(['18 Dec', '20 Dec', '22 Dec']);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+  it('keeps the latest point labelled when it shares a day with the scan before it', () => {
+    const times = [at('2026-12-18T09:00:00Z'), at('2026-12-20T09:00:00Z'), at('2026-12-22T08:00:00Z'), at('2026-12-22T16:00:00Z')];
+    expect(xTickIndexes(times, 1)).toEqual([0, 1, 3]);
+  });
+  it('labels one date when every scan is on the same day', () => {
+    const times = [at('2026-12-22T08:00:00Z'), at('2026-12-22T12:00:00Z'), at('2026-12-22T16:00:00Z')];
+    expect(xTickIndexes(times, 1)).toEqual([0]);
+  });
+  it('is unchanged when every scan is on its own day', () => {
+    const times = [0, 1, 2, 3, 4, 5, 6].map(d => at('2026-12-01T10:00:00Z') + d * 86400_000);
+    expect(xTickIndexes(times, 1)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(xTickIndexes(times, 3)).toEqual([0, 3, 6]);
+    expect(xTickIndexes([at('2026-12-01T10:00:00Z')], 1)).toEqual([0]);
   });
 });

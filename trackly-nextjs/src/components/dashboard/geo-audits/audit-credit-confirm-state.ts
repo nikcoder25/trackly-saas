@@ -8,13 +8,14 @@
  */
 
 import type { CreditStatus } from '@/contexts/CreditsContext';
+import { GEO_AUDIT_PLATFORMS } from '@/lib/geo-audit-platforms';
 
 /** Per-unit cost - same constant the brand-run "Run query" popup
  *  uses (1 credit per LLM call). */
 export const AUDIT_PER_UNIT_COST = 1;
 
-/** Number of platforms hit per audit. v1 spec: all 5 always. */
-export const AUDIT_PLATFORMS_COUNT = 5;
+/** Number of platforms hit per audit: the list the run itself loops over. */
+export const AUDIT_PLATFORMS_COUNT = GEO_AUDIT_PLATFORMS.length;
 
 export interface ComputeAuditCostInput {
   regionsCount: number;

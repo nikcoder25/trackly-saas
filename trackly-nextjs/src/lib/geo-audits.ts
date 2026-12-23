@@ -44,17 +44,13 @@ import { geminiGroundingWithinBudget } from '@/lib/gemini-grounding-budget';
 import { getUserEffectivePlan } from '@/lib/helpers';
 import { buildBrandMatcher, parseResponse } from '@/lib/parser';
 import type { BrandInput } from '@/lib/parser';
+import { GEO_AUDIT_PLATFORMS, type GeoAuditPlatform } from '@/lib/geo-audit-platforms';
 
-// The 5 supported platforms, hard-coded per the v1 spec - every audit
-// runs against all 5 regardless of the user's normal platform mix.
-export const GEO_AUDIT_PLATFORMS = [
-  'ChatGPT',
-  'Perplexity',
-  'Gemini',
-  'Claude',
-  'Grok',
-] as const;
-export type GeoAuditPlatform = typeof GEO_AUDIT_PLATFORMS[number];
+// The supported platforms: every audit runs against all of them regardless
+// of the user's normal platform mix. The list lives in a client-safe module
+// so the dashboard states the same engines and the same credit cost.
+export { GEO_AUDIT_PLATFORMS };
+export type { GeoAuditPlatform };
 
 // Mirrors the PLATFORM_KEY_MAP in brands/[id]/run/route.ts and run-worker.ts.
 // Kept local so a future split of those two doesn't ripple into here.
