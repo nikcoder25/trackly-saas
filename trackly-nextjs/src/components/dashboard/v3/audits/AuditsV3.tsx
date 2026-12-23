@@ -16,6 +16,7 @@ import { useBrands } from '@/contexts/BrandContext';
 import { useCredits } from '@/contexts/CreditsContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { computeAuditCreditState, computeAuditCost } from '@/components/dashboard/geo-audits/audit-credit-confirm-state';
+import { GEO_AUDIT_PLATFORMS } from '@/lib/geo-audit-platforms';
 import NewNapAuditModal from '@/components/dashboard/nap-audits/NapNewAuditModal';
 import {
   shortDate, lastCheckedText, listingStats, fixFirst, linkByDomain, hostKey,
@@ -30,7 +31,7 @@ interface PageData { brandId: string; website: string | null; audits: PageAuditI
 
 type CityStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 interface CityAudit { id: string; regions: string[]; promptsCount: number; status: CityStatus; mentionRate: number | null; createdAt: string; completedAt: string | null; received: number; totalExpected: number }
-interface CityData { brandId: string; audits: CityAudit[]; monthly?: { used: number; limit: number; unlimited: boolean } }
+interface CityData { brandId: string; audits: CityAudit[]; engines?: string[]; monthly?: { used: number; limit: number; unlimited: boolean } }
 
 type NapStatus = 'queued' | 'running' | 'done' | 'failed';
 interface NapAudit {
@@ -139,6 +140,8 @@ function useLegacyChecks(brandId: string | null) {
 
 /* ─────────────────────────── shared parts ─────────────────────────── */
 
+/** "ChatGPT, Gemini and Grok". */
+function listAnd(xs: string[]) { return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`; }
 function plural(n: number, w: string, many?: string) { return `${n.toLocaleString()} ${n === 1 ? w : many || w + 's'}`; }
 
 function ClientChip() {
@@ -468,8 +471,14 @@ export function CityTab() {
 
   if (!brandId) return <div className="av3-page"><Head sub="See what AI answers in each city you serve." /><NoClient /></div>;
 
-  const cost = computeAuditCost({ regionsCount: picked.length, promptsCount: prompts.length });
-  const credit = computeAuditCreditState(status, { regionsCount: picked.length, promptsCount: prompts.length });
+  // The engines this check will ask, from the API (the same list the run and
+  // the credit reservation use). The shared constant covers a response from
+  // before the field existed.
+  const engines = city.data?.engines?.length ? city.data.engines : [...GEO_AUDIT_PLATFORMS];
+  const engineCount = plural(engines.length, 'AI engine');
+  const shape = { regionsCount: picked.length, promptsCount: prompts.length, platformsCount: engines.length };
+  const cost = computeAuditCost(shape);
+  const credit = computeAuditCreditState(status, shape);
   const monthly = city.data?.monthly;
   const monthlyOut = !!monthly && !monthly.unlimited && monthly.used >= monthly.limit;
   const blocked = !picked.length || !prompts.length || credit.blocked || monthlyOut;
@@ -519,7 +528,7 @@ export function CityTab() {
                     <button key={c} type="button" className={'av3-pill' + (picked.includes(c) ? ' on' : '')} aria-pressed={picked.includes(c)} onClick={() => toggle(c)}>{c}</button>
                   ))}
                 </div>
-                <p className="av3-city-p">Asks your {plural(prompts.length, 'tracked question')} in {plural(picked.length, 'city', 'cities')}, on 5 AI engines. Up to {MAX_CITIES} cities.</p>
+                <p className="av3-city-p">Asks your {plural(prompts.length, 'tracked question')} in {plural(picked.length, 'city', 'cities')}, on <span data-testid="city-engines" data-count={engines.length}>{engineCount} ({listAnd(engines)})</span>. Up to {MAX_CITIES} cities.</p>
                 <div className="av3-go av3-go-c">
                   <button type="button" className="v3-btn v3-btn-primary av3-primary" disabled={blocked || busy} onClick={() => setConfirm(true)} data-testid="primary">
                     {busy ? 'Starting…' : 'Run a city check'}
@@ -557,7 +566,8 @@ export function CityTab() {
       {confirm && (
         <Confirm title="Run a city check?" busy={busy} confirmLabel={`Run for ${plural(cost, 'credit')}`} onCancel={() => setConfirm(false)} onConfirm={start}
           body={<>
-            <p><b>{plural(cost, 'credit')}</b>: {plural(picked.length, 'city', 'cities')} × {plural(prompts.length, 'question')} × 5 AI engines.</p>
+            <p><b>{plural(cost, 'credit')}</b>: {plural(picked.length, 'city', 'cities')} × {plural(prompts.length, 'question')} × <span data-testid="city-confirm-engines">{engineCount}</span>.</p>
+            <p className="v3-dim">Engines: {listAnd(engines)}.</p>
             <p>{credit.isUnlimited ? 'Unlimited credits on your plan.' : `${credit.remaining.toLocaleString()} credits left now, ${Math.max(0, credit.remaining - cost).toLocaleString()} after this.`}</p>
             {monthly && !monthly.unlimited && <p>Also uses 1 of your {monthly.limit} city checks this month ({monthly.used} used).</p>}
             <p className="v3-dim">For {selectedBrand?.name}: {picked.join(', ')}.</p>

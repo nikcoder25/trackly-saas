@@ -5,12 +5,15 @@
 import * as React from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { answerState, answerTone, formatShortDate, nameList, quoteFor, toneCounts, PA_TABS } from '@/lib/prompts-answers';
+import { answerState, answerTone, formatShortDate, nameList, quoteFor, pickFeatured, quoteStrength, toneCounts, PA_TABS } from '@/lib/prompts-answers';
 import { EngineIcon } from './EngineIcon';
 import { PageHeader, Seg, SelectBox, TabSkeleton, ErrorCard, EmptyCard, usePaging, Pager, sendJson, useNote, downloadCsv, fileSlug, useClient } from './common';
 import { useAnswers, ScanPicker, ResultChip, ToneDot, Highlighted, type Answer } from './AnswersTab';
 
-/** Best first: recommended, then positive, then neutral; longer quotes after. */
+/** Full sentences before list items and long titles; heading fragments last. */
+const STRENGTH = { full: 0, short: 1, fragment: 2 } as const;
+
+/** Best first: recommended, then positive, then neutral; then full sentences, shorter first. */
 function rank(a: Answer): number {
   const s = answerState(a);
   const t = answerTone(a);
@@ -44,7 +47,7 @@ export default function ProofTab() {
     .filter(a => { const s = answerState(a); return s === 'named' || s === 'recommended'; })
     .map(a => ({ a, quote: quoteFor(a.text, names) }))
     .filter((x): x is { a: Answer; quote: string } => !!x.quote)
-    .sort((x, y) => rank(x.a) - rank(y.a) || x.quote.length - y.quote.length), [answers, names]);
+    .sort((x, y) => rank(x.a) - rank(y.a) || STRENGTH[quoteStrength(x.quote)] - STRENGTH[quoteStrength(y.quote)] || x.quote.length - y.quote.length), [answers, names]);
 
   const shown = React.useMemo(() => {
     const list = named.filter(x => (!engine || x.a.platform === engine) && (!result || (result === 'recommended' ? answerState(x.a) === 'recommended' : true)));
@@ -52,8 +55,12 @@ export default function ProofTab() {
     const seen = new Set<string>();
     return list.filter(x => (seen.has(x.a.query) ? false : (seen.add(x.a.query), true)));
   }, [named, engine, result, view]);
-  const featured = shown[0] || null;
-  const rest = shown.slice(1);
+  // The featured quote is the best full sentence, else the next best quote of
+  // the scan. A fragment under 6 words (a heading such as "Acme Customer
+  // Experience.") is never featured: the card shows its empty state.
+  const featuredAt = React.useMemo(() => pickFeatured(shown.map(x => x.quote)), [shown]);
+  const featured = featuredAt >= 0 ? shown[featuredAt] : null;
+  const rest = React.useMemo(() => shown.filter((_, i) => i !== featuredAt), [shown, featuredAt]);
   const paging = usePaging(rest.length, `${brandId}|${runId}|${engine}|${result}|${view}`);
 
   const tones = React.useMemo(() => toneCounts(answers), [answers]);
@@ -153,10 +160,15 @@ export default function ProofTab() {
             <Seg label="View" value={view} onChange={setView} options={[{ value: 'prompt', label: 'By prompt' }, { value: 'all', label: 'All rows' }]} />
           </div>
 
-          {!featured ? (
+          {shown.length === 0 ? (
             <EmptyCard title="No quotes in this scan" body="No answer in this scan named this client. Pick an earlier scan, or check the Answers tab." />
           ) : (
             <>
+              {!featured ? (
+                <div data-testid="pa-featured-none">
+                  <EmptyCard title="No full quote in this scan" body="The answers in this scan name this client only in a heading or a short label. Open an answer below to read it in full, or pick an earlier scan." />
+                </div>
+              ) : (
               <section className="v3-card pa-featured" aria-label="Featured quote">
                 <div className="pa-featured-q">
                   <span className="pa-kpi-k">Featured quote</span>
@@ -179,10 +191,11 @@ export default function ProofTab() {
                   </div>
                 </div>
               </section>
+              )}
 
               {rest.length > 0 && (
                 <section className="v3-card pa-tcard" aria-labelledby="pa-more-t">
-                  <h2 className="v3-card-title pa-tcard-title" id="pa-more-t">More quotes from this scan</h2>
+                  <h2 className="v3-card-title pa-tcard-title" id="pa-more-t">{featured ? 'More quotes from this scan' : 'Mentions in this scan'}</h2>
                   <table className="v3-table pa-t pa-t-proof">
                     <thead>
                       <tr>

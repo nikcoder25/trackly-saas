@@ -23,7 +23,7 @@ import {
 } from '@/lib/engine-status';
 import {
   type Range, type HistoryPoint, type MoveRec,
-  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, cleanDomain, rivalLabel, todaysMoves, listShort,
+  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, xTickIndexes, cleanDomain, rivalLabel, todaysMoves, listShort,
 } from './overview-model';
 
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
@@ -31,34 +31,6 @@ const QUESTIONS_SHOWN = 7;
 
 function pts(n: number) { return `${n} point${Math.abs(n) === 1 ? '' : 's'}`; }
 function plural(n: number, word: string) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
-
-/* ─────────────────────────── motion ─────────────────────────── */
-
-// The score counts up once per visit, not on every brand switch or re-mount.
-let countedThisVisit = false;
-
-function useCountUp(target: number, ms = 800): number {
-  const [v, setV] = React.useState(() => (countedThisVisit ? target : 0));
-  React.useEffect(() => {
-    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (countedThisVisit || reduced || typeof requestAnimationFrame === 'undefined') {
-      countedThisVisit = true;
-      setV(target);
-      return;
-    }
-    countedThisVisit = true;
-    const start = performance.now();
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / ms);
-      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); setV(target); };
-  }, [target, ms]);
-  return v;
-}
 
 /* ─────────────────────────── small parts ─────────────────────────── */
 
@@ -248,7 +220,6 @@ function HeroCard({
   const [err, setErr] = React.useState<string | null>(null);
   const toGo = Math.max(0, Math.round(goal - sov));
   const streak = streakOf(history);
-  const shown = useCountUp(sov);
 
   const save = async () => {
     const v = Math.round(Number(draft));
@@ -289,7 +260,7 @@ function HeroCard({
           <div className="v3-hero-num">
             {noAnswers
               ? <b className="v3-hero-none" data-testid="v3-hero-score">No answers in this scan</b>
-              : <b aria-label={`${sov}%`} data-testid="v3-hero-score">{shown}<small>%</small></b>}
+              : <b aria-label={`${sov}%`} data-testid="v3-hero-score">{sov}<small>%</small></b>}
             {!noAnswers && <Delta v={delta} first={first} />}
           </div>
           <div className="v3-hero2-lines">
@@ -528,6 +499,8 @@ function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoi
   const lowIdx = n > 2 ? pts0.reduce((b, p, i) => (p.sov < pts0[b].sov ? i : b), 0) : -1;
   const showLow = lowIdx >= 0 && lowIdx < n - 1 && pts0[lowIdx].sov < pts0[n - 1].sov;
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - padL - padR) / 72))));
+  // Two scans on one day share a date: print it once, keep both points.
+  const xTicks = xTickIndexes(pts0.map(p => p.t), labelEvery);
   const isToday = n > 0 && new Date(pts0[n - 1].t).toDateString() === new Date().toDateString();
   const [hover, setHover] = React.useState<number | null>(null);
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -571,9 +544,9 @@ function SovChart({ history, goal, range, setRange, sov }: { history: HistoryPoi
             {showLow && <circle cx={x(lowIdx)} cy={y(pts0[lowIdx].sov)} r={4.5} fill="var(--v3-surface)" stroke="#8A8A9A" strokeWidth={2} />}
             {last && <circle cx={x(n - 1)} cy={y(last.sov)} r={5.5} fill="var(--v3-surface)" stroke="var(--v3-accent)" strokeWidth={3} />}
             {hp && <line x1={x(hover as number)} x2={x(hover as number)} y1={padT} y2={y(0)} stroke="var(--v3-line-btn)" />}
-            {pts0.map((p, i) => (i % labelEvery === 0 || i === n - 1) && (i === n - 1 || n - 1 - i >= labelEvery)
-              ? <text key={`x-${p.t}-${i}`} x={x(i)} y={H - 6} textAnchor={n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="v3-chart-tick">{fmtDay(p.t)}</text>
-              : null)}
+            {xTicks.map(i => (
+              <text key={`x-${pts0[i].t}-${i}`} x={x(i)} y={H - 6} textAnchor={n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} className="v3-chart-tick" data-xtick={fmtDay(pts0[i].t)}>{fmtDay(pts0[i].t)}</text>
+            ))}
           </svg>
           {goal > 0 && <span className="v3-chart-goal" style={{ left: padL + 8, top: y(goal) }}>Goal {goal}%</span>}
           {showLow && <span className="v3-chart-low" style={{ left: x(lowIdx), top: y(pts0[lowIdx].sov) }}>Low {pts0[lowIdx].sov}%</span>}

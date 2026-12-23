@@ -133,23 +133,138 @@ export function clipQuote(text: string, max = 420): string {
   return /[,;:\-–—(]$/.test(s) ? s.replace(/[\s,;:(\-–—]+$/, '') + '…' : s + '.';
 }
 
+/** Lower-case words that mark a real sentence (a verb), not a title or a label. */
+const VERBS = new Set((
+  'is are was were be been being am has have had do does did can could will would should may might must '
+  + 'offers offer provides provide specializes specialize serves serve gets get makes make gives give helps help '
+  + 'earns earn receives receive holds hold comes come says say tells tell mentions mention praises praise '
+  + 'highlights highlight known includes include focuses handles handle delivers deliver responds respond '
+  + 'arrives arrive recommends recommend operates operate brings bring takes take appears appear remains remain '
+  + 'stays stay seems seem describes describe sells sell employs employ boasts maintains maintain stands stand '
+  + 'shows show explains explain keeps keep finds find goes go went came got made gave took said told found '
+  + 'knows know wants want needs need likes like loves love trusts trust chooses choose picks pick calls call '
+  + 'works work runs run uses use fixes fix installs install repairs repair covers cover charges charge '
+  + 'answers answer builds build rates rate ranks rank lists list notes note cites cite names name'
+).split(' '));
+
+/** Small words a title keeps in lower case. */
+const TITLE_SMALL = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'vs', 'with', '&']);
+
+/** Words of a quote: runs that hold a letter or a digit ("-" and "(" alone do not count). */
+export function quoteWords(text: string): string[] {
+  return String(text || '').split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w));
+}
+
+/** Does the text hold a verb? Known verbs, plus lower-case "-ed" and "-ing" forms. */
+function hasVerb(text: string): boolean {
+  return quoteWords(text).some((raw) => {
+    const w = raw.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, '');
+    if (!w) return false;
+    const low = w.toLowerCase();
+    if (VERBS.has(low)) return true;
+    if (/(n['’]t|['’](re|ve|ll))$/.test(low)) return true; // isn't, they're, we've
+    return w === low && low.length >= 5 && /(ed|ing)$/.test(low);
+  });
+}
+
+/** Every word that carries meaning starts with a capital ("Customer Experience And Service Quality"). */
+function isTitleCase(text: string): boolean {
+  const words = quoteWords(text).map(w => w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(w => /[A-Za-z]/.test(w));
+  const big = words.filter(w => !TITLE_SMALL.has(w.toLowerCase()));
+  return big.length > 0 && big.every(w => /^[A-Z]/.test(w));
+}
+
+/**
+ * How good a quote is to show a client:
+ *  - "full": a real sentence (a verb, at least 8 words, not a title, not a label that ends in ":")
+ *  - "short": at least 6 words but not a full sentence (a list item, a long title)
+ *  - "fragment": under 6 words ("Acme Plumbing Customer Experience.")
+ */
+export type QuoteStrength = 'full' | 'short' | 'fragment';
+export const FEATURED_MIN_WORDS = 6;
+const FULL_MIN_WORDS = 8;
+
+export function quoteStrength(quote: string): QuoteStrength {
+  const s = String(quote || '').trim();
+  const n = quoteWords(s).length;
+  if (n < FEATURED_MIN_WORDS) return 'fragment';
+  if (n >= FULL_MIN_WORDS && !/:$/.test(s) && !isTitleCase(s) && hasVerb(s)) return 'full';
+  return 'short';
+}
+
+interface Piece { text: string; heading: boolean; list: boolean }
+
+/** A whole line that is only a markdown heading or one bold run: a title or a label, not a sentence. */
+function isHeadingLine(raw: string): boolean {
+  const line = raw.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').trim();
+  if (/^\s{0,3}#{1,6}\s/.test(raw)) return true;
+  return /^(\*\*|__)[^*_]+(\*\*|__)\s*:?$/.test(line) || /^(\*\*|__)[^*_]+:\s*(\*\*|__)$/.test(line);
+}
+
+/** The sentences of an answer in order, each marked when it came from a heading or a list item. */
+function piecesOf(text: string): Piece[] {
+  const out: Piece[] = [];
+  for (const raw of String(text || '').replace(/\r/g, '').split(/\n+/)) {
+    const plain = plainAnswer(raw);
+    if (!plain) continue;
+    const heading = isHeadingLine(raw);
+    const list = /^\s*(?:[-*+•]|\d+[.)])\s+/.test(raw);
+    if (heading) { out.push({ text: plain, heading, list }); continue; }
+    for (const s of splitSentences(plain)) out.push({ text: s, heading, list });
+  }
+  return out;
+}
+
 /**
  * The sentence of an answer that names the client: what a client should see
- * as the quote. A list item counts as a sentence; a heading line that ends in
- * ":" takes the sentence after it. Null when the answer never names the client.
+ * as the quote.
+ *
+ * Order of choice:
+ *  1. the first full sentence that names the client (a verb, at least 8
+ *     words, not a heading, a title or a list label);
+ *  2. else the first piece that names the client. A list item counts; a line
+ *     that ends in ":" takes the sentence after it, and so does a heading or
+ *     a bold label when a plain sentence follows it.
+ * Null when the answer never names the client.
  */
 export function quoteFor(text: string, names: string[], max = 420): string | null {
-  const plain = plainAnswer(text);
-  if (!plain || !names.length) return null;
-  const re = new RegExp(names.filter(Boolean).map(escapeRe).join('|'), 'i');
-  const pieces = plain.split(/\n+/).flatMap(line => splitSentences(line.trim()));
-  const at = pieces.findIndex(p => re.test(p));
-  if (at < 0) return null;
-  let q = undoubleNames(pieces[at], names);
-  // "Platinum HVAC LLC:" alone says nothing; join the line that follows.
-  if (/:$/.test(q) && pieces[at + 1]) q = `${q} ${undoubleNames(pieces[at + 1], names)}`;
-  q = undoubleNames(q, names);
-  return clipQuote(q, max);
+  const list = names.filter(Boolean);
+  if (!String(text || '').trim() || !list.length) return null;
+  const re = new RegExp(list.map(escapeRe).join('|'), 'i');
+  const pieces = piecesOf(text);
+  const naming = pieces.map((p, i) => ({ p, i })).filter(x => re.test(x.p.text));
+  if (!naming.length) return null;
+
+  const full = naming.find(x => !x.p.heading && quoteStrength(undoubleNames(x.p.text, names)) === 'full');
+  if (full) return clipQuote(undoubleNames(full.p.text, names), max);
+
+  const candidates = naming.map(({ p, i }) => {
+    let q = undoubleNames(p.text, names);
+    const next = pieces[i + 1];
+    // "Platinum HVAC LLC:" alone says nothing; join the line that follows.
+    if (/:$/.test(q) && next) q = `${q} ${undoubleNames(next.text, names)}`;
+    // A heading or bold label ("## Acme Customer Experience"): join the
+    // sentence under it, so the quote says something about the client.
+    else if (p.heading && next && !next.heading && !next.list && quoteWords(next.text).length >= FEATURED_MIN_WORDS) {
+      q = `${q.replace(/[.:]+$/, '')}: ${undoubleNames(next.text, names)}`;
+    }
+    return undoubleNames(q, names);
+  });
+  // Next best: the first one long enough to read as a quote, else the first.
+  const best = candidates.find(q => quoteStrength(q) !== 'fragment') ?? candidates[0];
+  return clipQuote(best, max);
+}
+
+/**
+ * The quote to feature from a list already in best-first order: the first
+ * full sentence, else the first quote of at least 6 words. -1 when every
+ * quote is a fragment, so the page shows its empty state and never a
+ * heading fragment as the featured quote.
+ */
+export function pickFeatured(quotes: string[]): number {
+  const strengths = quotes.map(quoteStrength);
+  const full = strengths.indexOf('full');
+  return full >= 0 ? full : strengths.indexOf('short');
 }
 
 /** A quote stored before this fix (or by another client), repaired for display. */

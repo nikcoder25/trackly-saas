@@ -209,7 +209,7 @@ export function cleanPrompts(input: unknown, existing: string[] = []): { add: st
 
 /** Answer text without Markdown marks or [n] citation markers. */
 // Plain text and quotes live in lib/quote (shared with reports).
-export { plainAnswer, quoteFor } from './quote';
+export { plainAnswer, quoteFor, pickFeatured, quoteStrength } from './quote';
 
 function escapeRe(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 

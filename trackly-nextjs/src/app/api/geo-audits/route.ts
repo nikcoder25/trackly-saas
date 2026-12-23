@@ -133,6 +133,9 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({
       audits,
       brandId,
+      // The engines a city check asks (the list the run and the credit
+      // reservation use), so the page never states a fixed number.
+      engines: [...GEO_AUDIT_PLATFORMS],
       monthly: { used: Number(usedRes.rows[0]?.used) || 0, limit, unlimited: plan === 'owner' },
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

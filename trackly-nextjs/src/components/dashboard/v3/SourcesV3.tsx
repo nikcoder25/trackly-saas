@@ -221,9 +221,18 @@ function TopPlaces({ report, onAdded }: { report: Report; onAdded: () => void })
   );
 }
 
+/** Sites the mix-up card lists before "Show N more". */
+export const MIXUP_SHOWN = 5;
+
 function MixupCallout({ report, onSee }: { report: Report; onSee: () => void }) {
   // The name word as the client writes it ("Platinum" from "Platinum HVAC LLC").
   const word = report.brandName.split(/\s+/).filter(w => w.length > 1 && report.nameWord.includes(w.toLowerCase().replace(/[^a-z0-9]/g, ''))).join(' ');
+  // A client with a common name can match 10 or more sites: list the top 5
+  // so the card stays near the height of the card beside it.
+  const [all, setAll] = React.useState(false);
+  const more = report.mixups.length - MIXUP_SHOWN;
+  const rows = all || more <= 0 ? report.mixups : report.mixups.slice(0, MIXUP_SHOWN);
+  const listId = React.useId();
   return (
     <section className="v3-src-mix v3-rise" aria-labelledby="v3-src-mix-t" data-testid="mixup">
       <div className="v3-src-mix-head">
@@ -231,12 +240,19 @@ function MixupCallout({ report, onSee }: { report: Report; onSee: () => void }) 
         <h2 id="v3-src-mix-t" className="v3-card-title">AI may mix you up with other {word ? `${word} ` : ''}firms</h2>
       </div>
       <p className="v3-src-mix-sub">These cited sites share your name but are not your site.</p>
-      <ul className="v3-src-mix-list">
-        {report.mixups.map(m => (
+      <ul className="v3-src-mix-list" id={listId}>
+        {rows.map(m => (
           <li key={m.site}><span className="v3-src-dom">{m.site}</span><span className="v3-num"><b>{m.cites.toLocaleString('en-US')}</b> {m.cites === 1 ? 'cite' : 'cites'}</span></li>
         ))}
       </ul>
-      <button type="button" className="v3-link-btn v3-src-mix-see" onClick={onSee}>See the answers</button>
+      <div className="v3-src-mix-foot">
+        {more > 0 && (
+          <button type="button" className="v3-link-btn v3-src-mix-more" aria-expanded={all} aria-controls={listId} onClick={() => setAll(v => !v)} data-testid="mixup-more">
+            {all ? 'Show less' : `Show ${more} more`}
+          </button>
+        )}
+        <button type="button" className="v3-link-btn v3-src-mix-see" onClick={onSee}>See the answers</button>
+      </div>
     </section>
   );
 }
@@ -517,7 +533,7 @@ export default function SourcesV3() {
       {(report.directories.length > 0 || report.mixups.length > 0) && (
         <div className="v3-src-pair">
           {report.directories.length > 0 && <TopPlaces report={report} onAdded={() => setReload(n => n + 1)} />}
-          {report.mixups.length > 0 && <MixupCallout report={report} onSee={seeAnswers} />}
+          {report.mixups.length > 0 && <MixupCallout key={report.brandId} report={report} onSee={seeAnswers} />}
         </div>
       )}
       <AllSources key={key} report={report} mixOnly={mixOnly} setMixOnly={setMixOnly} cache={cache} tableRef={tableRef} />

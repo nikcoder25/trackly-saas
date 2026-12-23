@@ -10,8 +10,13 @@
 .v3 .v3-rep-lede { margin: 0; color: var(--v3-text-2); font-size: 14.5px; }
 
 /* ─── Hero ─── */
-.v3 .v3-rep-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 40px; padding: 28px 32px; }
-.v3 .v3-rep-hero-copy { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+/* The copy keeps its own width and the PDF preview sits on a soft stage that
+   takes the rest of the card. Before, the copy grew to fill the card and
+   pushed the small preview to the far edge, which left about 500px of
+   nothing between them at 1440. */
+.v3 .v3-rep-hero { display: flex; flex-wrap: wrap; align-items: stretch; gap: 24px 40px; padding: 28px 32px; }
+.v3 .v3-rep-hero-copy { flex: 0 1 auto; max-width: 560px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; }
+.v3 .v3-rep-stage { flex: 1 1 300px; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 30px 24px 24px; border-radius: 14px; background: var(--v3-subtle); }
 .v3 .v3-rep-hero-h { margin: 0; font: 700 24px/1.2 var(--v3-display); letter-spacing: -0.02em; color: var(--v3-ink); }
 .v3 .v3-rep-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 17px; line-height: 1.45; color: var(--v3-ink); }
 .v3 .v3-rep-line strong { font-weight: 700; }
@@ -48,7 +53,9 @@
 @keyframes v3-rep-grow { from { transform: scaleY(0); } to { transform: none; } }
 
 /* ─── What goes in + schedule ─── */
-.v3 .v3-rep-pair { display: flex; flex-wrap: wrap; align-items: stretch; gap: 16px; }
+/* Each card is as tall as its content: stretching the schedule card to the
+   height of the section list left a dead gap above "Save schedule". */
+.v3 .v3-rep-pair { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 .v3 .v3-rep-what { flex: 1 1 380px; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; }
 .v3 .v3-rep-what-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; }
 .v3 .v3-rep-tg { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--v3-line-soft); font-size: 14px; font-weight: 500; }
@@ -78,7 +85,7 @@
 .v3 .v3-rep-field input:focus { outline: 3px solid var(--v3-accent-ring); outline-offset: 0; border-color: var(--v3-accent); background: #fff; }
 .v3 .v3-rep-hint { margin: -6px 0 0; font-size: 12px; color: var(--v3-text-3); }
 .v3 .v3-rep-err { margin: 0; font-size: 13px; color: var(--v3-bad); }
-.v3 .v3-rep-auto-f { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: auto; }
+.v3 .v3-rep-auto-f { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; }
 
 /* ─── Past reports ─── */
 .v3 .v3-rep-past { padding: 0; }
@@ -146,6 +153,8 @@
 /* ─── Phone ─── */
 @media (max-width: 640px) {
   .v3 .v3-rep-hero { padding: 20px; gap: 20px; }
+  .v3 .v3-rep-hero-copy { flex: 1 1 100%; max-width: none; }
+  .v3 .v3-rep-stage { flex-basis: 100%; padding: 26px 16px 16px; }
   .v3 .v3-rep-preview { width: 100%; }
   .v3 .v3-rep-what, .v3 .v3-rep-auto { padding: 18px; flex-basis: 100%; }
   .v3 .v3-rep-main { width: 100%; justify-content: center; }
