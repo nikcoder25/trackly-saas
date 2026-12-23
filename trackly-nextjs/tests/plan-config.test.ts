@@ -37,18 +37,18 @@ describe('PLAN_CREDITS', () => {
       brandsCap: 3,
     });
     expect(PLAN_CREDITS.pro).toMatchObject({
-      monthlyCredits: 2500,
+      monthlyCredits: 5000,
       manualDailyCap: 50,
       cooldownSeconds: 60,
       maxPlatforms: 3,
-      trackedPromptsPerAccount: 25,
+      trackedPromptsPerAccount: 30,
       modelTier: 'economy',
       scheduledRuns: true,
       autoRunFrequency: 'daily',
       brandsCap: 9999,
     });
     expect(PLAN_CREDITS.agency).toMatchObject({
-      monthlyCredits: 8000,
+      monthlyCredits: 16000,
       manualDailyCap: 9999,
       cooldownSeconds: 30,
       // Livesov supports 5 AI platforms (ChatGPT, Perplexity, Claude,
@@ -56,7 +56,7 @@ describe('PLAN_CREDITS', () => {
       // to 5 to match reality - see PR "chore(pre-launch): platform
       // count copy".
       maxPlatforms: 5,
-      trackedPromptsPerAccount: 100,
+      trackedPromptsPerAccount: 400,
       modelTier: 'premium',
       autoRunFrequency: 'daily',
       brandsCap: 9999,

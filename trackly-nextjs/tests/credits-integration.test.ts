@@ -63,7 +63,7 @@ describe('/api/queries/run - happy path (manual)', () => {
     const res = await reserveCredits('u1', 'pro', 5, 'manual');
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.remaining).toBe(2500 - 15);
+      expect(res.remaining).toBe(5000 - 15);
       expect(res.manualRemainingToday).toBe(50 - 7);
     }
   });
@@ -75,7 +75,7 @@ describe('/api/queries/run - out of credits', () => {
       if (sql.includes('CREATE TABLE')) return { rows: [] };
       if (sql.includes('INSERT INTO usage_counters')) {
         return { rows: [{
-          user_id: 'u1', monthly_used: 2500, manual_daily_used: 5,
+          user_id: 'u1', monthly_used: 5000, manual_daily_used: 5,
           period_month: currentMonthStart().toISOString().slice(0, 10),
           daily_date: currentDayUtc(),
           last_low_balance_notify_at: null, last_reset_notify_at: null,
@@ -92,7 +92,7 @@ describe('/api/queries/run - out of credits', () => {
       expect(translateReservation(res.code)).toBe(402);
       // The route copies these fields onto the JSON body verbatim.
       expect(res.remaining).toBe(0);
-      expect(res.monthlyCap).toBe(2500);
+      expect(res.monthlyCap).toBe(5000);
       expect(typeof res.nextResetAt).toBe('string');
     }
   });

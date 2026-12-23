@@ -23,7 +23,9 @@ import { FeatureIcon, type FeatureIconName } from '@/components/site/FeatureIcon
 const ENGINES = [
   { name: 'ChatGPT', pct: 46 },
   { name: 'Claude', pct: 38 },
+  { name: 'Google AI Overview', pct: 35 },
   { name: 'Gemini', pct: 31 },
+  { name: 'Google AI Mode', pct: 27 },
   { name: 'Perplexity', pct: 24 },
   { name: 'Grok', pct: 18 },
 ];
@@ -57,7 +59,7 @@ function Hero() {
           <div className="lh-pill"><span aria-hidden="true" />Live share of voice for AI search</div>
           <h1 className="lh-h1">AI visibility tracker for <span className="lh-em">agencies.</span></h1>
           <p className="lh-lead">
-            Livesov tracks how ChatGPT, Claude, Gemini, Perplexity and Grok answer local buyers&apos; questions, and shows whether each client is mentioned, recommended or ignored. Google rankings by city come with it.
+            Livesov tracks how Google AI Overviews, AI Mode, ChatGPT, Claude, Gemini, Perplexity and Grok answer local buyers&apos; questions, and shows whether each client is mentioned, recommended or ignored. Google rankings by city come with it.
           </p>
           <div className="lh-cta-row">
             <Link href="/geo-audit" className="ls-btn ls-btn-pri lh-btn-lg lh-lift">Run my free audit<Arrow /></Link>
@@ -69,7 +71,7 @@ function Hero() {
         <div className="lh-preview" data-testid="home-preview" role="img" aria-label="Livesov dashboard for a local plumbing client: brand health, share of voice by engine and latest AI mentions">
           <div className="lh-preview-top">
             <div className="lh-preview-ws">Acme Plumbing · Austin, TX</div>
-            <div className="lh-preview-chips"><span>Last 30 days</span><span>5 engines</span></div>
+            <div className="lh-preview-chips"><span>Last 30 days</span><span>7 engines</span></div>
           </div>
           <div className="lh-preview-row">
             <div className="lh-health">
@@ -142,14 +144,14 @@ function Problem() {
         <div className="lh-vs-card new">
           <h3>With Livesov</h3>
           <ul>
-            {['Up to five AI engines, on a schedule', 'Share of voice and sentiment', 'Natural language buyer prompts', 'Cited sources and hallucination flags'].map((t) => <li key={t}><Check size={20} />{t}</li>)}
+            {['Seven AI engines, including Google AI Overviews and AI Mode', 'Fixes shipped for you, not just reports', 'Share of voice and sentiment', 'Natural language buyer prompts', 'Cited sources and hallucination flags'].map((t) => <li key={t}><Check size={20} />{t}</li>)}
           </ul>
         </div>
       </div>
       <div className="lh-stats">
         <div className="ls-topline"><span className="lh-stat-v">By city</span><span className="lh-body">Google rankings checked from each town a client serves</span></div>
         <div className="ls-topline"><span className="lh-stat-v">$19</span><span className="lh-body">a month to start, no SEO suite or add-on needed</span></div>
-        <div className="ls-topline"><span className="lh-stat-v">5</span><span className="lh-body">AI engines you can query on a schedule</span></div>
+        <div className="ls-topline"><span className="lh-stat-v">7</span><span className="lh-body">AI engines you can query on a schedule, Google AI included</span></div>
       </div>
     </section>
   );
@@ -218,9 +220,9 @@ function Compare() {
   // Generic columns on purpose: this page names no competitor.
   const rows = [
     { k: 'Google rankings', a: 'Yes, by city', b: 'Yes', c: 'Yes' },
-    { k: 'AI answer tracking', a: 'Up to five engines', b: 'Paid add-on', c: 'No' },
+    { k: 'AI answer tracking', a: 'Seven engines, incl. Google AI', b: 'Paid add-on', c: 'No' },
     { k: 'AI share of voice', a: 'Yes', b: 'With add-on', c: 'No' },
-    { k: 'Sentiment', a: 'Yes', b: 'Rarely', c: 'No' },
+    { k: 'Sentiment', a: 'Yes', b: 'With add-on', c: 'No' },
     { k: 'Hallucination detection', a: 'Yes', b: 'No', c: 'No' },
     { k: 'Cited source attribution', a: 'Yes', b: 'With add-on', c: 'No' },
     { k: 'Client PDF reports', a: 'Yes', b: 'Yes', c: 'Some' },
@@ -263,7 +265,7 @@ function Compare() {
 /* ─── Who it's for ─── */
 function UseCases() {
   const cards = [
-    { t: 'Local SEO agencies', d: 'Client ready PDF reports, multi brand workspaces and bulk audits. 100 tracked prompts per Agency workspace.', ic: <><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20" /></> },
+    { t: 'Local SEO agencies', d: 'Client ready PDF reports, multi brand workspaces and bulk audits. 400 tracked prompts per Agency workspace.', ic: <><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20" /></> },
     { t: 'Home service marketers', d: 'Plumbing, HVAC and roofing clients. Track emergency and near me prompts in every city they serve.', ic: <><path d="M3 11l9-8 9 8" /><path d="M5 10v11h14V10" /><path d="M10 21v-6h4v6" /></> },
     { t: 'Dental and medical marketers', d: 'See which practices AI recommends for each treatment, and catch wrong hours or phone numbers.', ic: <><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" /></> },
     { t: 'Local business owners', d: 'No SEO background needed. Add your service and city, and see who AI names instead of you.', ic: <><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" /><path d="M4.5 12v9h15v-9" /><path d="M10 21v-5h4v5" /></> },
@@ -308,7 +310,7 @@ function Pricing() {
   const tiers = PRICING_PLANS.filter((p) => p.name !== 'Free').map((p) => ({
     k: p.name,
     price: p.price,
-    // headline is "8,000 AI credits/month" - the card renders the unit itself.
+    // headline is "16,000 AI credits/month" - the card renders the unit itself.
     credits: p.headline.replace(/\s*AI credits\/month\s*$/i, ''),
     f: [...p.features].sort((a, b) => featureRank(a) - featureRank(b)).map(splitNote),
     pop: !!p.featured,

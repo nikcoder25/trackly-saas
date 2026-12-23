@@ -80,7 +80,7 @@ const modelTierLabel = (t: Tier) => {
 };
 const platformsLabel = (t: Tier) => {
   const n = PLAN_CREDITS[t].maxPlatforms;
-  return n >= 5 ? `${n} (all)` : String(n);
+  return n >= 5 ? 'All 7' : `${n} of 5 + both Google AI`;
 };
 const manualCapLabel = (t: Tier) => {
   const n = PLAN_CREDITS[t].manualDailyCap;
@@ -139,7 +139,7 @@ const COMPARISON_ROWS: Array<{
     },
   },
   {
-    feature: 'AI platforms (active)',
+    feature: 'AI engines (Google AI Overview & AI Mode on every plan)',
     values: {
       starter: platformsLabel('starter'),
       pro: platformsLabel('pro'),
@@ -326,7 +326,7 @@ const FAQ = [
   },
   {
     q: 'Which AI platforms are included in my plan?',
-    a: `We support 5 AI platforms: ChatGPT, Perplexity, Claude, Gemini and Grok. Free and Starter let you pick any ${PLAN_CREDITS.starter.maxPlatforms}, Pro lets you pick any ${PLAN_CREDITS.pro.maxPlatforms}, and Agency includes all ${PLAN_CREDITS.agency.maxPlatforms}. You choose them per brand in Brand Setup and can change them at any time.`,
+    a: `We track 7 AI engines: Google AI Overview, Google AI Mode, ChatGPT, Perplexity, Claude, Gemini and Grok. Both Google engines are on every plan and do not count toward your chatbot limit. For the 5 AI chatbots, Free and Starter let you pick any ${PLAN_CREDITS.starter.maxPlatforms}, Pro lets you pick any ${PLAN_CREDITS.pro.maxPlatforms}, and Agency includes all ${PLAN_CREDITS.agency.maxPlatforms}. You choose them per brand in Brand Setup and can change them at any time.`,
   },
   {
     q: 'What is one AI credit?',
@@ -342,7 +342,7 @@ const FAQ = [
   },
   {
     q: 'Is there a free trial?',
-    a: `Yes. Every paid plan starts with a 7-day free trial - no credit card required. You get ${PLAN_CREDITS.trial.monthlyCredits.toLocaleString()} credits (scans), all 5 AI platforms, 30 tracked prompts (account-wide) and ${RANK_CREDITS_BY_PLAN.trial.toLocaleString('en-US')} Google rank tracking credits to evaluate the product.`,
+    a: `Yes. Every paid plan starts with a 7-day free trial - no credit card required. You get ${PLAN_CREDITS.trial.monthlyCredits.toLocaleString()} credits (scans), all 7 AI engines, 30 tracked prompts (account-wide) and ${RANK_CREDITS_BY_PLAN.trial.toLocaleString('en-US')} Google rank tracking credits to evaluate the product.`,
   },
   {
     q: 'Can I cancel anytime?',
@@ -656,7 +656,7 @@ export default function PricingPage() {
             </tbody>
           </table>
         </div>
-        <p className="ls-note">Ahrefs Brand Radar and the Semrush AI Toolkit track AI answers as paid add-ons on top of the base plan. Check their current engine list before comparing.</p>
+        <p className="ls-note">Ahrefs Brand Radar and the Semrush AI Toolkit track AI answers as paid add-ons on top of the base plan, and both only report. Livesov also ships the fixes, includes a 7-day free trial and charges nothing per seat. Check their current engine list before comparing.</p>
       </section>
 
       {/* ── FAQ ──────────────────────────────────── */}

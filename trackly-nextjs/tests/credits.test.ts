@@ -94,9 +94,9 @@ describe('reserveCredits - manual', () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.reserved).toBe(10);
-      expect(res.remaining).toBe(2500 - 110);
+      expect(res.remaining).toBe(5000 - 110);
       expect(res.manualRemainingToday).toBe(50 - 15);
-      expect(res.monthlyCap).toBe(2500);
+      expect(res.monthlyCap).toBe(5000);
       expect(res.manualDailyCap).toBe(50);
     }
   });
@@ -106,7 +106,7 @@ describe('reserveCredits - manual', () => {
       if (sql.includes('CREATE TABLE')) return { rows: [] };
       if (sql.includes('INSERT INTO usage_counters')) {
         return { rows: [{
-          user_id: 'u1', monthly_used: 2495, manual_daily_used: 5,
+          user_id: 'u1', monthly_used: 4995, manual_daily_used: 5,
           period_month: currentMonthStart().toISOString().slice(0, 10),
           daily_date: currentDayUtc(),
           last_low_balance_notify_at: null, last_reset_notify_at: null,
@@ -116,12 +116,12 @@ describe('reserveCredits - manual', () => {
       if (sql.startsWith('UPDATE usage_counters')) return { rows: [] };
       return { rows: [] };
     });
-    // Pro plan has monthlyCredits=2500; 2495 + 10 = 2505 > 2500.
+    // Pro plan has monthlyCredits=5000; 4995 + 10 = 5005 > 5000.
     const res = await reserveCredits('u1', 'pro', 10, 'manual');
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.code).toBe('monthly_exhausted');
-      expect(res.remaining).toBe(2500 - 2495);
+      expect(res.remaining).toBe(5000 - 4995);
     }
   });
 
@@ -353,7 +353,7 @@ describe('getCreditStatus', () => {
       if (sql.includes('CREATE TABLE')) return { rows: [] };
       if (sql.includes('INSERT INTO usage_counters')) {
         return { rows: [{
-          user_id: 'u1', monthly_used: 2400, manual_daily_used: 40,
+          user_id: 'u1', monthly_used: 4900, manual_daily_used: 40,
           period_month: currentMonthStart().toISOString().slice(0, 10),
           daily_date: currentDayUtc(),
           last_low_balance_notify_at: null, last_reset_notify_at: null,
@@ -365,12 +365,12 @@ describe('getCreditStatus', () => {
     const status = await getCreditStatus('u1', 'pro');
     expect(status.plan).toBe('pro');
     expect(status.label).toBe('Pro');
-    expect(status.monthlyCap).toBe(2500);
+    expect(status.monthlyCap).toBe(5000);
     expect(status.remaining).toBe(100);
     expect(status.manualRemainingToday).toBe(10);
     expect(status.manualDailyCap).toBe(50);
     expect(status.modelTier).toBe('economy');
-    // 100/2500 = 4% < 20% => low.
+    // 100/5000 = 2% < 20% => low.
     expect(status.lowBalance).toBe(true);
   });
 
@@ -389,9 +389,9 @@ describe('getCreditStatus', () => {
       return { rows: [] };
     });
     const status = await getCreditStatus('u1', 'pro');
-    // 2000/2500 remaining = 80% - not low.
+    // 4500/5000 remaining = 90% - not low.
     expect(status.lowBalance).toBe(false);
-    expect(status.remaining).toBe(2000);
+    expect(status.remaining).toBe(4500);
   });
 });
 

@@ -1,5 +1,32 @@
 # Unit economics and pricing
 
+## December 2026 update: Gemini via Litescrape, Google AI engines
+
+Gemini visibility answers now go to consumer Gemini through Litescrape at
+$0.00015 a call (`LITESCRAPE_CALL_USD` in `src/lib/litescrape.ts`). Grounded
+API calls at $0.035 are only the fallback when Litescrape fails or is off
+(`GEMINI_VIA_LITESCRAPE=false`). Google AI Overview and Google AI Mode are read
+through Litescrape at the same $0.00015 and do not count toward a plan's
+platform limit (`capPlatformsForPlan` in `src/lib/constants.ts`).
+
+Updated per-call costs (Perplexity includes its $0.005 request fee):
+
+| Engine | Per call |
+|---|---|
+| Grok | $0.00045 |
+| ChatGPT | ≈$0.0010 |
+| Claude | ≈$0.0042 |
+| Perplexity (sonar) | ≈$0.006 |
+| Gemini (Litescrape) | $0.00015 |
+| Google AI Overview | $0.00015 |
+| Google AI Mode | $0.00015 |
+
+Average across the five chatbots is about $0.0024 a call, so one AI credit
+costs roughly $0.002 to $0.0025. December 2026 limits: Pro 5,000 credits
+and 30 prompts (≈ $12 at full use), Agency 16,000 credits and 400 prompts
+(≈ $38 at full use). The $200 monthly tenant cost cap is well above both. The sections below are the August model with grounded
+Gemini at $0.035 and are kept for history.
+
 Measured 2026-08-15. This is the reference for "what does a customer actually
 cost us" and "what should we charge". Re-derive it whenever model pricing,
 default models, or plan limits change — every number below is computed from
