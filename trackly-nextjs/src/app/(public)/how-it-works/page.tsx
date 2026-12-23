@@ -205,7 +205,7 @@ export default function HowItWorksPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'AI platforms covered' },
+            { value: '7', label: 'AI engines covered' },
             { value: '15+', label: 'AI models monitored' },
             { value: '3–10×', label: 'Runs per prompt, per cycle' },
             { value: '24/7', label: 'Automated coverage' },

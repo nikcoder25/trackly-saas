@@ -59,7 +59,7 @@ export const NIK: Author = {
     'He writes here about AI search, generative engine optimization, and the measurement problems that come with both - including the parts the category tends to oversell.',
   ],
   credentials: [
-    'Founder and builder of Livesov, an AI visibility tracker covering five LLMs',
+    'Founder and builder of Livesov, an AI visibility tracker covering seven AI engines',
     'Works hands-on in the product daily - every Livesov capability cited in these articles is reproducible on a free trial',
     'Publishes the methodology behind every competitor comparison, including where rivals are the better choice',
   ],

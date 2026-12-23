@@ -16,14 +16,14 @@ import {
 export const metadata: Metadata = {
   title: 'AI Visibility Report Template (Free Download) | Livesov',
   description:
-    'Free AI visibility report template for monthly reviews. Covers mention rate, citation share, sentiment and rank across five AI engines. Get your copy.',
+    'Free AI visibility report template for monthly reviews. Covers mention rate, citation share, sentiment and rank across seven AI engines. Get your copy.',
   keywords:
     'ai visibility report template, ai visibility template, geo report template, llm seo report template, chatgpt mention report, ai search report template',
   alternates: { canonical: '/resources/ai-visibility-report-template' },
   openGraph: {
     title: 'AI Visibility Report Template - Free Download',
     description:
-      'Board-ready monthly report covering mention rate, citation share, sentiment, and rank across all five major LLMs.',
+      'Board-ready monthly report covering mention rate, citation share, sentiment, and rank across all seven AI engines.',
     url: 'https://livesov.com/resources/ai-visibility-report-template',
     siteName: 'Livesov',
     type: 'article',

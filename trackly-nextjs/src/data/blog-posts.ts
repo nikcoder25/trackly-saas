@@ -656,7 +656,7 @@ This is the 2025 call I scored **partial**, re-bet with a tighter threshold.
 
 ## What to do with the rest of 2026
 
-1. **Baseline honestly** across all five engines with repeated sampling. One spot check is a coin flip.
+1. **Baseline honestly** across every engine with repeated sampling. One spot check is a coin flip.
 2. **Audit your third-party surface first** - review platforms and community. Predictions 1 and 2 say that is where the leverage is, and it is not on your own site.
 3. **Separate grounded from ungrounded** in your reporting, per prediction 3.
 4. **Fight for the lead slot, not just a mention,** per prediction 4.
@@ -736,11 +736,11 @@ Before the list, here is the buyer's checklist. The best brand visibility monito
 
 ### 1. Livesov - best overall AI visibility tracker
 
-Livesov tracks your brand across all five major AI platforms - ChatGPT, Perplexity, Claude, Gemini, and Grok - from a single dashboard. It runs your buyer-intent prompts on a schedule, records whether your brand is mentioned, captures the full ranked citation list where the platform exposes one, scores sentiment, and benchmarks up to 20 competitor domains side by side.
+Livesov tracks your brand across all seven AI engines - ChatGPT, Perplexity, Claude, Gemini, Grok, Google AI Overview and Google AI Mode - from a single dashboard. It runs your buyer-intent prompts on a schedule, records whether your brand is mentioned, captures the full ranked citation list where the platform exposes one, scores sentiment, and benchmarks up to 20 competitor domains side by side.
 
 **Why it ranks first:**
 
-- **Widest platform coverage** with one blended share-of-voice score across all five engines.
+- **Widest platform coverage** with one blended share-of-voice score across all seven engines.
 - **Full citation capture** on Perplexity and ChatGPT Search, so you see exactly which pages win. See [Perplexity brand tracking](/perplexity-rank-tracker) and [ChatGPT brand tracking](/chatgpt-rank-tracker).
 - **Evidence export** to CSV and PDF for client and stakeholder reporting.
 - **Fastest setup** - you can go from signup to a live citation map in under five minutes, with a [7-day free trial and no credit card](/signup).
@@ -795,7 +795,7 @@ Yes. This is a common question, and the answer is a clear yes - the tools above 
 
 ### What is the best AI brand monitoring tool?
 
-For most teams, Livesov is the best all-round choice because it covers all five major AI platforms, captures full citations, benchmarks competitors, and exports evidence - with a 7-day free trial and no card. Enterprises with an analyst-led process may also evaluate Profound.
+For most teams, Livesov is the best all-round choice because it covers all seven AI engines, captures full citations, benchmarks competitors, and exports evidence - with a 7-day free trial and no card. Enterprises with an analyst-led process may also evaluate Profound.
 
 ### How much do AI brand monitoring tools cost?
 
@@ -807,7 +807,7 @@ You can start for free. Run a [free GEO audit](/geo-audit) for an instant snapsh
 
 ### Which AI platforms should I monitor?
 
-At minimum ChatGPT and Perplexity, since that is where most buying research happens. Ideally all five - ChatGPT, Perplexity, Claude, Gemini, and Grok - because your share of voice varies a lot by platform.
+At minimum ChatGPT and Perplexity, since that is where most buying research happens. Ideally all seven - ChatGPT, Perplexity, Claude, Gemini, Grok, Google AI Overview and Google AI Mode - because your share of voice varies a lot by platform.
 
 ## The bottom line
 
@@ -891,7 +891,7 @@ If ChatGPT sometimes mentions you but you want to rank higher - named first, rec
 
 ## How ranking on ChatGPT fits the bigger GEO picture
 
-Ranking on ChatGPT is one pillar of a broader [generative engine optimization](/geo-optimization) strategy. The same authority-and-structure work lifts you on Perplexity, Gemini, Claude, and Grok too - which is why most teams track [all five platforms](/blog/how-to-track-brand-across-ai-platforms) rather than optimizing for ChatGPT in isolation.
+Ranking on ChatGPT is one pillar of a broader [generative engine optimization](/geo-optimization) strategy. The same authority-and-structure work lifts you on Perplexity, Gemini, Claude, and Grok too - which is why most teams track [all seven engines](/blog/how-to-track-brand-across-ai-platforms) rather than optimizing for ChatGPT in isolation.
 
 ## Frequently asked questions
 
@@ -973,7 +973,7 @@ You do not need a big project to begin:
 
 - **Get a baseline in 90 seconds.** Run a [free AI visibility audit](/geo-audit) to see how AI describes your brand right now.
 - **Pick your buying queries.** List the 15 to 25 prompts your buyers actually ask - category, comparison, alternatives, branded. The [prompt generator](/tools/prompt-generator) helps.
-- **Track across the engines that matter.** Monitor [ChatGPT](/chatgpt-rank-tracker) and [Perplexity](/perplexity-rank-tracker) at minimum; ideally all five platforms from one dashboard.
+- **Track across the engines that matter.** Monitor [ChatGPT](/chatgpt-rank-tracker) and [Perplexity](/perplexity-rank-tracker) at minimum; ideally all seven engines from one dashboard.
 - **Watch competitors and sentiment**, not just your own mention rate.
 
 Livesov automates the whole loop - scheduled runs, full citation capture, competitor benchmarking, sentiment, and evidence export - with a [7-day free trial and no card](/signup). See [use cases](/uses) for how SaaS teams put it to work.
@@ -1033,7 +1033,7 @@ Feature sets in this category change quickly, so treat competitor columns as dir
 
 ### Livesov
 
-Livesov is built for complete, multi-platform AI visibility. It tracks your brand across all five major engines from one dashboard, captures the full ranked citation list where the platform exposes one, benchmarks up to 20 competitor domains, scores sentiment, and exports evidence to CSV and PDF. Setup is self-serve and fast, with a [7-day free trial and no credit card](/signup).
+Livesov is built for complete, multi-platform AI visibility. It tracks your brand across all seven engines from one dashboard, captures the full ranked citation list where the platform exposes one, benchmarks up to 20 competitor domains, scores sentiment, and exports evidence to CSV and PDF. Setup is self-serve and fast, with a [7-day free trial and no credit card](/signup).
 
 **Choose Livesov if** you want one blended view across every engine your buyers use, citation-grade detail, and reporting you can hand to clients or executives.
 
@@ -1045,7 +1045,7 @@ Peec AI is an AI visibility tracker with a following among agencies, focused on 
 
 ### Promptwatch
 
-Promptwatch centers on monitoring and logging ChatGPT prompts and responses. It is a focused tool for teams whose primary concern is ChatGPT specifically, rather than the full five-engine landscape.
+Promptwatch centers on monitoring and logging ChatGPT prompts and responses. It is a focused tool for teams whose primary concern is ChatGPT specifically, rather than the full multi-engine landscape.
 
 **Choose Promptwatch if** your monitoring begins and ends with ChatGPT.
 
@@ -1053,7 +1053,7 @@ Promptwatch centers on monitoring and logging ChatGPT prompts and responses. It 
 
 ### 1. How many AI platforms do you need to cover?
 
-Your buyers do not use only ChatGPT. Perplexity dominates research-led buying, Gemini rides Google's surfaces, Claude is common in B2B, and Grok has real-time reach. A ChatGPT-only tool leaves you blind on four engines. If coverage matters, breadth is the deciding factor - and Livesov's five-platform coverage is its core advantage. See how each stacks up on [Perplexity](/perplexity-rank-tracker) and [ChatGPT](/chatgpt-rank-tracker) specifically.
+Your buyers do not use only ChatGPT. Perplexity dominates research-led buying, Gemini rides Google's surfaces, Claude is common in B2B, and Grok has real-time reach. A ChatGPT-only tool leaves you blind on every other engine. If coverage matters, breadth is the deciding factor - and Livesov's seven-engine coverage is its core advantage. See how each stacks up on [Perplexity](/perplexity-rank-tracker) and [ChatGPT](/chatgpt-rank-tracker) specifically.
 
 ### 2. Do you need citations, or just mentions?
 
@@ -1161,7 +1161,7 @@ You can reproduce this in an afternoon:
 - **Define your query set** - the neutral buyer prompts for your category. The [prompt generator](/tools/prompt-generator) helps.
 - **Query each engine** and log named brands and citations. For a fast start, the free [mention checker](/tools/chatgpt-mention-checker) and [citation finder](/tools/citation-finder) tools cover the manual version.
 - **Aggregate across runs** into a per-engine share of voice with the [share of voice calculator](/tools/share-of-voice-calculator).
-- **Automate it** so the study becomes a living dashboard rather than a one-off, with scheduled runs across all five engines in [Livesov](/geo-audit).
+- **Automate it** so the study becomes a living dashboard rather than a one-off, with scheduled runs across all seven engines in [Livesov](/geo-audit).
 
 ## Frequently asked questions
 
@@ -1181,7 +1181,7 @@ Run a [free 90-second audit](/geo-audit) for a snapshot across engines, or set u
 
 Yes - original AI visibility studies for your own niche are highly linkable and double as a live demonstration of your product. Reproduce the method above with your category's data.
 
-## See where your brand lands across all five engines
+## See where your brand lands across all seven engines
 
 The engines disagree, which means your brand is probably winning some and invisible on others - and you will not know which until you look. [Run your free 90-second AI visibility audit](/geo-audit) and see exactly who each engine recommends in your category.
 `,
@@ -1382,7 +1382,7 @@ Both platforms change - ChatGPT ships model updates, Perplexity re-searches live
 
 Tracking one platform manually is tedious. Tracking two doubles every count: 25 prompts across ChatGPT and Perplexity is 50 checks per cycle, before competitors. The results also drift the moment you skip a week.
 
-A unified tracker solves this by running both platforms from one dashboard. Livesov tracks [ChatGPT brand mentions](/chatgpt-rank-tracker) and [Perplexity mentions and citations](/perplexity-rank-tracker) - plus Claude, Gemini, and Grok - on a shared schedule, with one blended share-of-voice score, competitor benchmarking, sentiment, and full citation capture where the platform supports it. For the broader method across all five engines, see [how to track your brand across AI platforms](/blog/how-to-track-brand-across-ai-platforms).
+A unified tracker solves this by running both platforms from one dashboard. Livesov tracks [ChatGPT brand mentions](/chatgpt-rank-tracker) and [Perplexity mentions and citations](/perplexity-rank-tracker) - plus Claude, Gemini, and Grok - on a shared schedule, with one blended share-of-voice score, competitor benchmarking, sentiment, and full citation capture where the platform supports it. For the broader method across all seven engines, see [how to track your brand across AI platforms](/blog/how-to-track-brand-across-ai-platforms).
 
 ## What to do with cross-platform data
 
@@ -1509,7 +1509,7 @@ The brands that win in 2026 will be those that master both traditional SEO **and
   {
     slug: 'how-to-track-brand-across-ai-platforms',
     title: 'How to Track Your Brand on ChatGPT, Perplexity & More',
-    description: 'A step-by-step guide to tracking your brand across 5 AI platforms. Tools, prompts, and best practices to measure your AI share of voice.',
+    description: 'A step-by-step guide to tracking your brand across 7 AI engines. Tools, prompts, and best practices to measure your AI share of voice.',
     seoTitle: 'How to Track Your Brand Across AI Platforms | Livesov',
     tag: 'Guide',
     date: '2026-05-08',
@@ -1528,7 +1528,7 @@ Every day, millions of users ask AI chatbots questions like:
 
 If AI isn't mentioning your brand in these conversations, you're missing a massive - and growing - discovery channel.
 
-## The 5 AI Platforms You Should Track
+## The 7 AI Engines You Should Track
 
 ### 1. ChatGPT (OpenAI)
 The most popular AI chatbot with 200M+ weekly users. ChatGPT is where most buying-decision conversations happen.
@@ -1544,6 +1544,12 @@ Google's AI integrated into Search and Workspace. With deep integration across G
 
 ### 5. Grok (xAI)
 Built into X (Twitter), Grok has real-time data and a growing user base. Important for brands with social media presence.
+
+### 6. Google AI Overview
+The AI summary Google shows above the normal results. It is read from Google Search itself, so it is tracked separately from the Gemini assistant.
+
+### 7. Google AI Mode
+Google's conversational search tab. It answers follow-up questions and cites the pages it used.
 
 ## Step-by-Step: Setting Up Brand Tracking
 
@@ -1573,7 +1579,7 @@ For each query on each platform, record:
 **Share of Voice (SOV)** = (Queries where you're mentioned / Total queries) × 100
 
 Example:
-- You track 20 queries across 5 platforms = 100 total checks
+- You track 20 queries across 7 engines = 140 total checks
 - Your brand is mentioned in 35 of them
 - Your SOV = 35%
 
@@ -1735,7 +1741,7 @@ This platform-level breakdown reveals exactly where to focus.
 
 ## Start Tracking Your AI SOV Today
 
-You can't improve what you can't measure. [Start tracking your Share of Voice](https://livesov.com/signup) across all 5 AI platforms and get actionable insights to grow your AI visibility.
+You can't improve what you can't measure. [Start tracking your Share of Voice](https://livesov.com/signup) across all 7 AI engines and get actionable insights to grow your AI visibility.
 `,
   },
   {
@@ -1778,7 +1784,7 @@ AI visibility requires ongoing monitoring and optimization - not a one-time fix.
 
 ### Tier 1: AI Visibility Audit ($500-$2,000)
 **One-time assessment:**
-- Track client's brand across 5 AI platforms
+- Track client's brand across 7 AI engines
 - Run 20-30 relevant queries
 - Analyze SOV, sentiment, and competitor positioning
 - Deliver a PDF report with recommendations
@@ -2250,7 +2256,7 @@ Most of what markets itself as a Perplexity SEO tracking tool is a checker: you 
 
 ### Livesov
 
-Purpose-built AI rank tracking across all five major engines, Perplexity included. Runs each prompt several times per scheduled check across Sonar, Sonar Pro, and Sonar Reasoning, records answer position and the full ranked citation list, benchmarks up to 20 competitors on the same prompts, stores every raw response, and charts the trend. Free 7-day trial with no card, plus a [free GEO audit](/geo-audit) and a set of [free tools](/tools) that need no signup. Paid plans start at $19/mo and include every engine - Perplexity is not an add-on.
+Purpose-built AI rank tracking across all seven engines, Perplexity included. Runs each prompt several times per scheduled check across Sonar, Sonar Pro, and Sonar Reasoning, records answer position and the full ranked citation list, benchmarks up to 20 competitors on the same prompts, stores every raw response, and charts the trend. Free 7-day trial with no card, plus a [free GEO audit](/geo-audit) and a set of [free tools](/tools) that need no signup. Paid plans start at $19/mo and include every engine - Perplexity is not an add-on.
 
 Best for: teams that want Perplexity tracked properly alongside the other four engines without paying per engine.
 
@@ -2296,7 +2302,7 @@ The fix is not complicated: track it alongside the others and look at the spread
 
 ### What is the best Perplexity rank tracker?
 
-The one that samples each prompt multiple times across Sonar models, stores the full citation list, benchmarks competitors on identical prompts, and re-runs on a schedule. Livesov does this from $19/mo (all five engines on Agency); Profound and Peec AI do it at enterprise price points; Otterly adds Google AI surfaces. Match the tool to which engines you actually need.
+The one that samples each prompt multiple times across Sonar models, stores the full citation list, benchmarks competitors on identical prompts, and re-runs on a schedule. Livesov does this from $19/mo (all seven engines on Agency, Google AI Overview and AI Mode on every plan); Profound and Peec AI do it at enterprise price points; Otterly also covers Google AI surfaces. Match the tool to which engines you actually need.
 
 ### Is there a free Perplexity SEO tracking tool?
 
@@ -2782,7 +2788,7 @@ A ChatGPT SEO tracking tool closes that loop artificially: it asks the questions
 
 ### Livesov
 
-Tracks ChatGPT across GPT-5, GPT-5 mini and ChatGPT Search on a schedule, with multi-run sampling, sentiment, share of voice, competitor benchmarking against up to 20 rivals, citation capture, and every raw response stored. All five major engines are included on every paid plan from $19/mo, so ChatGPT is not billed separately. 7-day trial, no card. The [ChatGPT rank tracker](/chatgpt-rank-tracker) covers the position mechanics; [ChatGPT brand tracking](/chatgpt-rank-tracker) covers mentions and sentiment. There is also a [free ChatGPT mention checker](/tools/chatgpt-mention-checker) with no signup.
+Tracks ChatGPT across GPT-5, GPT-5 mini and ChatGPT Search on a schedule, with multi-run sampling, sentiment, share of voice, competitor benchmarking against up to 20 rivals, citation capture, and every raw response stored. ChatGPT is one of the five chatbots every paid plan can pick from $19/mo, with Google AI Overview and AI Mode on every plan, so ChatGPT is not billed separately. 7-day trial, no card. The [ChatGPT rank tracker](/chatgpt-rank-tracker) covers the position mechanics; [ChatGPT brand tracking](/chatgpt-rank-tracker) covers mentions and sentiment. There is also a [free ChatGPT mention checker](/tools/chatgpt-mention-checker) with no signup.
 
 ### Profound
 
@@ -2822,7 +2828,7 @@ The work that moves that number is mostly off your own site. Get accurate curren
 
 ### What is the best ChatGPT SEO tracking tool?
 
-The one that samples every model repeatedly on a schedule, benchmarks competitors on identical prompts, captures ChatGPT Search citations, and stores raw answers. Livesov does this from $19/mo (all five engines on Agency); Profound and Peec AI do it at enterprise pricing; Otterly adds Google's AI surfaces. Pick on engine coverage and sampling depth, not dashboard design.
+The one that samples every model repeatedly on a schedule, benchmarks competitors on identical prompts, captures ChatGPT Search citations, and stores raw answers. Livesov does this from $19/mo (all seven engines on Agency, Google AI Overview and AI Mode on every plan); Profound and Peec AI do it at enterprise pricing; Otterly also covers Google's AI surfaces. Pick on engine coverage and sampling depth, not dashboard design.
 
 ### Can I track ChatGPT visibility for free?
 
@@ -2856,7 +2862,7 @@ It is the largest single engine, so it is a defensible starting point - but the 
     content: `
 ## Start with the honest constraint
 
-Every AI rank check costs money. Not metaphorically - each run is a paid API call to OpenAI, Anthropic, Google, xAI, or Perplexity. A tracked prompt is not one call either: proper tracking means five or so runs, across two or three models, repeated on a schedule. Thirty prompts tracked daily across five engines is comfortably thousands of paid calls a month.
+Every AI rank check costs money. Not metaphorically - each run is a paid API call to OpenAI, Anthropic, Google, xAI, or Perplexity. A tracked prompt is not one call either: proper tracking means five or so runs, across two or three models, repeated on a schedule. Thirty prompts tracked daily across seven engines is comfortably thousands of paid calls a month.
 
 That arithmetic is why **no product offers free continuous AI rank tracking**, and why any that claims to is either sampling far less than it implies or planning to stop. Understanding this makes the rest of the landscape easy to read.
 
@@ -2880,7 +2886,7 @@ The last one is worth running before anything else. If your robots.txt blocks GP
 
 ## Bucket 2: free trials
 
-The closest thing to free continuous tracking. Livesov's trial is 7 days with no credit card, which is enough to establish a real baseline across all five engines. Most competitors gate their trial behind a demo call, which is a different kind of cost.
+The closest thing to free continuous tracking. Livesov's trial is 7 days with no credit card, which is enough to establish a real baseline across all seven engines. Most competitors gate their trial behind a demo call, which is a different kind of cost.
 
 Use a trial properly: set your full prompt set on day one, let it run the whole window, and export the evidence before it ends. A trial spent clicking around the dashboard teaches you about the dashboard.
 
@@ -2943,7 +2949,7 @@ You can, and for ten prompts checked monthly it is defensible. It stops scaling 
 
 ### What is the cheapest paid AI rank tracker?
 
-Livesov starts at $19/mo (2 engines on Starter, all five on Agency). Otterly's entry plan is around $29/mo for a smaller prompt allowance but adds Google AI Overviews coverage. Most enterprise platforms start near $99/mo. Compare on engines-per-dollar rather than headline price - engine add-ons are where these comparisons usually turn.
+Livesov starts at $19/mo (2 chatbots on Starter, all 5 on Agency, Google AI Overview and AI Mode on every plan). Otterly's entry plan is around $29/mo for a smaller prompt allowance and also covers Google AI Overviews. Most enterprise platforms start near $99/mo. Compare on engines-per-dollar rather than headline price - engine add-ons are where these comparisons usually turn.
 
 ### Do free AI visibility tools give accurate data?
 
@@ -3177,7 +3183,7 @@ A tool that answers all six plainly is a tool whose numbers you can defend to so
 
 ## What we do, since it is only fair to answer our own questions
 
-Livesov runs each prompt several times per scheduled check, across multiple models per engine, on all five major engines. Every raw response is stored and exportable to CSV and PDF, the complete citation list is kept rather than the top few, and grounded mode on Gemini is a documented plan-level setting rather than a hidden default. Our full method is written up in [how Livesov measures LLM visibility](/blog/how-livesov-measures-llm-visibility).
+Livesov runs each prompt several times per scheduled check, across multiple models per engine, on all seven engines. Every raw response is stored and exportable to CSV and PDF, the complete citation list is kept rather than the top few, and grounded mode on Gemini is a documented plan-level setting rather than a hidden default. Our full method is written up in [how Livesov measures LLM visibility](/blog/how-livesov-measures-llm-visibility).
 
 Test it against your own manual ground truth. That is the point of the exercise, and it applies to us the same as anyone.
 
@@ -3312,7 +3318,7 @@ They reduce clicks on queries where the summary fully answers the question - cli
 
 ### Does Livesov track AI Overviews?
 
-Livesov tracks the five major AI assistants - ChatGPT, Claude, Gemini, Perplexity, and Grok - not the AI Overviews block inside Google Search. For Overviews specifically, Otterly.ai covers that surface; we say so on the [Otterly alternative](/otterly-ai-alternative) page. The method above works with either, or by hand.
+Yes. Livesov tracks Google AI Overview and Google AI Mode on every plan, alongside ChatGPT, Claude, Gemini, Perplexity and Grok. The method above works with Livesov, with another tracker, or by hand.
 `,
   },
   {

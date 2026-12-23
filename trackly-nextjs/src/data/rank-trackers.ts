@@ -235,7 +235,7 @@ export const rankTrackers: RankTracker[] = [
     heroSubtitle:
       'Livesov is the LLM rank tracker that records where your brand lands when large language models recommend options for your target prompts - across every major model, not just one. Benchmark competitors, capture the sources they cite, and start free with no credit card.',
     stats: [
-      { value: '5', label: 'AI engines tracked' },
+      { value: '7', label: 'AI engines tracked' },
       { value: '20', label: 'Competitors benchmarked' },
       { value: '24/7', label: 'Automated rank tracking' },
       { value: '7-day', label: 'Free trial, no card' },
@@ -247,7 +247,7 @@ export const rankTrackers: RankTracker[] = [
     whyParagraphs: [
       'Buyers do not stay on one assistant. The same question gets asked in ChatGPT, Claude, Gemini, Perplexity, and Grok - and the answers disagree. Tracking a single engine tells you how you are doing on that engine, which is a fraction of the picture and can be badly misleading when your weakest engine is the one your buyers actually use.',
       'A rank tracker built for Google cannot see any of this. LLM answers are generated rather than retrieved, they are non-deterministic, and each model has its own training data, retrieval stack, and citation behaviour. A one-off check on one model is noise dressed up as a metric.',
-      'Livesov runs your target prompts against all five engines on a schedule, runs each prompt several times to average out variance, records your position and the cited sources every time, and charts both the per-engine trend and your combined cross-model rank.',
+      'Livesov runs your target prompts against all seven engines on a schedule, runs each prompt several times to average out variance, records your position and the cited sources every time, and charts both the per-engine trend and your combined cross-model rank.',
     ],
     faqs: [
       {

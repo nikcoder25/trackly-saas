@@ -82,7 +82,7 @@ const faqs = [
   {
     question: 'How do I track brand mentions in LLMs?',
     answer:
-      'You cannot eyeball it - answers vary every time you ask. The reliable approach is to run a fixed set of buyer-intent prompts through each model on a schedule, multiple times per cycle, and record where your brand is mentioned, how it ranks, and the sentiment. Livesov automates exactly this across all five major engines.',
+      'You cannot eyeball it - answers vary every time you ask. The reliable approach is to run a fixed set of buyer-intent prompts through each model on a schedule, multiple times per cycle, and record where your brand is mentioned, how it ranks, and the sentiment. Livesov automates exactly this across all seven engines.',
   },
   {
     question: 'Can LLMs say wrong things about my brand?',
@@ -151,7 +151,7 @@ export default function BrandVisibilityInLlmsPage() {
             mentions in LLMs by running a stable set of buyer-intent prompts through each model on a schedule,
             several times per cycle, and recording mention rate, rank and sentiment over time. That turns an
             invisible signal into a trend you can manage - see{' '}
-            <a href="/how-it-works">how Livesov measures it</a> across all five engines.
+            <a href="/how-it-works">how Livesov measures it</a> across all seven engines.
           </p>
           <p>
             To improve it, earn citations on authoritative pages, keep your facts fresh and consistent, and fix

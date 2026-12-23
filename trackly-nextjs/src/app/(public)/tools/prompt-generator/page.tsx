@@ -239,7 +239,7 @@ export default function PromptGeneratorPage() {
             'Prompts are how customers find answers; keywords are how they used to find links. Track the right unit.',
             'A useful prompt portfolio is 10-30 prompts spanning at least four intent categories.',
             'The single best source of high-signal prompts is your sales team\'s call recordings, not keyword tools.',
-            'Run each tracked prompt 30+ times across all five major engines for a stable mention-rate signal.',
+            'Run each tracked prompt 30+ times across all seven engines for a stable mention-rate signal.',
             'Refresh your prompt list quarterly - new product lines, new use cases, new competitors all introduce new questions.',
           ]}
         />
@@ -328,7 +328,7 @@ export default function PromptGeneratorPage() {
             },
             {
               q: 'Can I import these into Livesov?',
-              a: 'Yes. Export the CSV and bulk-import into your Livesov account. From there each prompt is sampled across all five AI engines on a schedule.',
+              a: 'Yes. Export the CSV and bulk-import into your Livesov account. From there each prompt is sampled across all seven AI engines on a schedule.',
             },
             {
               q: 'Why are there fewer prompts when I leave brand or region empty?',

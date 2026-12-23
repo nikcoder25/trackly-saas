@@ -25,9 +25,9 @@ import '@/styles/site-templates.css';
 const LIVESOV_STRENGTHS = [
   {
     icon: Layers,
-    title: 'All 5 LLMs, no add-ons',
+    title: 'All 7 AI engines, no add-ons',
     description:
-      'ChatGPT, Claude, Gemini, Perplexity, and Grok are all supported with no per-platform add-ons: 2 engines on Starter, 3 on Pro, all five on Agency, and the 7-day trial covers all five.',
+      'ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode, with no per-engine add-ons. Both Google engines are on every plan. Of the five chatbots, Starter runs 2, Pro 3, and Agency and the 7-day trial all 5.',
   },
   {
     icon: Tag,
@@ -138,7 +138,7 @@ export default function AlternativePage({ data }: { data: Alternative }) {
       <div className="ls-wrap ls-tpl-shot">
         <ProductScreenshot
           alt={`${data.name} alternative: Livesov AI visibility dashboard`}
-          caption="The Livesov dashboard: AI visibility, facts right and tone across five AI engines, with the next fixes. Example data."
+          caption="The Livesov dashboard: AI visibility, facts right and tone across seven AI engines, with the next fixes. Example data."
           priority
         />
       </div>

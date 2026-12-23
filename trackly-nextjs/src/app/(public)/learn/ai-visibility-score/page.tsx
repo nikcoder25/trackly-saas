@@ -99,7 +99,7 @@ const faqs = [
   {
     question: 'Can I check my AI visibility score for free?',
     answer:
-      'Yes. Livesov’s free GEO audit scores how citable a single page is for AI engines, and the free GEO score checker gives you a quick readiness grade. To track a full visibility score across all five engines over time, you can start a free Livesov trial.',
+      'Yes. Livesov’s free GEO audit scores how citable a single page is for AI engines, and the free GEO score checker gives you a quick readiness grade. To track a full visibility score across all seven engines over time, you can start a free Livesov trial.',
   },
 ];
 
@@ -129,7 +129,7 @@ export default function AiVisibilityScorePage() {
           stats={[
             { value: '0–100', label: 'Typical visibility score scale' },
             { value: '50–75', label: 'A strong score in most categories' },
-            { value: '5', label: 'Engines a complete score covers' },
+            { value: '7', label: 'Engines a complete score covers' },
             { value: 'Weekly', label: 'How fast AI answers can shift' },
           ]}
         />

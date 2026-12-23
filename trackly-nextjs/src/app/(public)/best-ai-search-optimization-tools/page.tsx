@@ -67,7 +67,7 @@ const criteria = [
     icon: '◑',
     title: 'Engine coverage',
     description:
-      'ChatGPT, Claude, Gemini, Perplexity and Grok all answer differently. Coverage of all five - not just ChatGPT - decides how complete your picture is.',
+      'ChatGPT, Claude, Gemini, Perplexity, Grok and Google\'s AI answers all respond differently. Coverage of every engine - not just ChatGPT - decides how complete your picture is.',
   },
   {
     icon: '⟁',
@@ -100,7 +100,7 @@ const faqs = [
   {
     question: 'How should I compare AI search optimization tools?',
     answer:
-      'Start with data quality, not feature checklists. Confirm the tool measures from official AI APIs (not a scraped web UI), runs each prompt multiple times to handle non-determinism, and retains daily historical data so you can prove a change worked. Then weigh engine coverage (all five engines vs. ChatGPT only), citation tracking, and price-to-value.',
+      'Start with data quality, not feature checklists. Confirm the tool measures from official AI APIs (not a scraped web UI), runs each prompt multiple times to handle non-determinism, and retains daily historical data so you can prove a change worked. Then weigh engine coverage (all seven engines vs. ChatGPT only), citation tracking, and price-to-value.',
   },
   {
     question: 'Which AI search optimization tool is the most reliable for data accuracy?',
@@ -115,7 +115,7 @@ const faqs = [
   {
     question: 'What are the best AI search optimization tools for content creators?',
     answer:
-      'Content creators need accurate, affordable, multi-engine tracking plus a citation view that shows which pages AI quotes. Livesov starts at $19/mo, tracks all five engines (2 on Starter, 3 on Pro, all 5 on Agency), retains daily history, and includes a free GEO audit - which is why it fits creators and small teams better than enterprise-priced suites.',
+      'Content creators need accurate, affordable, multi-engine tracking plus a citation view that shows which pages AI quotes. Livesov starts at $19/mo, tracks all seven engines (2 chatbots on Starter, 3 on Pro, all 5 on Agency; Google AI Overview and AI Mode on every plan), retains daily history, and includes a free GEO audit - which is why it fits creators and small teams better than enterprise-priced suites.',
   },
   {
     question: 'Do these tools measure real AI answers?',
@@ -125,7 +125,7 @@ const faqs = [
   {
     question: 'Can I just use my existing SEO tool?',
     answer:
-      'Legacy SEO suites were built for Google rankings, not for how LLMs answer. Some now bolt on an AI module, but coverage of all five engines, runs-per-prompt aggregation, and hallucination detection are usually missing. A purpose-built AI search optimization tool gives a far more accurate picture.',
+      'Legacy SEO suites were built for Google rankings, not for how LLMs answer. Some now bolt on an AI module, but coverage of all seven engines, runs-per-prompt aggregation, and hallucination detection are usually missing. A purpose-built AI search optimization tool gives a far more accurate picture.',
   },
 ];
 
@@ -148,7 +148,7 @@ export default function BestAiSearchOptimizationToolsPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'AI engines that matter' },
+            { value: '7', label: 'AI engines that matter' },
             { value: 'Daily', label: 'History the best tools retain' },
             { value: '3–10×', label: 'Runs per prompt for accuracy' },
             { value: '$19/mo', label: 'Where serious tracking can start' },
@@ -214,7 +214,7 @@ export default function BestAiSearchOptimizationToolsPage() {
           </p>
           <Callout title="The historical-data test" variant="tip">
             Before you buy, ask: &ldquo;If I make a change today, will this tool show me a clean
-            before-and-after across all five engines in 30 days?&rdquo; If the answer is no, it&apos;s a
+            before-and-after across all seven engines in 30 days?&rdquo; If the answer is no, it&apos;s a
             spot-checker, not an AI search optimization platform.
           </Callout>
 
@@ -226,7 +226,7 @@ export default function BestAiSearchOptimizationToolsPage() {
             creators out, and cheap spot-checkers skip the historical depth that makes the data useful.
           </p>
           <p>
-            Livesov was built for that gap: all five engines, daily history, 3–10× runs per prompt, full
+            Livesov was built for that gap: all seven engines, daily history, 3–10× runs per prompt, full
             citation capture, and a free <a href="/geo-audit">GEO audit</a> to start - from $19/mo. If you
             want the framework behind the metrics, read <a href="/learn/ai-search-optimization">the
             complete AI search optimization guide</a>, or see <a href="/how-it-works">how the measurement
@@ -249,7 +249,7 @@ export default function BestAiSearchOptimizationToolsPage() {
           { href: '/rank-tracker', label: 'Rank tracker', description: 'Google rankings by city, next to AI visibility.' },
           { href: '/learn/ai-search-optimization', label: 'AI search optimization guide', description: 'The complete 2026 framework.' },
           { href: '/geo-audit', label: 'Free GEO audit', description: 'Score any page’s AI-citation readiness.' },
-          { href: '/pricing', label: 'Pricing & plans', description: 'Plans from $19/mo; all five engines on Agency.' },
+          { href: '/pricing', label: 'Pricing & plans', description: 'Plans from $19/mo; all seven engines on Agency.' },
         ]}
       />
     </SeoLayout>

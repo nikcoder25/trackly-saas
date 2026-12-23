@@ -185,7 +185,7 @@ export default function LlmSeoPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'LLMs to optimize for' },
+            { value: '7', label: 'AI engines to optimize for' },
             { value: '6', label: 'Ranking signals that move the needle' },
             { value: 'Days–weeks', label: 'Time-to-impact per surface' },
             { value: 'Free', label: 'Baseline audit + measurement tools' },
@@ -240,7 +240,7 @@ export default function LlmSeoPage() {
           <h2>How each LLM ranks differently</h2>
           <p>
             The signals above are universal, but the weighting is not. The fastest way to lose
-            time in LLM SEO is to apply one playbook to all five LLMs. Here is the per-platform
+            time in LLM SEO is to apply one playbook to every engine. Here is the per-platform
             cheat sheet that we have validated across thousands of tracked brands.
           </p>
 
@@ -376,7 +376,7 @@ export default function LlmSeoPage() {
           </ul>
           <p>
             When you need to move from spot-checks to continuous, multi-platform measurement -
-            mention rate, citation share, rank, sentiment, all five LLMs, daily - that is what
+            mention rate, citation share, rank, sentiment, all seven AI engines, daily - that is what
             Livesov was built for. <a href="/pricing">Start free</a>, no credit card.
           </p>
         </LongForm>

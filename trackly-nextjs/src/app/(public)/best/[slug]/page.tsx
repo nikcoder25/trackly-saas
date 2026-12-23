@@ -126,7 +126,7 @@ export default async function BestCategoryPage({ params }: PageProps) {
           stats={[
             { value: `${category.brands.length}`, label: 'Brands in the recommendation set' },
             { value: top?.mentionRate ?? '-', label: `Mention rate for #1 (${top?.name})` },
-            { value: '5', label: 'LLMs we measure against' },
+            { value: '7', label: 'AI engines Livesov tracks' },
             { value: `#${category.brands.length}`, label: `Lowest-ranked brand still recommended (${category.brands[category.brands.length - 1]?.name ?? '-'})` },
           ]}
         />

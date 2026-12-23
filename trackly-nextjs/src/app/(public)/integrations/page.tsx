@@ -177,7 +177,7 @@ export default function IntegrationsPage() {
       <SeoHero
         title={
           <>
-            Integrated with <span className="text-[var(--brand)]">5 AI platforms</span> - and your stack
+            Integrated with <span className="text-[var(--brand)]">7 AI engines</span> - and your stack
           </>
         }
         subtitle="Direct API access to ChatGPT, Claude, Gemini, Perplexity, and Grok. Plus email alerts, an outbound webhook that drives Slack and Zapier, JSON / CSV / PDF exports, and bring-your-own-key support on Agency plans."
@@ -187,7 +187,7 @@ export default function IntegrationsPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'AI platforms (all majors)' },
+            { value: '7', label: 'AI engines, Google AI included' },
             { value: '15+', label: 'AI models tracked' },
             { value: '3', label: 'Export formats (CSV / JSON / PDF)' },
             { value: 'BYOK', label: 'On Agency plans' },

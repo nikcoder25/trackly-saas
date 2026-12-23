@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { GEO_AUDIT_PLATFORMS } from '@/lib/geo-audits';
 import { getActiveOffer, offerSurfaces } from '@/lib/promo-offer';
 import { getPlanCredits } from '@/lib/plan-config';
+import { GOOGLE_AI_ENGINES, TRACKED_ENGINE_COUNT } from '@/lib/plan-limits';
 
 // llms.txt - discovery file for AI crawlers per https://llmstxt.org/
 // Factual product description. Per-plan limits are omitted to prevent drift
@@ -50,11 +51,11 @@ const agencyPlatforms = PLATFORMS('agency') >= DISPLAY_ORDER.length ? `all ${DIS
 const STATIC_BODY = [
   '# Livesov',
   '',
-  '> Google rank tracking and AI brand-visibility tracking across ChatGPT, Claude, Perplexity, Gemini, and Grok. Track city-level Google rankings, monitor AI share of voice, run GEO audits, and surface optimization recommendations from a single dashboard.',
+  '> Google rank tracking and AI brand-visibility tracking across ChatGPT, Claude, Perplexity, Gemini, Grok, Google AI Overview and Google AI Mode. Track city-level Google rankings, monitor AI share of voice, run GEO audits, and surface optimization recommendations from a single dashboard.',
   '',
-  'Livesov is a SaaS platform that tracks how generative AI assistants reference brands. It runs scheduled prompts against five AI platforms, records mentions, computes share of voice against competitors, and produces GEO (generative engine optimization) audits with prioritized recommendations. It also tracks Google rankings per keyword from the client\'s own city, shown next to AI visibility for the same keyword. It is built first for SEO and marketing agencies (including local SEO agencies), plus in-house growth teams as buyer discovery shifts from traditional search to AI assistants.',
+  'Livesov is a SaaS platform that tracks how generative AI assistants reference brands. It runs scheduled prompts against seven AI engines, records mentions, computes share of voice against competitors, and produces GEO (generative engine optimization) audits with prioritized recommendations. It also tracks Google rankings per keyword from the client\'s own city, shown next to AI visibility for the same keyword. It is built first for SEO and marketing agencies (including local SEO agencies), plus in-house growth teams as buyer discovery shifts from traditional search to AI assistants.',
   '',
-  `Supported AI platforms: ${PLATFORM_LIST}. Starter tracks ${PLATFORMS('starter')} of them, Pro ${PLATFORMS('pro')}, and Agency ${agencyPlatforms}.`,
+  `Supported AI engines (${TRACKED_ENGINE_COUNT}): ${PLATFORM_LIST}, plus ${GOOGLE_AI_ENGINES.join(' and ')}, read from Google itself. Both Google engines are on every plan. Of the ${DISPLAY_ORDER.length} chatbots, Starter tracks ${PLATFORMS('starter')}, Pro ${PLATFORMS('pro')}, and Agency ${agencyPlatforms}.`,
   '',
   'Plans are Free, Starter, Pro, and Agency. Per-plan limits (credits, brands, audits) are deliberately not listed here, so this file can never drift from the live pricing page.',
   '',
@@ -63,7 +64,7 @@ const STATIC_BODY = [
   `- [Homepage](${BASE_URL}/): What Livesov does and who it is for.`,
   `- [Pricing](${BASE_URL}/pricing): Plans, credit maths, and twelve-month totals worked out per tier.`,
   `- [How it works](${BASE_URL}/how-it-works): Setup, scheduling, and the measurement pipeline.`,
-  `- [LLM rank tracker](${BASE_URL}/llm-rank-tracker): Track brand rank across all five models at once.`,
+  `- [LLM rank tracker](${BASE_URL}/llm-rank-tracker): Track brand rank across all seven engines at once.`,
   `- [AI visibility tool for agencies](${BASE_URL}/solutions/agencies): Track every client from one account.`,
   `- [AI visibility report for agencies](${BASE_URL}/uses/ai-visibility-report-for-agencies): What Livesov client reports include.`,
   `- [AI visibility for local businesses](${BASE_URL}/uses/ai-visibility-for-local-businesses): Local and near-me prompts, NAP and citations.`,

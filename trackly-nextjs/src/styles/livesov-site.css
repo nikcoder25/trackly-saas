@@ -916,3 +916,45 @@
   .lf-js [data-reveal] { opacity: 1; transform: none; }
   .lf-js .lf-bars b, .lf-js .lf-sent i { transform: none; transition: none; }
 }
+
+/* ── /pricing (.lp) ─────────────────────────────────────────────────────────
+   The pricing page reuses the home page type, plan cards, tables and cards
+   (.lh-*). Only what is unique to it lives here. */
+.lp-hero { padding-top: 48px; padding-bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; }
+.lp-h1 { max-width: 900px; }
+.lp-lead { max-width: 720px; }
+.lp-plans-sec { padding-top: 40px; display: flex; flex-direction: column; gap: 24px; }
+.lp-plan-sub { font-size: 15px; line-height: 1.5; color: var(--ls-muted); min-height: 45px; }
+.lh-plan.pop .lp-plan-sub { color: var(--ls-on-dark); }
+.lp .lh-plan-price { flex-wrap: wrap; }
+.lp .lh-plan-price s { font-size: 18px; color: var(--ls-subtle); margin-left: 4px; }
+.lh-plan.pop .lh-plan-price s { color: var(--ls-ft-text); }
+.lp-plan-trial { font-size: 13px; color: var(--ls-subtle); text-align: center; margin-top: -8px; }
+.lh-plan.pop .lp-plan-trial { color: var(--ls-ft-text); }
+.lp-plan-group { font-family: var(--ls-mono-f); font-size: 12px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ls-subtle); margin-bottom: -8px; }
+.lh-plan.pop .lp-plan-group { color: var(--ls-ft-text); }
+.lp-strip { margin-top: 24px; }
+.lp-strip-card { gap: 8px; padding: 24px; }
+.lp-table { min-width: 640px; }
+.lp-th-price { display: block; font-family: var(--ls-mono-f); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--ls-subtle); }
+.lp-cost thead th, .lp-cost thead th:first-child { width: auto; }
+.lp-cost .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lp-cost td.strong { color: var(--ls-ink); font-weight: 600; }
+.lp-cost td.save { color: var(--ls-green-ink); font-weight: 600; }
+.lp-math.pop { border-color: var(--ls-accent); }
+.lp-math-v { font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.04em; color: var(--ls-ink); }
+.lp-math-v span { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--ls-subtle); }
+.lp-math dl { margin: 4px 0; display: flex; flex-direction: column; }
+.lp-math dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--lh-row); font-size: 14px; }
+.lp-math dt { color: var(--ls-muted); }
+.lp-math dd { margin: 0; color: var(--ls-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lp-faq-sec { max-width: 880px; }
+.lp-faq-head a { color: var(--ls-accent-deep); text-decoration: underline; text-underline-offset: 3px; }
+.lp-cta { border-radius: 28px; }
+.lp-cta-copy { display: flex; flex-direction: column; gap: 8px; }
+.lp-cta-copy p { color: var(--ls-on-dark); }
+@media (max-width: 640px) {
+  .lp-hero { padding-top: 32px; }
+  .lp-plan-sub { min-height: 0; }
+  .lp .lh-table th, .lp .lh-table td { padding: 12px 14px; }
+}

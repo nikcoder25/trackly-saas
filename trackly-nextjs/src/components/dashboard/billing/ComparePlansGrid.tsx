@@ -2,6 +2,7 @@
 
 import { PLAN_LIMITS, PRICING_PLANS } from '@/lib/constants';
 import { PLAN_CREDITS } from '@/lib/plan-config';
+import { planEnginesLabel } from '@/lib/plan-limits';
 import { getPlanSwitchDirection, type PlanSwitchDirection } from '@/lib/plan-rank';
 
 type PlanCtaDirection = PlanSwitchDirection | 'switch';
@@ -57,9 +58,8 @@ function modelCopy(p: string): string {
 }
 
 function platformCopy(p: string): string {
-  const n = PLAN_CREDITS[p]?.maxPlatforms ?? 0;
-  if (n >= 5) return 'All 5 AI platforms';
-  return `${n} AI platform${n === 1 ? '' : 's'}`;
+  // Chatbot limit plus both Google AI engines, which are on every plan.
+  return planEnginesLabel(p);
 }
 
 function brandsCopy(p: string): string {
@@ -162,7 +162,7 @@ export default function ComparePlansGrid({
           <span style={{ color: ACCENT, fontWeight: 700 }}>Free trial</span>
           <span style={{ color: TEXT_SECONDARY }}>
             You currently have full trial access: {trial.trackedPromptsPerAccount} tracked prompts,{' '}
-            {trial.platforms >= 5 ? 'all 5 AI platforms' : `${trial.platforms} AI platforms`} and unlimited brands.
+            {planEnginesLabel('trial').replace(/^All/, 'all')} and unlimited brands.
             Pick a plan below to keep your access when the trial ends.
           </span>
         </div>

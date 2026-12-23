@@ -292,7 +292,7 @@ function UseCases() {
 /* ─── Pricing ─── */
 // Display order for plan features on the home cards (same items as
 // PRICING_PLANS, grouped the way the design lists them).
-const FEATURE_ORDER = [/brand/i, /tracked prompts/i, /platforms/i, /competitor/i, /auto-run|manual run/i, /geo audit/i, /sentiment/i, /premium/i, /support/i, /api/i];
+const FEATURE_ORDER = [/brand/i, /tracked prompts/i, /AI chatbots|AI engines/i, /competitor/i, /auto-run|manual run/i, /geo audit/i, /sentiment/i, /premium/i, /support/i, /api/i];
 const featureRank = (f: string) => {
   const i = FEATURE_ORDER.findIndex((re) => re.test(f));
   return i === -1 ? FEATURE_ORDER.length : i;

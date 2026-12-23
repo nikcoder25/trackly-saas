@@ -34,7 +34,7 @@ const RESOURCES = [
     href: '/resources/ai-visibility-report-template',
     title: 'AI Visibility Report Template',
     description:
-      'A board-ready monthly report template covering mention rate, citation share, sentiment, and rank across all five major LLMs. Free Google Doc + Notion + PDF.',
+      'A board-ready monthly report template covering mention rate, citation share, sentiment, and rank across all seven AI engines. Free Google Doc + Notion + PDF.',
     badge: 'Most popular',
   },
   {

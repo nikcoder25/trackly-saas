@@ -30,7 +30,7 @@ export default function SiteFooter() {
           <div className="ls-ft-brand">
             <div className="ls-ft-brand-id">
               <Link href="/" className="ls-logo inv" aria-label="Livesov home"><SiteLogo /></Link>
-              <p>See what AI says about your brand across ChatGPT, Claude, Gemini, Perplexity and Grok, every day.</p>
+              <p>See what AI says about your brand across ChatGPT, Claude, Gemini, Perplexity, Grok and Google AI, every day.</p>
             </div>
             <div className="ls-ft-brand-meta">
               <div className="ls-ft-status"><span className="ls-dot lime" />All engines operational</div>

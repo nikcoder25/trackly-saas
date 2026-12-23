@@ -93,7 +93,7 @@ const steps = [
   {
     title: 'Run LLM optimization',
     description:
-      'Track all five engines, surface the prompts where the client is missing or losing rank, and act on the content and structural fixes Livesov recommends.',
+      'Track all seven engines, surface the prompts where the client is missing or losing rank, and act on the content and structural fixes Livesov recommends.',
   },
   {
     title: 'Report and renew',
@@ -121,7 +121,7 @@ const faqs = [
   {
     question: 'How many clients can one workspace handle?',
     answer:
-      'The Agency plan is built for multi-client work: unlimited brands, a large tracked-prompt allowance, all five AI platforms, and competitor tracking. If you need tenant-scoped API keys for compliance, those are supported on Agency too.',
+      'The Agency plan is built for multi-client work: unlimited brands, a large tracked-prompt allowance, all seven AI engines, and competitor tracking. If you need tenant-scoped API keys for compliance, those are supported on Agency too.',
   },
   {
     question: 'How do agencies usually price this service?',
@@ -161,7 +161,7 @@ export default function AgenciesSolutionPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'AI engines tracked per client' },
+            { value: '7', label: 'AI engines tracked per client' },
             { value: 'Unlimited', label: 'Brands on the Agency plan' },
             { value: 'API', label: 'Access on the Agency plan' },
             { value: '2 min', label: 'To onboard a new client' },
@@ -197,7 +197,7 @@ export default function AgenciesSolutionPage() {
             it have a fresh, defensible service to sell.
           </p>
           <p>
-            The hard part has been infrastructure. Querying five engines on a schedule, handling LLM
+            The hard part has been infrastructure. Querying seven engines on a schedule, handling LLM
             non-determinism, parsing mentions and sentiment, and capturing citations is a real engineering
             lift - one most agencies shouldn&apos;t build. Livesov is that infrastructure, delivered as an
             AI visibility platform you can put your own brand on. You bring the strategy and the content

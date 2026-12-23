@@ -52,7 +52,7 @@ const faqs = [
   {
     question: 'Which AI platforms does the report cover?',
     answer:
-      'ChatGPT, Gemini, Claude, Perplexity and Grok. The Agency plan includes all five. Lower plans track two or three platforms.',
+      'ChatGPT, Gemini, Claude, Perplexity, Grok, Google AI Overview and Google AI Mode. Both Google engines are on every plan. The Agency plan includes all five chatbots. Lower plans track two or three.',
   },
   {
     question: 'Which plan includes PDF reports?',

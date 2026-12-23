@@ -202,8 +202,8 @@ export default function DocsHubPage() {
           <h2 id="llms">Choosing which LLMs to track</h2>
           <p>
             Livesov tracks ChatGPT (default + Search), Claude (Opus, Sonnet, Haiku), Gemini (Pro,
-            Flash; grounded + ungrounded), Perplexity (Sonar family), and Grok. Most teams enable
-            all five. If you must prioritise, ChatGPT and Perplexity are the highest-leverage
+            Flash; grounded + ungrounded), Perplexity (Sonar family), Grok, Google AI Overview and Google AI Mode. Most teams enable
+            all seven. If you must prioritise, ChatGPT and Perplexity are the highest-leverage
             starting set.
           </p>
 

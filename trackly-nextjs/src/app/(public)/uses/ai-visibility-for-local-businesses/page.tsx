@@ -61,7 +61,7 @@ const faqs = [
   {
     question: 'Which AI tools does Livesov check for local prompts?',
     answer:
-      'ChatGPT, Gemini, Perplexity, Claude and Grok. The Agency plan tracks all five. Lower plans track two or three.',
+      'ChatGPT, Gemini, Perplexity, Claude, Grok, Google AI Overview and Google AI Mode. Both Google engines are on every plan. The Agency plan tracks all five chatbots. Lower plans track two or three.',
   },
   {
     question: 'Can I track more than one city, service or location?',
