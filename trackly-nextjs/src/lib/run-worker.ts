@@ -5,6 +5,7 @@
  *
  * Start this as a separate process: npx tsx src/lib/run-worker.ts
  */
+import { rivalRulesKey } from '@/lib/rival-compare';
 import { Worker, Job } from 'bullmq';
 import { compactRuns } from './run-history';
 import IORedis from 'ioredis';
@@ -514,6 +515,8 @@ async function processRun(job: Job<BrandRunJobData>) {
         platforms: platformStats, allResults: lightResults,
         queries: [...queries], activePlatforms: [...activePlatforms],
         citations: citationCounts, competitors: competitorCounts,
+        // The rules rivals were counted with, so the next scan knows if a change is like for like.
+        rivalRules: rivalRulesKey(brand),
       });
     }
     brandData.runs = compactRuns(brandData.runs);

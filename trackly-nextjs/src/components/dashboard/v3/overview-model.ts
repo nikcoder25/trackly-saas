@@ -2,6 +2,7 @@
  * Pure helpers behind the v3 Overview. No React, so they are unit tested
  * (tests/overview-v3-model.test.ts).
  */
+import { plural } from '@/lib/plural';
 import { friendlyCompetitorName } from '@/lib/parser';
 
 export type Range = '7d' | '21d' | '90d';
@@ -54,7 +55,7 @@ export function sinceLine(pts: HistoryPoint[]): { dir: 'up' | 'down' | 'flat'; t
   const last = pts[pts.length - 1];
   const d = last.sov - first.sov;
   const day = fmtDay(first.t);
-  const p = (n: number) => `${n} point${Math.abs(n) === 1 ? '' : 's'}`;
+  const p = (n: number) => plural(n, 'point');
   if (d > 0) return { dir: 'up', text: `Up ${p(d)} since ${day} (${first.sov}% to ${last.sov}%)` };
   if (d < 0) return { dir: 'down', text: `Down ${p(-d)} since ${day} (${first.sov}% to ${last.sov}%)` };
   return { dir: 'flat', text: `Same as on ${day} (${last.sov}%)` };

@@ -16,6 +16,8 @@ import { getBranding, logoSrc } from './rank-tracking/reports';
 import { ensureReportSchema, getProgressStart, getSchedule, listHistory } from './report-builder';
 import { buildProgress, scansFromRuns, type Progress, type ProgressScan, type Tally } from './progress-report';
 import { engineName } from '@/lib/mcp/summarize';
+import { fixDoneAction } from './report/fix-done';
+import { displaySite as siteHost, rivalLabeler } from './report/ai-visibility-data';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
 
 export type RangeDays = 7 | 30 | 90;
@@ -102,18 +104,29 @@ export async function savedQuotes(brandId: string): Promise<SavedQuote[]> {
 /** Longest quote the PDF prints; longer ones are cut at a sentence or word end. */
 const QUOTE_MAX = 600;
 
-export interface FixDone { title: string; at: string }
+/** A finished fix as the client reads it: the action taken, and the day. Never the stored problem title. */
+export interface FixDone { action: string; at: string }
 
-/** Recommendations of this brand marked done in the last `days` days, newest first. */
+/** Fixes of this brand marked done in the last `days` days, newest first, as the action taken (lib/report/fix-done). */
 export async function fixesDone(brandId: string, days: RangeDays): Promise<FixDone[]> {
   try {
-    const r = await pool.query(
-      `SELECT title, COALESCE(updated_at, created_at) AS at FROM recommendations
-        WHERE brand_id = $1 AND status = 'done' AND COALESCE(updated_at, created_at) >= NOW() - make_interval(days => $2::int)
-        ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 20`,
-      [brandId, days],
-    );
-    return (r.rows as Array<{ title: string; at: Date }>).map(x => ({ title: String(x.title || '').trim(), at: new Date(x.at).toISOString() })).filter(x => x.title);
+    const [r, b] = await Promise.all([
+      pool.query(
+        `SELECT type, prompt, payload, COALESCE(updated_at, created_at) AS at FROM recommendations
+          WHERE brand_id = $1 AND status = 'done' AND COALESCE(updated_at, created_at) >= NOW() - make_interval(days => $2::int)
+          ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 20`,
+        [brandId, days],
+      ),
+      pool.query(`SELECT data->>'name' AS name, data->>'website' AS website, data->'competitorNames' AS names FROM brands WHERE id = $1`, [brandId])
+        .catch(() => ({ rows: [] as Array<Record<string, unknown>> })),
+    ]);
+    const brow = (b.rows[0] || {}) as { name?: string | null; website?: string | null; names?: unknown };
+    const ctx = { brand: String(brow.name || ''), site: siteHost(brow.website), rivalLabel: rivalLabeler({ competitorNames: brow.names }) };
+    // The action taken, in plain words. A fix with none is left out; the stored title is never used.
+    const seen = new Set<string>();
+    return (r.rows as Array<{ type: unknown; prompt: unknown; payload: unknown; at: Date }>)
+      .map(x => ({ action: fixDoneAction(x, ctx), at: new Date(x.at).toISOString() }))
+      .filter(x => x.action && !seen.has(x.action) && !!seen.add(x.action));
   } catch {
     return []; // table may not exist on a fresh install
   }

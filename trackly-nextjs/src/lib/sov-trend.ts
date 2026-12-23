@@ -10,6 +10,7 @@
  * blob's window are rebuilt from those rows with the same rule: answers
  * that named the brand / answers that came back, failed answers out.
  */
+import { points as pts } from './plural';
 import { scoreRun } from './run-sov';
 
 export interface TrendPoint { id: string; t: number; sov: number; found: number; answered: number; failed: number; source: 'scan' | 'archive' }
@@ -100,7 +101,6 @@ export function labelIndexes(n: number, max: number): number[] {
 export function engineChange(cur: number, prev: number | null): { label: string; text: string; dir: 'up' | 'down' | 'flat' | 'first' } {
   if (prev == null) return { label: 'First scan', text: `${cur}% in the last scan. No scan before it to compare.`, dir: 'first' };
   const d = cur - prev;
-  const pts = (n: number) => `${n} point${n === 1 ? '' : 's'}`;
   if (d === 0) return { label: 'Steady', text: `${cur}% in the last scan, same as the scan before.`, dir: 'flat' };
   if (Math.abs(d) <= 5) return { label: 'Steady', text: `${cur}% in the last scan, ${d > 0 ? 'up' : 'down'} ${pts(Math.abs(d))} from the scan before.`, dir: 'flat' };
   return { label: d > 0 ? `Up ${pts(d)}` : `Down ${pts(-d)}`, text: `${cur}% in the last scan, ${prev}% in the scan before.`, dir: d > 0 ? 'up' : 'down' };

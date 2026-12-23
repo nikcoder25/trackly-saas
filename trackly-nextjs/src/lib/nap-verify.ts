@@ -1,3 +1,4 @@
+import { points } from './plural';
 /**
  * NAP Verification engine - the extraction + matching core for the local
  * SEO citation auditor. Everything in this file is pure (no network, no DB)
@@ -871,7 +872,7 @@ export function detectRegression(
   const reasons: string[] = [];
   const drop = prev.score - next.score;
   if (drop >= scoreDropThreshold) {
-    reasons.push(`Consistency score dropped ${drop} points (${prev.score} → ${next.score}).`);
+    reasons.push(`Consistency score dropped ${points(drop)} (${prev.score} → ${next.score}).`);
   }
   if (next.deadLinks > prev.deadLinks) {
     reasons.push(`${next.deadLinks - prev.deadLinks} new dead link(s) (${prev.deadLinks} → ${next.deadLinks}).`);

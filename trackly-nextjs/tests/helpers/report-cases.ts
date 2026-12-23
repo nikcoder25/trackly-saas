@@ -6,7 +6,8 @@
  */
 import { ALL_SECTIONS } from '@/lib/client-report';
 import { buildProgress, scansFromRuns, DAY_MS } from '@/lib/progress-report';
-import type { ReportOptions, Paper } from '@/lib/report/ai-visibility-data';
+import { displaySite, rivalLabeler, type ReportOptions, type Paper } from '@/lib/report/ai-visibility-data';
+import { fixDoneAction } from '@/lib/report/fix-done';
 import seed from '../e2e-v3/seed-reports.cjs';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -132,11 +133,84 @@ export function eightMonths(): Brand {
   return { id: 'b_8m', name: 'Summit Ridge Plumbing', website: 'https://example-client.com', city: 'Boise', country: 'United Kingdom', industry: 'plumber', goal: 60, queries, competitors: rivals, runs };
 }
 
+/**
+ * The client whose real 7-page PDF showed the content defects: 8 months of
+ * scans, and
+ *  - rivals were saved as web addresses and got their business names between
+ *    the last two scans, so only the last scan could count them;
+ *  - in the baseline week ChatGPT answered 3 questions per scan (6 answers),
+ *    all naming the client: a "100%" that is not a fair baseline;
+ *  - 100 tracked questions, so one answer moves an engine by 1 point and the
+ *    last scan is 1 point from the one before;
+ *  - fixes marked done whose stored titles name a problem.
+ */
+export function eightMonthsLive(): Brand {
+  const base = seed.THIN_QUERIES as string[];
+  const queries = [...base, ...Array.from({ length: 80 }, (_, i) => `Who is the best plumber near ${TOWNS[i % TOWNS.length]} ${Math.floor(i / TOWNS.length) + 1}?`)];
+  const name = 'Summit Ridge Plumbing';
+  const rivals = ['thompsonfamilyplumbing.com', 'https://www.clemmerservicesinc.com/', '855gotclog.com'];
+  const runs: any[] = [];
+  const days = 232;
+  for (let d = days, i = 0; d >= 0; d -= 6, i++) {
+    const last = d - 6 < 0;
+    const run = patternRun(`l${i}`, iso(d + 0.2), queries, name, rivals, 18 + Math.round(((days - d) / days) * 30) + (last ? 1 : 0));
+    for (const r of run.allResults) {
+      // Before the names were saved no rival could be matched in an answer.
+      if (!last) r.competitorMentions = [];
+      // Baseline week: ChatGPT gave 3 answers per scan, all naming the client.
+      if (i < 2 && r.platform === 'ChatGPT') {
+        const qi = queries.indexOf(r.query);
+        if (qi < 3) { r.error = false; delete r.errorMessage; r.mentioned = true; r.competitorMentions = []; }
+        else { r.error = true; r.errorMessage = 'timeout'; r.mentioned = false; r.competitorMentions = []; }
+      }
+    }
+    runs.push(restat(run, queries));
+  }
+  return {
+    id: 'b_8m_live', name, website: 'https://example-client.com', city: 'Boise', country: 'United Kingdom', industry: 'plumber', goal: 60, queries,
+    competitors: rivals, doneRecs: LIVE_DONE_RECS,
+    competitorNames: { 'thompsonfamilyplumbing.com': 'Thompson Family Plumbing', 'https://www.clemmerservicesinc.com/': 'Clemmer Services', '855gotclog.com': '855 Got Clog' },
+    runs,
+  };
+}
+const TOWNS = ['Meridian', 'Nampa', 'Caldwell', 'Eagle', 'Kuna', 'Star', 'Garden City', 'Emmett'];
+
+/** Recount a scan's stored totals after its answers were edited. */
+function restat(run: any, queries: string[]): any {
+  const ok = run.allResults.filter((r: any) => !r.error);
+  const platforms: Record<string, any> = {};
+  for (const engine of ENGINES) {
+    const rows = ok.filter((r: any) => r.platform === engine);
+    const m = rows.filter((r: any) => r.mentioned).length;
+    platforms[engine] = { sov: rows.length ? Math.round((m / rows.length) * 100) : 0, total: queries.length, mentions: m, errors: queries.length - rows.length };
+  }
+  const competitors: Record<string, number> = {};
+  for (const r of ok) for (const c of r.competitorMentions) competitors[c] = (competitors[c] || 0) + 1;
+  const named = ok.filter((r: any) => r.mentioned).length;
+  return { ...run, sov: Math.round((named / ok.length) * 100), totalM: named, errorCount: run.allResults.length - ok.length, platforms, competitors };
+}
+
+/** Fixes marked done for that client, as the recommendations table stores them. */
+export const LIVE_DONE_RECS = [
+  { type: 'visibility_declining', prompt: null, title: 'Visibility declined 23% over the tracking period', payload: { trend: { changePercent: -23 } }, at: '2026-12-20T10:00:00Z' },
+  { type: 'platform_gap', prompt: 'Grok', title: 'Low visibility on Grok (0% vs 29% average)', payload: { platform: 'Grok', rate: 0, avgRate: 0.29 }, at: '2026-12-18T10:00:00Z' },
+  { type: 'get_listed', prompt: 'yelp.com', title: 'Get listed on yelp.com', payload: { site: 'yelp.com', cites: 228 }, at: '2026-12-15T10:00:00Z' },
+  { type: 'competitor_domination', prompt: null, title: 'Competitor "thompsonfamilyplumbing.com" dominates with 61% visibility', payload: { competitor: 'thompsonfamilyplumbing.com' }, at: '2026-12-12T10:00:00Z' },
+  // No client-safe action for this kind: left out of the PDF.
+  { type: 'internal_note', prompt: null, title: 'Check crawler budget on staging', payload: {}, at: '2026-12-10T10:00:00Z' },
+];
+
+/** The client's finished fixes as the PDF gets them (the same step lib/client-report-data takes from the rows). */
+export function doneFixes(b: Brand): { action: string; at: string }[] {
+  const ctx = { brand: b.name, site: displaySite(b.website), rivalLabel: rivalLabeler(b) };
+  return (b.doneRecs as typeof LIVE_DONE_RECS).map(r => ({ action: fixDoneAction(r, ctx), at: r.at })).filter(f => f.action);
+}
+
 export const progressOf = (b: Brand) => buildProgress(scansFromRuns(b.runs), { now: NOW });
 
 /** Every section on, with the client's own progress, on the paper asked for. */
 export function fullOptions(b: Brand, paper?: Paper): ReportOptions {
-  return { sections: ALL_SECTIONS, progress: progressOf(b), rangeDays: 30, paper };
+  return { sections: ALL_SECTIONS, progress: progressOf(b), rangeDays: 30, paper, ...(b.doneRecs ? { fixesDone: doneFixes(b) } : {}) };
 }
 
-export const CASES: Record<string, () => Brand> = { 'one-scan': oneScan, 'hundred-scans': hundredScans, 'zero-named': zeroNamed, 'all-failed': allFailed, 'eight-months': eightMonths };
+export const CASES: Record<string, () => Brand> = { 'one-scan': oneScan, 'hundred-scans': hundredScans, 'zero-named': zeroNamed, 'all-failed': allFailed, 'eight-months': eightMonths, 'eight-months-live': eightMonthsLive };

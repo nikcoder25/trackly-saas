@@ -3,6 +3,7 @@
 // Dashboard shell: hash router, sidebar, topbar, subbar + the habit/comprehension
 // overlays (glossary drawer, first-run tour, daily recap, streak, goal card).
 
+import { points } from '@/lib/plural';
 import * as React from 'react';
 import { Logo, Info, GLOSSARY, useLS, todayStr, dayDiff, lvCelebrate } from './ui';
 
@@ -480,7 +481,7 @@ export function GoalCard({ current = 27.4, brandId, brandGoal, onSaved }: {
       <div className="goal-foot">
         {hit
           ? <span className="pos" style={{ fontWeight: 600 }}>🎉 Goal reached - set a bolder target!</span>
-          : <span><b className="mono" style={{ color: 'var(--text)' }}>{gap} points</b> to go ({pct}% of the way there).</span>}
+          : <span><b className="mono" style={{ color: 'var(--text)' }}>{points(Number(gap))}</b> to go ({pct}% of the way there).</span>}
         <span className="goal-pct mono">{pct}%</span>
       </div>
     </section>

@@ -165,7 +165,7 @@ describe('details per period', () => {
   const p = buildProgress(scans, { now: at(9, 20) });
 
   it('per-engine %, prompts won at 30% or more, rivals\' share', () => {
-    expect(p.baseline!.engines).toEqual([{ engine: 'ChatGPT', sov: 20 }, { engine: 'Claude', sov: 20 }]);
+    expect(p.baseline!.engines).toEqual([{ engine: 'ChatGPT', sov: 20, answered: 10 }, { engine: 'Claude', sov: 20, answered: 10 }]);
     expect(p.baseline!.promptsWon).toEqual({ won: 1, of: 2 });
     expect(p.baseline!.rivalShare).toBe(75); // 12 of 16 mentions
     expect(p.latest!.promptsWon).toEqual({ won: 2, of: 2 });

@@ -36,7 +36,7 @@ describe('client PDF sections', () => {
 
   it('each toggle adds or removes its own page', () => {
     const quotes = [{ engine: 'ChatGPT', prompt: 'best adu builder', quote: 'Nestadu is a strong pick for ADUs.', at: '2026-12-20T10:00:00Z' }];
-    const fixesDone = [{ title: 'Add FAQ schema', at: '2026-12-18T10:00:00Z' }];
+    const fixesDone = [{ action: 'Add FAQ schema', at: '2026-12-18T10:00:00Z' }];
     const all = render(['score', 'engines', 'prompts', 'quotes', 'rivals', 'fixes'], { quotes, fixesDone });
     const t = pageTitles(all);
     expect(t).toContain('What AI says about you');
@@ -86,7 +86,7 @@ describe('client PDF sections', () => {
 describe('client PDF copy', () => {
   it('no em dash in any title, and the client name on the cover and the tab title', () => {
     const html = render(['score', 'engines', 'prompts', 'quotes', 'rivals', 'fixes'], {
-      quotes: [{ engine: 'Claude', prompt: 'p', quote: 'q', at: null }], fixesDone: [{ title: 'Fix', at: '2026-12-01T00:00:00Z' }],
+      quotes: [{ engine: 'Claude', prompt: 'p', quote: 'q', at: null }], fixesDone: [{ action: 'Fix', at: '2026-12-01T00:00:00Z' }],
     });
     for (const t of titles(html)) expect(t).not.toMatch(EM);
     expect(html).toContain('<title>Nestadu AI visibility report</title>');
