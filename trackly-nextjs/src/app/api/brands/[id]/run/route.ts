@@ -1,3 +1,4 @@
+import { rivalRulesKey } from '@/lib/rival-compare';
 import crypto from 'crypto';
 import { compactRuns } from '@/lib/run-history';
 import { pool, auditLog, ensureColumns } from '@/lib/db';
@@ -1447,6 +1448,8 @@ async function executeRunBackgroundInner(
         platforms: platformStats, allResults: lightResults,
         queries: [...queries], activePlatforms: [...activePlatforms],
         citations: citationCounts, competitors: competitorCounts,
+        // The rules rivals were counted with, so the next scan knows if a change is like for like.
+        rivalRules: rivalRulesKey(brand),
       });
     }
     brandData.runs = compactRuns(brandData.runs);

@@ -6,10 +6,16 @@ import { PdfError, launchBundled, resetPdfLauncher, type LaunchOptions } from '@
 import { ALL_SECTIONS } from '@/lib/client-report';
 import { shownPeriods } from '@/lib/progress-report';
 import { mergeHosts, siteOf } from '@/lib/source-type';
+import { RIVALS_CHANGED, rivalRulesKey, sameRivalRules } from '@/lib/rival-compare';
+import { fixDoneAction } from '@/lib/report/fix-done';
+import { plural, points, pts } from '@/lib/plural';
+import { competitorSummary } from '@/lib/mcp/summarize';
+import { buildRivalRows } from '@/lib/rival-standing';
+import { MIN_ENGINE_ANSWERS } from '@/lib/progress-report';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { PT_PER_MM, readPdf, type PdfDoc, type PdfPage, type TextBox } from './helpers/report-pdf-read';
 import {
-  CASES, JOHN, LONG_NAME, allFailed, eightMonths, fullOptions, hundredScans, oneScan, progressOf, zeroNamed, type Brand,
+  CASES, JOHN, LONG_NAME, LIVE_DONE_RECS, allFailed, doneFixes, eightMonths, eightMonthsLive, fullOptions, hundredScans, oneScan, progressOf, zeroNamed, type Brand,
 } from './helpers/report-cases';
 
 /**
@@ -298,6 +304,176 @@ describe('real PDFs: the layout holds for every kind of client, on A4 and on Let
     expect(norm(pdf.text)).toContain(`O'Neil & Sons <b>"Plumbing"</b>`);
     expect(pdf.outline).not.toContain('Progress since the start');
   }, 90_000);
+});
+
+describe('real PDFs: the content of the 8-month client that showed the defects', () => {
+  let logs: ReturnType<typeof vi.spyOn>;
+  beforeAll(() => { logs = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterAll(() => { logs.mockRestore(); });
+  const cache = new Map<Paper, Promise<{ data: ReportData; pdf: PdfDoc }>>();
+  const live = (paper: Paper) => { if (!cache.has(paper)) cache.set(paper, make(eightMonthsLive(), paper)); return cache.get(paper)!; };
+
+  for (const paper of ['a4', 'letter'] as const) {
+    it(`${paper}: the layout rules still hold (100 questions, every section on)`, async () => {
+      const { data: d, pdf } = await live(paper);
+      checkLayout(pdf, d, paper);
+      checkQuestions(pdf, d, eightMonthsLive().queries);
+      checkShareBar(pdf, d);
+    }, 120_000);
+
+    it(`${paper}: (1) "Fixes done" prints what was done with its date, never a problem title`, async () => {
+      const { data: d, pdf } = await live(paper);
+      const text = norm(pdf.text);
+      expect(pdf.outline).toContain('Fixes done');
+      for (const r of LIVE_DONE_RECS) expect(text, `the stored title "${r.title}" is printed`).not.toContain(r.title);
+      expect(text).not.toMatch(/Visibility declined|Low visibility on|dominates with|crawler budget/i);
+      // Four have an action, the one with no client-safe words is left out.
+      expect(d.fixesDone).toHaveLength(4);
+      expect(text).toContain('4 fixes finished in the last 30 days.');
+      const page = pdf.pages.find(p => norm(p.text).includes('4 fixes finished'))!;
+      const t = norm(page.text);
+      expect(t).toContain('Reviewed the answers that stopped naming Summit Ridge Plumbing and worked on winning them back.');
+      expect(t).toContain('Worked on getting Summit Ridge Plumbing named in Grok answers.');
+      expect(t).toContain('Checked the yelp.com listing and matched its name, address and phone.');
+      // A rival is printed by its saved business name, never its address.
+      expect(t).toContain('Worked on the answers where AI named Thompson Family Plumbing and left Summit Ridge Plumbing out.');
+      for (const day of ['Dec 20, 2026', 'Dec 18, 2026', 'Dec 15, 2026', 'Dec 12, 2026']) expect(t).toContain(day);
+      // An action line carries no score.
+      for (const f of d.fixesDone) expect(f.action).not.toMatch(/\d+\s*%/);
+    }, 120_000);
+
+    it(`${paper}: (2) no share change when rivals were counted differently in the scan before, one calm line`, async () => {
+      const { data: d, pdf } = await live(paper);
+      expect(d.rivalsChanged).toBe(true);
+      expect(d.competitors.every(c => c.change == null)).toBe(true);
+      const page = pdf.pages.find(p => norm(p.text).includes('of mentions,'))!;
+      const t = norm(page.text);
+      expect(count(t, RIVALS_CHANGED)).toBe(1);
+      expect(t).not.toMatch(/[+−-]\s?\d+ pts?\b|not in the last scan|no change$/);
+      // Pills are the only text set at 9.5px in the legend: none is drawn.
+      expect(page.boxes.filter(b => /^[+−]\d+ pts?$|^no change$|^not in the last scan$/.test(b.str.trim()))).toEqual([]);
+    }, 120_000);
+
+    it(`${paper}: (3) the engine list stays whole with its heading on one page`, async () => {
+      const { data: d, pdf } = await live(paper);
+      const moves = d.progress!.engineMoves;
+      expect(moves.length).toBeGreaterThanOrEqual(5);
+      const page = pdf.pages.find(p => p.boxes.some(b => b.str.trim() === 'Engines that moved 5 points or more'))!;
+      expect(page, 'the heading').toBeTruthy();
+      const t = norm(page.text);
+      for (const m of moves) expect(t, `"${m.engine}" is not on the heading's page`).toContain(norm(m.text.replace('the client', d.brand)));
+      // The heading is above every line of its list.
+      const head = page.boxes.find(b => b.str.trim() === 'Engines that moved 5 points or more')!;
+      for (const m of moves) expect(page.boxes.find(b => b.str.startsWith(`${m.engine} named`))!.top).toBeGreaterThan(head.bottom - 1);
+    }, 120_000);
+
+    it(`${paper}: (4) "1 point", never "1 points", and no move under 3 points is called climbing`, async () => {
+      const { data: d, pdf } = await live(paper);
+      const text = norm(pdf.text);
+      expect(text).not.toMatch(/\b1 points\b|\b1 pts\b/);
+      expect(text).toContain('+1 point'); // month 1 in the progress table
+      // The last scan is within 2 points of the one before on every engine.
+      const biggest = Math.max(...d.engines.map(e => Math.abs(e.change ?? 0)));
+      expect(biggest).toBeGreaterThan(0);
+      expect(biggest).toBeLessThan(3);
+      expect(text).not.toMatch(/is climbing|woke up|slipped/);
+      expect(d.engineNotes[1]).toEqual({ title: 'Steady since last scan', text: 'No engine moved 3 points or more since the previous scan.' });
+      expect(text).toContain('Steady since last scan');
+    }, 120_000);
+
+    it(`${paper}: (5) an engine with under 10 baseline answers is not printed as a move, and the PDF says so`, async () => {
+      const { data: d, pdf } = await live(paper);
+      const p = d.progress!;
+      const base = p.baseline!.engines.find(e => e.engine === 'ChatGPT')!;
+      const now = p.latest!.engines.find(e => e.engine === 'ChatGPT')!;
+      // The raw figures would read "down 60 points or more from 100%".
+      expect(base).toMatchObject({ sov: 100, answered: 6 });
+      expect(base.sov - now.sov).toBeGreaterThan(50);
+      expect(p.engineMoves.map(m => m.engine)).not.toContain('ChatGPT');
+      expect(p.engineMovesLeftOut).toEqual(['ChatGPT']);
+      const text = norm(pdf.text);
+      expect(text).not.toMatch(/ChatGPT named Summit Ridge Plumbing in \d+% of answers in month/);
+      expect(text).toContain(`ChatGPT is not compared: fewer than ${MIN_ENGINE_ANSWERS} answers in the baseline week or the latest month, too few for a fair change.`);
+      // Every move that is printed has 10 answers or more on both sides, failed answers out.
+      for (const m of p.engineMoves) {
+        expect(p.baseline!.engines.find(e => e.engine === m.engine)!.answered).toBeGreaterThanOrEqual(MIN_ENGINE_ANSWERS);
+        expect(p.latest!.engines.find(e => e.engine === m.engine)!.answered).toBeGreaterThanOrEqual(MIN_ENGINE_ANSWERS);
+      }
+    }, 120_000);
+  }
+
+  it('a long list never leaves fewer than 3 lines alone at the top of a page', async () => {
+    const b = eightMonthsLive();
+    const fixes = Array.from({ length: 20 }, (_, i) => ({ action: `Checked the listing number ${i + 1} and matched its name, address and phone.`, at: '2026-12-10T10:00:00Z' }));
+    const pdf = await readPdf(await generateReport(b, { ...fullOptions(b, 'a4'), fixesDone: fixes }));
+    const on = pdf.pages.map(p => p.boxes.filter(x => x.str.startsWith('Checked the listing number')).length);
+    expect(on.reduce((a, c) => a + c, 0)).toBe(20);
+    for (const n of on) if (n > 0) expect(n, `lines per page: ${on.join(', ')}`).toBeGreaterThanOrEqual(3);
+  }, 120_000);
+
+  it('nothing left to print: the "Fixes done" section is hidden', async () => {
+    const b = eightMonthsLive();
+    const o = { ...fullOptions(b, 'a4'), fixesDone: doneFixes({ ...b, doneRecs: LIVE_DONE_RECS.filter(r => r.type === 'internal_note') }) };
+    expect(o.fixesDone).toEqual([]);
+    const pdf = await readPdf(await generateReport(b, o));
+    expect(pdf.outline).not.toContain('Fixes done');
+    expect(norm(pdf.text)).not.toContain('Fixes done');
+    // A stored title handed in the old shape is never printed either.
+    const old = await readPdf(await generateReport(b, { ...fullOptions(b, 'a4'), fixesDone: [{ title: 'Visibility declined 23% over the tracking period', at: '2026-12-20T10:00:00Z' }] as never }));
+    expect(norm(old.text)).not.toMatch(/Visibility declined|Fixes done/);
+  }, 120_000);
+
+  it('same rivals in both scans: the change is shown, with "pt" for 1', async () => {
+    const { data: d, pdf } = await make(eightMonths(), 'a4');
+    expect(d.rivalsChanged).toBe(false);
+    expect(d.competitors.every(c => typeof c.change === 'number')).toBe(true);
+    expect(norm(pdf.text)).not.toContain(RIVALS_CHANGED);
+  }, 120_000);
+});
+
+describe('content rules behind the PDF', () => {
+  it('one plural helper', () => {
+    expect([points(1), points(-1), points(0), points(2), pts(1), pts(46), plural(1, 'fix', 'fixes'), plural(3, 'fix', 'fixes')])
+      .toEqual(['1 point', '1 point', '0 points', '2 points', '1 pt', '46 pts', '1 fix', '3 fixes']);
+  });
+
+  it('like for like: the stored rules when both scans have them, else the same counted rivals', () => {
+    const a = { competitors: ['x.com'], competitorNames: {} };
+    const named = { competitors: ['x.com'], competitorNames: { 'x.com': 'X Plumbing' } };
+    expect(rivalRulesKey(a)).not.toBe(rivalRulesKey(named));
+    expect(rivalRulesKey({ competitors: ['B', 'a '], competitorNames: {} })).toBe(rivalRulesKey({ competitors: ['a', 'b'] }));
+    expect(sameRivalRules({ rivalRules: rivalRulesKey(a) }, { rivalRules: rivalRulesKey(a) })).toBe(true);
+    // A name saved between the scans: not like for like, whatever was counted.
+    expect(sameRivalRules({ rivalRules: rivalRulesKey(a), competitors: { 'x.com': 3 } }, { rivalRules: rivalRulesKey(named), competitors: { 'x.com': 3 } })).toBe(false);
+    // Older scans keep no rules: only the same counted rivals is proof.
+    expect(sameRivalRules({ competitors: { A: 2, B: 1 } }, { competitors: { b: 4, a: 1 } })).toBe(true);
+    expect(sameRivalRules({ competitors: {} }, { competitors: { A: 9 } })).toBe(false);
+    expect(sameRivalRules(null, { competitors: {} })).toBe(false);
+  });
+
+  it('the same guard on the summary the MCP tools read and on the classic overview', () => {
+    const s = competitorSummary(eightMonthsLive());
+    expect(s.likeForLike).toBe(false);
+    expect((s as { changeNote?: string }).changeNote).toBe(RIVALS_CHANGED);
+    expect(s.rows.every((r: { change: number | null }) => r.change == null)).toBe(true);
+    const ok = competitorSummary(eightMonths());
+    expect(ok.likeForLike).toBe(true);
+    expect(ok.rows.every((r: { change: number | null }) => typeof r.change === 'number')).toBe(true);
+    const rows = buildRivalRows({ brandName: 'Me', brandSov: 40, prevBrandSov: 50, competitors: ['A'], results: [{ competitorMentions: ['A'] }, { competitorMentions: [] }], prevResults: [{ competitorMentions: [] }], likeForLike: false });
+    expect(rows.find(r => r.me)).toMatchObject({ d: -10 }); // the client's own score is not a rival number
+    expect(rows.find(r => !r.me)).toMatchObject({ d: 0, noChange: true });
+  });
+
+  it('a finished fix: an action in plain words, or nothing', () => {
+    const ctx = { brand: 'Acme', site: 'acme.com', rivalLabel: (r: string) => (r === 'x.com' ? 'X Plumbing' : r) };
+    expect(fixDoneAction({ type: 'missing_citations' }, ctx)).toBe('Worked on getting AI to link to acme.com when it names Acme.');
+    expect(fixDoneAction({ type: 'query_blind_spot', payload: { queries: ['best plumber', 'b', 'c'] } }, ctx)).toBe('Added a direct answer for “best plumber” and 2 more questions.');
+    expect(fixDoneAction({ type: 'competitor_domination', payload: { competitor: 'x.com' } }, ctx)).toBe('Worked on the answers where AI named X Plumbing and left Acme out.');
+    // The owner's own note wins when it is safe to print, and is dropped when it reads as a problem.
+    expect(fixDoneAction({ type: 'low_visibility', payload: { resolution: 'Rewrote the services page' } }, ctx)).toBe('Rewrote the services page.');
+    expect(fixDoneAction({ type: 'low_visibility', payload: { resolution: 'Visibility declined 23%' } }, ctx)).toBe('Worked on getting Acme named in more AI answers.');
+    for (const r of [{ type: 'unknown_kind' }, { type: 'get_listed' }, { type: 'platform_gap', prompt: '' }, { type: 'query_blind_spot', payload: {} }, {}]) expect(fixDoneAction(r, ctx)).toBe('');
+  });
 });
 
 describe('report rules behind the PDF', () => {

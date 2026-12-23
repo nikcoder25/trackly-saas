@@ -4,7 +4,8 @@
  *
  *   npx tsx scripts/render-report-cases.ts [outDir] [case]
  *
- * Cases: one-scan, hundred-scans, zero-named, all-failed, eight-months.
+ * Cases: one-scan, hundred-scans, zero-named, all-failed, eight-months,
+ * eight-months-live (the client whose PDF showed the content defects).
  * Set CHROME_EXECUTABLE_PATH on macOS. No scans, no credits, no emails.
  */
 import fs from 'node:fs';

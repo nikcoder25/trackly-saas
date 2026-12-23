@@ -2,6 +2,7 @@
 // Proof tab: the quotes from one scan that name the selected client, ready
 // to copy or add to the client's report.
 
+import { points } from '@/lib/plural';
 import * as React from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -118,7 +119,7 @@ export default function ProofTab() {
               <span className="pa-kpi-k">Named in, this scan</span>
               <span className="pa-kpi-v"><b>{score?.sov != null ? `${score.sov}%` : 'No answers'}</b><small>of answers</small></span>
               <span className={'pa-kpi-s' + (change && change > 0 ? ' good' : change && change < 0 ? ' bad' : '')}>
-                {change == null ? 'First scan' : change === 0 ? 'Same as last scan' : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} points since last scan`}
+                {change == null ? 'First scan' : change === 0 ? 'Same as last scan' : `${change > 0 ? 'Up' : 'Down'} ${points(change)} since last scan`}
               </span>
             </div>
             <div className="v3-card pa-kpi">

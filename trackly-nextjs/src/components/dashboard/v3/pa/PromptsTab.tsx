@@ -2,6 +2,7 @@
 // Prompts tab (was Query Tracker + Tracked Prompts): the selected client's
 // tracked prompts with their win rate over a labelled window.
 
+import { points } from '@/lib/plural';
 import * as React from 'react';
 import { cleanPrompts, formatShortDate, periodLabel, PA_TABS, type PromptPeriod } from '@/lib/prompts-answers';
 import { LOSING_RATE } from '@/lib/prompt-status';
@@ -205,7 +206,7 @@ export default function PromptsTab() {
                   <li key={c.prompt}>
                     <span className="pa-closest-p">{c.prompt}</span>
                     <RateBar rate={c.rate} win={win} />
-                    <span className="pa-closest-n"><b className="v3-num">{c.rate}%</b><span className="pa-dim">{c.toGo} point{c.toGo === 1 ? '' : 's'} to go</span></span>
+                    <span className="pa-closest-n"><b className="v3-num">{c.rate}%</b><span className="pa-dim">{points(c.toGo)} to go</span></span>
                   </li>
                 ))}
               </ul>

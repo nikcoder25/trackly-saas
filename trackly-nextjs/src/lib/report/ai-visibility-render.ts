@@ -8,13 +8,15 @@
  * Fonts are inlined as base64 so Chrome never falls back.
  */
 
+import { plural, points, pts } from '../plural';
 import { clipQuote } from '../quote';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WINNING_RATE } from '@/lib/prompt-status';
-import { SHORT_ENGINE, band, fmtReportDate, type Paper, type ReportData, type QuestionRow } from './ai-visibility-data';
+import { SHORT_ENGINE, band, joinAnd, fmtReportDate, type Paper, type ReportData, type QuestionRow } from './ai-visibility-data';
 import { direction } from '@/lib/client-report';
-import { changeText, shownPeriods } from '@/lib/progress-report';
+import { ENGINE_MOVE_POINTS, MIN_ENGINE_ANSWERS, changeText, shownPeriods } from '@/lib/progress-report';
+import { RIVALS_CHANGED } from '@/lib/rival-compare';
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -61,8 +63,8 @@ export const FOOTER_BAND_MM = 18;
 
 function chg(d: number | null, none: string): string {
   if (d == null) return none ? `<span class="chg fl">${e(none)}</span>` : '';
-  if (d > 0) return `<span class="chg up">+${d} pts</span>`;
-  if (d < 0) return `<span class="chg dn">−${Math.abs(d)} pts</span>`;
+  if (d > 0) return `<span class="chg up">+${pts(d)}</span>`;
+  if (d < 0) return `<span class="chg dn">−${pts(d)}</span>`;
   return '<span class="chg fl">no change</span>';
 }
 
@@ -146,7 +148,7 @@ function cover(d: ReportData): string {
   // Same note as the dashboard: failed answers are never silently dropped.
   const failText = d.failed > 0 ? `${d.failed} answer${d.failed === 1 ? '' : 's'} failed and ${d.failed === 1 ? 'is' : 'are'} not counted.` : '';
   const fact1 = d.goal
-    ? `<div><b>${d.goal}%</b><span>Goal. ${d.noAnswers ? 'No score this scan.' : d.goal > d.sov ? `${d.goal - d.sov} points to go.` : 'Reached.'}</span></div>`
+    ? `<div><b>${d.goal}%</b><span>Goal. ${d.noAnswers ? 'No score this scan.' : d.goal > d.sov ? `${points(d.goal - d.sov)} to go.` : 'Reached.'}</span></div>`
     : `<div><b>${d.named}/${d.total}</b><span>Mentions in this scan</span></div>`;
   const trend = trendText(d);
   const big = d.noAnswers ? '<div class="big none">No answers in this scan</div>' : `<div class="big">${d.sov}<small>%</small></div>`;
@@ -279,9 +281,14 @@ function progressSection(d: ReportData): string {
     return `<tr><td class="q">${e(x.label)}</td><td>${e(x.dates)}</td><td class="r">${x.sov == null ? 'No scans' : `${x.sov}%`}</td><td class="r">${ch}</td><td class="r">${x.scans}</td></tr>`;
   }).join('\n');
   const more = hidden > 0 ? `<p class="small" style="margin-top:2mm">Showing the baseline and the latest ${shown.length - 1} months. ${hidden} earlier month${hidden === 1 ? ' is' : 's are'} left out.</p>` : '';
-  const moves = p.engineMoves.length
-    ? `<h4 data-keep>Engines that moved 5 points or more</h4>\n${p.engineMoves.map(m => `<p class="mv ${m.delta > 0 ? 'up' : 'dn'}">${e(m.text.replace('the client', d.brand))}</p>`).join('\n')}`
+  // One list: the heading and its lines stay together (data-li, see the template).
+  const out = p.engineMovesLeftOut || [];
+  const thin = out.length
+    ? `<p class="small" style="margin-top:3mm">${e(joinAnd(out))} ${out.length === 1 ? 'is' : 'are'} not compared: fewer than ${MIN_ENGINE_ANSWERS} answers in the baseline week or the latest month, too few for a fair change.</p>`
     : '';
+  const moves = p.engineMoves.length
+    ? `<h4 data-keep>Engines that moved ${ENGINE_MOVE_POINTS} points or more</h4>\n${p.engineMoves.map(m => `<p class="mv ${m.delta > 0 ? 'up' : 'dn'}" data-li>${e(m.text.replace('the client', d.brand))}</p>`).join('\n')}\n${thin}`
+    : thin;
   return section('progress', `${sh(PROGRESS_TITLE, p.detail)}
 <p class="pline" data-keep>${e(p.headline)}</p>
 <div class="prs">${bars}</div>
@@ -321,11 +328,13 @@ function marketSection(d: ReportData): string {
   for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], 100 - OUTSIDE_GAP / 2, i < at.length - 1 ? at[i + 1] - OUTSIDE_GAP : 100);
   const outl = outside.length ? `<div class="outl">${outside.map((o, i) => `<span style="left:${at[i].toFixed(2)}%">${o.html}</span>`).join('')}</div>` : '';
   const legend = rows.map((c, i) => {
-    const pill = d.firstScan || c.other ? '' : chg(c.change, 'not in the last scan');
+    // A change is only shown between two scans that counted rivals the same way.
+    const pill = d.firstScan || d.rivalsChanged || c.other ? '' : chg(c.change, '');
     return `<div class="cl"><i style="background:${colors[i]}"></i><div><b>${e(c.name)}${c.you ? ' (you)' : ''}</b><span class="cv"><strong>${c.share}%</strong> of mentions, ${c.mentions} mention${c.mentions === 1 ? '' : 's'}</span>${pill}</div></div>`;
   }).join('');
   const me = rows.find(c => c.you);
-  const first = d.firstScan ? '<p class="small" style="margin-top:3mm">First scan, no change to show yet.</p>' : '';
+  const first = d.firstScan ? '<p class="small" style="margin-top:3mm">First scan, no change to show yet.</p>'
+    : d.rivalsChanged ? `<p class="small" style="margin-top:3mm">${e(RIVALS_CHANGED)}</p>` : '';
   // Two different numbers, said in plain words so they never look like a mistake.
   const explain = me && d.rivals > 0 && !d.noAnswers
     ? `<p class="explain">How to read this: AI named ${e(d.brand)} or a tracked rival ${mentionsTotal} time${mentionsTotal === 1 ? '' : 's'} in this scan, and ${me.mentions} of those ${me.mentions === 1 ? 'was' : 'were'} ${e(d.brand)}. That is ${me.share}%, the share among the brands named. The ${d.sov}% ${has(d, 'score') ? 'on the cover' : 'visibility score'} is a different number: the share of all answers that named ${e(d.brand)}.</p>`
@@ -395,8 +404,9 @@ function quotesSection(d: ReportData): string {
 }
 
 function fixesSection(d: ReportData): string {
-  const items = d.fixesDone.map(f => `<div class="fx"><i aria-hidden="true"></i><b>${e(f.title)}</b><span>${e(fmtReportDate(f.at))}</span></div>`).join('\n');
-  return section('fixes', `${sh('Fixes done', `${d.fixesDone.length} fix${d.fixesDone.length === 1 ? '' : 'es'} marked done in the last ${d.rangeDays || 30} days.`)}\n${items}`);
+  // What was done, in plain words, with its date. Never a stored problem title.
+  const items = d.fixesDone.map(f => `<div class="fx" data-li><i aria-hidden="true"></i><b>${e(f.action)}</b><span>${e(fmtReportDate(f.at))}</span></div>`).join('\n');
+  return section('fixes', `${sh('Fixes done', `${plural(d.fixesDone.length, 'fix', 'fixes')} finished in the last ${d.rangeDays || 30} days.`)}\n${items}`);
 }
 
 /**

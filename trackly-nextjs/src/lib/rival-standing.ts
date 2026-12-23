@@ -21,6 +21,8 @@ export interface RivalRow {
   me?: boolean;
   /** The competitor as configured (often a domain); absent on the brand's row. */
   raw?: string;
+  /** The change cannot be shown: rivals were counted differently in the scan before. */
+  noChange?: true;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -87,6 +89,11 @@ export function buildRivalRows(opts: {
   fallbackCounts?: Record<string, number> | null;
   prevFallbackCounts?: Record<string, number> | null;
   displayName?: (name: string) => string;
+  /**
+   * False when the two scans counted rivals with different rules (a rival
+   * or its name was added in between): no rival change is given then.
+   */
+  likeForLike?: boolean;
 }): RivalRow[] {
   const comps = cleanCompetitorList(opts.competitors);
   if (comps.length === 0) return [];
@@ -104,7 +111,8 @@ export function buildRivalRows(opts: {
     name: label(c),
     raw: c,
     sov: rates[c],
-    d: hasPrev ? rates[c] - (prevRates[c] ?? 0) : 0,
+    d: hasPrev && opts.likeForLike !== false ? rates[c] - (prevRates[c] ?? 0) : 0,
+    ...(hasPrev && opts.likeForLike === false ? { noChange: true as const } : {}),
   }));
   return [me, ...rivals].sort((a, b) => b.sov - a.sov || (a.me ? 1 : 0) - (b.me ? 1 : 0));
 }

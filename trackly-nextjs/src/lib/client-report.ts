@@ -21,7 +21,7 @@ export type SectionKey = 'score' | 'progress' | 'engines' | 'prompts' | 'quotes'
  *   prompts - tracked prompts (brand.queries) and their answers
  *   quotes  - quotes saved with "Add to report" (report_items, kind mention)
  *   rivals  - rivals named in the answers (competitor summary)
- *   fixes   - recommendations marked done (recommendations.status = 'done')
+ *   fixes   - fixes marked done, printed as the action taken (lib/report/fix-done), never the stored title
  */
 export const REPORT_SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> = [
   { key: 'score', label: 'Score and trend' },

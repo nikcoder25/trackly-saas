@@ -36,7 +36,7 @@ interface PageData {
   schedule: { frequency: Frequency; recipients: string[]; sections: string[] | null; lastRunAt: string | null };
   prompts: PromptRate[];
   quotes: Quote[];
-  fixesDone: { title: string; at: string }[];
+  fixesDone: { action: string; at: string }[];
   branding: { agencyName: string; logoSrc: string };
   progress: Progress;
 }

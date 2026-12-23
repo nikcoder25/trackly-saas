@@ -20,6 +20,7 @@ import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { scoreAnswers, scoreRun, normalizeRunScores, isFailedAnswer, failedAnswersNote, type ScanScore } from '@/lib/run-sov';
 import { summarizeEngines, canonicalEngine, type EngineSummary } from '@/lib/engine-status';
 import { buildRivalRows, cleanCompetitorList, leadsRivals } from '@/lib/rival-standing';
+import { RIVALS_CHANGED, sameRivalRules } from '@/lib/rival-compare';
 import { friendlyCompetitorName } from '@/lib/parser';
 import { useAuth } from '@/contexts/AuthContext';
 import { KpiCardsSkeleton, CardsSkeleton, ChartSkeleton } from '@/components/dashboard/Skeleton';
@@ -74,7 +75,7 @@ interface OverviewData {
   health: number;
   sentiment: number;
   platforms: Platform[];
-  competitors: { name: string; sov: number; d: number; me?: boolean; color: string; raw?: string }[];
+  competitors: { name: string; sov: number; d: number; me?: boolean; color: string; raw?: string; noChange?: true }[];
   sources: { d: string; n: number; share: number }[];
   trend: number[];
   queries: QueryRow[];
@@ -530,6 +531,7 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
     fallbackCounts: filtersActive ? null : lastRun.competitors,
     prevFallbackCounts: filtersActive ? null : prevRun?.competitors,
     displayName: friendlyCompetitorName,
+    likeForLike: prevRun ? sameRivalRules(prevRun, lastRun) : undefined,
   });
   let rivalIdx = 0;
   let competitors: OverviewData['competitors'] = rivalRows.map(r => ({
@@ -1549,9 +1551,10 @@ function OverviewCompetitors({ rows }: { rows: OverviewData['competitors'] }) {
               </span>
               <Bar value={r.sov} max={max} />
               <span className="mono" style={{ fontSize: 13, textAlign: 'right' }}>{r.sov}%</span>
-              <span style={{ textAlign: 'right' }}><Delta v={r.d} suffix="%" /></span>
+              <span style={{ textAlign: 'right' }}>{r.noChange ? null : <Delta v={r.d} suffix="%" />}</span>
             </div>
           ))}
+          {rows.some(r => r.noChange) && <div className="dim" style={{ fontSize: 12 }}>{RIVALS_CHANGED}</div>}
         </div>
       )}
     </Card>

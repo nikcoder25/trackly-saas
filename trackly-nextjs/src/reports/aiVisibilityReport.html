@@ -14,6 +14,8 @@
     - a block (a row, a card, a chart) is never split;
     - a block marked data-keep stays with the block after it, so a heading
       never sits alone at the foot of a page;
+    - lines marked data-li are one list: up to 8 lines stay whole with their
+      heading, a longer list never leaves fewer than 3 lines at a page top;
     - a table marked data-split continues on the next page with its column
       header and its group title repeated ("Missing, continued");
     - a section starts on the page in progress when that page is under 60%
@@ -221,6 +223,8 @@ html.native thead{display:table-header-group}
     }
   }
 
+  var SHORT_LIST = 8;
+
   function paginate() {
     var src = document.getElementById('src');
     if (!src) return 0;
@@ -268,6 +272,16 @@ html.native thead{display:table-header-group}
       if (gn) gn.textContent = (gh.getAttribute('data-g') || gn.textContent) + ', continued';
       return c;
     }
+    /* A list of lines. A short one stays whole with its heading and moves
+       to the next page together when it does not fit. A long one may break,
+       but the heading keeps its first 3 lines and the last 3 lines stay
+       together, so fewer than 3 lines never sit alone at the top of a page. */
+    function placeList(items, carry) {
+      if (items.length <= SHORT_LIST) { place(carry.concat(items)); return; }
+      place(carry.concat(items.slice(0, 3)));
+      for (var j = 3; j < items.length - 3; j++) place([items[j]]);
+      place(items.slice(Math.max(3, items.length - 3)));
+    }
     /* A long table: rows are whole, the column header and the group title repeat on each page. */
     function placeTable(t, carry) {
       var rows = t.tBodies.length ? arr(t.tBodies[0].rows) : [];
@@ -311,11 +325,18 @@ html.native thead{display:table-header-group}
         if (height() >= pb.clientHeight * 0.6) newPage();
       }
       var carry = [];
-      kids.forEach(function (k) {
+      for (var i = 0; i < kids.length; i++) {
+        var k = kids[i];
         if (k.tagName === 'TABLE' && k.hasAttribute('data-split')) { placeTable(k, carry); carry = []; }
         else if (k.hasAttribute('data-keep')) carry.push(k);
+        else if (k.hasAttribute('data-li')) {
+          // A run of list lines (data-li), with the heading before it.
+          var items = [k];
+          while (i + 1 < kids.length && kids[i + 1].hasAttribute('data-li')) items.push(kids[++i]);
+          placeList(items, carry); carry = [];
+        }
         else { place(carry.concat([k])); carry = []; }
-      });
+      }
       place(carry);
     });
     src.parentNode.removeChild(src);

@@ -6,6 +6,7 @@
  * of the brand's mentions plus each rival's mentions.
  */
 
+import { RIVALS_CHANGED, sameRivalRules } from '../rival-compare';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { isWinningPrompt } from '@/lib/prompt-status';
 import { scoreRun, scoreEngine, failedAnswersNote } from '@/lib/run-sov';
@@ -152,13 +153,16 @@ export function competitorSummary(brand: AnyObj) {
   const myNow = scoreRun(last).found;
   const myPrev = prev ? scoreRun(prev).found : 0;
   const now = share(last.competitors, myNow);
-  const before = prev ? share(prev.competitors, myPrev) : null;
+  // A change in share is only real between two scans that counted rivals the same way.
+  const likeForLike = prev ? sameRivalRules(prev, last) : null;
+  const before = prev && likeForLike ? share(prev.competitors, myPrev) : null;
   const prevMap: AnyObj = prev?.competitors || {};
   const rows = [
     { name: String(brand.name || 'You'), you: true, mentions: myNow, share: now.pct(myNow), change: before ? now.pct(myNow) - before.pct(myPrev) : null },
     ...now.entries.map(([name, n]) => ({
       name, you: false, mentions: n, share: now.pct(n),
-      change: before && name in prevMap ? now.pct(n) - before.pct(Number(prevMap[name]) || 0) : null,
+      // Same rules in both scans: a rival not counted before was named 0 times.
+      change: before ? now.pct(n) - before.pct(Number(prevMap[name]) || 0) : null,
     })),
   ].sort((a, b) => b.share - a.share).map((r, i) => ({ rank: i + 1, ...r }));
   const me = rows.find(r => r.you)!;
@@ -169,6 +173,9 @@ export function competitorSummary(brand: AnyObj) {
     lastScanAt: iso(runTime(last)),
     rank: me.rank,
     of: rows.length,
+    /** null: no earlier scan. false: rivals changed, so no change is given. */
+    likeForLike,
+    ...(likeForLike === false ? { changeNote: RIVALS_CHANGED } : {}),
     nextRivalToPass: ahead ? { name: ahead.name, pointsBehind: Math.max(1, ahead.share - me.share) } : null,
     rows,
   };

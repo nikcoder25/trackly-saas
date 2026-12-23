@@ -4,6 +4,7 @@
 // own settings; nothing here is invented. Sections that have no backing data
 // show a short empty state.
 
+import { points as pts } from '@/lib/plural';
 import * as React from 'react';
 import Link from 'next/link';
 import { useOverviewData, downloadBrandReport, type OverviewFilters } from '@/app/dashboard-v2/pages/overview';
@@ -29,7 +30,6 @@ import {
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
 const QUESTIONS_SHOWN = 7;
 
-function pts(n: number) { return `${n} point${Math.abs(n) === 1 ? '' : 's'}`; }
 function plural(n: number, word: string) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
 /* ─────────────────────────── small parts ─────────────────────────── */

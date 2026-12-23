@@ -25,6 +25,7 @@
  * "No scans": never filled in, never guessed.
  */
 
+import { points as pts } from './plural';
 import { ENGINES, engineName } from '@/lib/mcp/summarize';
 import { isWinningPrompt } from './prompt-status';
 import { isFailedAnswer, scoreRun } from './run-sov';
@@ -36,6 +37,12 @@ export const PERIOD_DAYS = 30;
 export const MAX_PERIODS_SHOWN = 12;
 /** An engine "moved" when it is this many points or more from its baseline. */
 export const ENGINE_MOVE_POINTS = 5;
+/**
+ * An engine is only compared when it gave this many answers in the baseline
+ * week AND in the latest month. Under that, one answer moves the score by
+ * more than 10 points and "down 73 points" is noise.
+ */
+export const MIN_ENGINE_ANSWERS = 10;
 
 export interface Tally { named: number; answered: number }
 
@@ -78,7 +85,8 @@ export interface ProgressPeriod {
   /** Points against the baseline. Null for the baseline itself, or when either side has no scans. */
   change: number | null;
   /** Average score per engine over the period's scans that kept it. */
-  engines: Array<{ engine: string; sov: number }>;
+  /** Per engine: its score in the period and the answers that came back (failed answers out). */
+  engines: Array<{ engine: string; sov: number; answered: number }>;
   /** Prompts named in at least 30% of their answers in the period. Null: not stored. */
   promptsWon: { won: number; of: number } | null;
   /** Rivals' share of all brand mentions in the period. Null: not stored. */
@@ -124,6 +132,8 @@ export interface Progress {
   detail: string;
   /** Engines that moved 5 points or more from their baseline, biggest first. */
   engineMoves: EngineMove[];
+  /** Engines with a move that is not shown: fewer than 10 answers in the baseline week or the latest month. */
+  engineMovesLeftOut: string[];
   /** Scored scans on or after the baseline date. */
   totalScans: number;
 }
@@ -235,17 +245,18 @@ export function scansFromRuns(runs: unknown): ProgressScan[] {
 /* ─────────────────────────── periods ─────────────────────────── */
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const pts = (n: number) => `${n} point${n === 1 ? '' : 's'}`;
 
 function summarize(scans: ProgressScan[]): Pick<ProgressPeriod, 'scans' | 'sov' | 'engines' | 'promptsWon' | 'rivalShare'> {
   if (!scans.length) return { scans: 0, sov: null, engines: [], promptsWon: null, rivalShare: null };
   // Per engine: the average of its score in each scan where it answered.
   const perEngine = new Map<string, number[]>();
+  const perAnswered = new Map<string, number>();
   const perPrompt = new Map<string, Tally>();
   let rival = 0, mine = 0, rivalSeen = false, promptSeen = false;
   for (const s of scans) {
     for (const [e, v] of Object.entries(s.engines || {})) {
       if (!(v.answered > 0)) continue;
+      perAnswered.set(e, (perAnswered.get(e) || 0) + v.answered);
       const list = perEngine.get(e) || [];
       list.push((Math.min(v.named, v.answered) / v.answered) * 100);
       perEngine.set(e, list);
@@ -261,7 +272,7 @@ function summarize(scans: ProgressScan[]): Pick<ProgressPeriod, 'scans' | 'sov' 
     if (s.rivalMentions != null) { rivalSeen = true; rival += Math.max(0, s.rivalMentions); mine += Math.max(0, s.found); }
   }
   const order = (e: string) => { const i = (ENGINES as readonly string[]).indexOf(e); return i < 0 ? 99 : i; };
-  const engines = [...perEngine.entries()].map(([engine, xs]) => ({ engine, sov: Math.round(mean(xs)) }))
+  const engines = [...perEngine.entries()].map(([engine, xs]) => ({ engine, sov: Math.round(mean(xs)), answered: perAnswered.get(engine) || 0 }))
     .sort((a, b) => order(a.engine) - order(b.engine) || a.engine.localeCompare(b.engine));
   const asked = [...perPrompt.values()].filter(v => v.answered > 0);
   return {
@@ -275,7 +286,7 @@ function summarize(scans: ProgressScan[]): Pick<ProgressPeriod, 'scans' | 'sov' 
 
 const EMPTY: Omit<Progress, 'state' | 'headline'> = {
   start: null, startDate: null, startSource: 'first_scan', firstScanDate: null, comparisonReadyAt: null, monthOneReadyAt: null,
-  baseline: null, periods: [], latest: null, direction: null, delta: null, detail: '', engineMoves: [], totalScans: 0,
+  baseline: null, periods: [], latest: null, direction: null, delta: null, detail: '', engineMoves: [], engineMovesLeftOut: [], totalScans: 0,
 };
 
 /**
@@ -360,11 +371,14 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
 
   // Engines 5 points or more from their own baseline, biggest move first.
   const engineMoves: EngineMove[] = [];
+  const engineMovesLeftOut: string[] = [];
   for (const e of latest.engines) {
     const b = baseline.engines.find(x => x.engine === e.engine);
     if (!b) continue;
     const d = e.sov - b.sov;
     if (Math.abs(d) < ENGINE_MOVE_POINTS) continue;
+    // Too few answers on either side: said in one line, not printed as a move.
+    if ((b.answered ?? 0) < MIN_ENGINE_ANSWERS || (e.answered ?? 0) < MIN_ENGINE_ANSWERS) { engineMovesLeftOut.push(e.engine); continue; }
     engineMoves.push({
       engine: e.engine, from: b.sov, to: e.sov, delta: d,
       text: `${e.engine} named the client in ${e.sov}% of answers in ${where}, ${d > 0 ? 'up' : 'down'} ${pts(Math.abs(d))} from ${b.sov}% in the baseline week.`,
@@ -377,6 +391,7 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
     headline: `Named in ${latest.sov}% of answers, ${move}`,
     detail: `${latest.label} (${latest.dates}, ${scanWord(latest.scans)}) against the first 7 days (${baseline.dates}, ${scanWord(baseline.scans)}).`,
     engineMoves,
+    engineMovesLeftOut,
   };
 }
 

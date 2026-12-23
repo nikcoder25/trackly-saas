@@ -13,6 +13,7 @@
  * table default was enabled = TRUE, but nothing ever sent) stay quiet until
  * someone turns them on again. New rules start off.
  */
+import { points } from './plural';
 import { pool } from './db';
 import { enqueueEmail } from './email';
 import { sendBrandWebhook } from './fix-engine/notify';
@@ -96,7 +97,7 @@ export function evaluateRule(
       const before = Math.round(num(previous.sov));
       const drop = before - sov;
       return drop >= t
-        ? { fired: true, message: `${brandName}: AI visibility dropped ${drop} points, from ${before}% to ${sov}%.` }
+        ? { fired: true, message: `${brandName}: AI visibility dropped ${points(drop)}, from ${before}% to ${sov}%.` }
         : { fired: false };
     }
     case 'sov_below':

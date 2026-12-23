@@ -7,6 +7,7 @@
  * renderer (ai-visibility-render.ts) only formats it.
  */
 
+import { points } from '../plural';
 import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
 import type { Progress } from '../progress-report';
 import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
@@ -140,7 +141,10 @@ export interface ReportData {
   /** Score now and at the last report, both from stored answers (scoreAnswers). */
   comparison: Comparison | null;
   quotes: ReportQuote[];
-  fixesDone: { title: string; at: string }[];
+  /** Finished fixes as the action taken (lib/report/fix-done). Never a stored problem title. */
+  fixesDone: { action: string; at: string }[];
+  /** The scan before counted rivals with other rules: no share change is shown. */
+  rivalsChanged: boolean;
   /** Win rate per prompt over `rangeDays` (Prompts & answers rule), when given. */
   promptRates: Map<string, { rate: number | null; named: number; answered: number }> | null;
   rangeDays: number | null;
@@ -169,7 +173,7 @@ export interface ReportOptions {
   sections?: SectionKey[];
   comparison?: Comparison | null;
   quotes?: ReportQuote[];
-  fixesDone?: { title: string; at: string }[];
+  fixesDone?: { action: string; at: string }[];
   /** Only these prompts on the prompts page (custom report). */
   prompts?: string[] | null;
   promptRates?: { prompt: string; rate: number | null; named: number; answered: number }[] | null;
@@ -182,6 +186,9 @@ export interface ReportOptions {
 const US_STATES = new Set('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' '));
 
 /** Paper from a request value: 'a4', 'letter', or null when not given or unknown. */
+/** A change between two scans smaller than this is not called a move. */
+export const REAL_MOVE_POINTS = 3;
+
 export function parsePaper(v: unknown): Paper | null {
   const s = String(v ?? '').trim().toLowerCase();
   return s === 'a4' || s === 'letter' ? s : null;
@@ -235,7 +242,8 @@ function extras(opts: ReportOptions) {
     sections: opts.sections ? [...opts.sections] : [...DEFAULT_SECTIONS],
     comparison: opts.comparison ?? null,
     quotes: opts.quotes || [],
-    fixesDone: opts.fixesDone || [],
+    fixesDone: (Array.isArray(opts.fixesDone) ? opts.fixesDone : []).filter(f => f && typeof f.action === 'string' && f.action.trim() && f.at),
+    rivalsChanged: false,
     promptRates: rates,
     rangeDays: opts.rangeDays ?? null,
     agency: { name: String(opts.agency?.name || '').trim(), logo: String(opts.agency?.logo || '') },
@@ -408,10 +416,10 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     } else {
       const ahead = rowsAll[rank - 2] || others[0];
       const gap = Math.max(1, ahead.share - me.share);
-      leadText = `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${gap} point${gap === 1 ? '' : 's'} behind${ahead === rowsAll[0] ? '' : ` ${ahead.name}`}.`;
+      leadText = `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${points(gap)} behind${ahead === rowsAll[0] ? '' : ` ${ahead.name}`}.`;
     }
-    return { competitors, others, rank, leader, leadText };
-  }, { competitors: [meOnly], others: [] as CompetitorRow[], rank: 1, leader: true, leadText: '' });
+    return { competitors, others, rank, leader, leadText, rivalsChanged: comp.likeForLike === false };
+  }, { competitors: [meOnly], others: [] as CompetitorRow[], rank: 1, leader: true, leadText: '', rivalsChanged: false });
   const { competitors, others, rank, leader, leadText } = market;
 
   // ── sources (page 4) ──
@@ -447,6 +455,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     competitors, firstScan: runs.length < 2, paper: opts.paper || paperFor(brand), rank, rivals: others.length, leadText, leader, sources,
     citationsTotal: cited.total, citationsOwn: cited.own, listingCitations, tone, steps: [],
     ...extras(opts),
+    rivalsChanged: market.rivalsChanged,
     thin,
   };
   data.engineNotes = part('engines', () => engineNotes(data, runs.length > 1), []);
@@ -487,16 +496,18 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
   } else {
     const up = [...moved].sort((a, b) => (b.change as number) - (a.change as number))[0];
     const down = [...moved].sort((a, b) => (a.change as number) - (b.change as number))[0];
-    if ((up.change as number) > 0) {
-      const from = up.sov - (up.change as number);
+    // A move under 3 points is noise between two scans, not a headline.
+    const rise = up.change as number, fall = -(down.change as number);
+    if (rise >= REAL_MOVE_POINTS) {
+      const from = up.sov - rise;
       notes.push({
         title: from === 0 ? `${S(up.engine)} woke up` : `${S(up.engine)} is climbing`,
-        text: `Up ${up.change} points since the last scan, from ${from}% to ${up.sov}%.`,
+        text: `Up ${points(rise)} since the last scan, from ${from}% to ${up.sov}%.`,
       });
-    } else if ((down.change as number) < 0) {
-      notes.push({ title: 'No engine moved up', text: `The biggest drop was ${S(down.engine)}, down ${-(down.change as number)} points to ${down.sov}%.` });
+    } else if (fall >= REAL_MOVE_POINTS) {
+      notes.push({ title: `${S(down.engine)} slipped`, text: `Down ${points(fall)} since the last scan, from ${down.sov + fall}% to ${down.sov}%.` });
     } else {
-      notes.push({ title: 'Steady since last scan', text: 'No engine moved since the previous scan.' });
+      notes.push({ title: 'Steady since last scan', text: `No engine moved ${REAL_MOVE_POINTS} points or more since the previous scan.` });
     }
   }
 
@@ -518,7 +529,7 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
     });
   } else if (list.length) {
     const low = list[list.length - 1];
-    notes.push({ title: `${S(low.engine)} trails the rest`, text: `${low.sov}%, ${Math.max(0, d.sov - low.sov)} points below your average.` });
+    notes.push({ title: `${S(low.engine)} trails the rest`, text: `${low.sov}%, ${points(Math.max(0, d.sov - low.sov))} below your average.` });
   }
   return notes;
 }
