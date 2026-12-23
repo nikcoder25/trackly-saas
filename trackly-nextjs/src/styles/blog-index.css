@@ -1,0 +1,90 @@
+/* /blog index only: compact post cards, search, count and "Show more".
+   Scoped under `.ls`; tokens come from livesov-site.css. */
+
+.ls .ls-bi-hero { padding-top: 80px; padding-bottom: 32px; }
+.ls .ls-bi-feat-wrap { padding-top: 8px; padding-bottom: 40px; }
+.ls .ls-bi-feat-art { min-height: 280px; }
+.ls .ls-bi-feat-body { padding: 40px 48px; }
+.ls .ls-bi-feat:focus-visible { outline: 2px solid var(--ls-accent); outline-offset: 3px; }
+
+.ls .ls-bi-list { display: flex; flex-direction: column; gap: 20px; padding-top: 8px; padding-bottom: 96px; }
+.ls .ls-bi-list [hidden], .ls [hidden].ls-bi-feat-wrap { display: none !important; }
+
+.ls .ls-bi-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.ls .ls-bi-search { position: relative; flex: 0 1 300px; min-width: 0; }
+.ls .ls-bi-search .ls-input { padding-left: 40px; min-height: 44px; font-size: 16px; }
+.ls .ls-bi-search-ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--ls-subtle); pointer-events: none; }
+.ls .ls-bi-count { font-family: var(--ls-mono-f); font-size: 13px; color: var(--ls-subtle); }
+
+/* Grid: 1 column on phones, 2 from 640px, 3 from 900px. The 3-up grid uses
+   6 tracks (a card spans 2) so the last row can always be filled: one
+   leftover card spans the row, two leftovers span half each. */
+.ls .ls-bi-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) and (max-width: 899.98px) {
+  .ls .ls-bi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ls .ls-bi-card.f2-1 { grid-column: 1 / -1; }
+}
+@media (min-width: 900px) {
+  .ls .ls-bi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ls .ls-bi-card { grid-column: span 2; }
+  .ls .ls-bi-card.f3-2 { grid-column: span 3; }
+  .ls .ls-bi-card.f3-1 { grid-column: 1 / -1; }
+}
+
+/* Card: one link, slim category strip, clamped title and excerpt. */
+.ls .ls-bi-card {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  background: #fff; border: 1px solid var(--ls-line); border-radius: 18px;
+  color: var(--ls-ink); text-decoration: none;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.ls .ls-bi-card:hover { color: var(--ls-ink); border-color: var(--ls-line-2); transform: translateY(-2px); }
+.ls .ls-bi-card:focus-visible { outline: 2px solid var(--ls-accent); outline-offset: 3px; box-shadow: 0 0 0 5px var(--ls-accent-tint); }
+.ls .ls-bi-card:hover .ls-bi-t, .ls .ls-bi-card:focus-visible .ls-bi-t { color: var(--ls-accent-ink); }
+
+.ls .ls-bi-strip { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.ls .ls-bi-ic {
+  flex: none; width: 30px; height: 30px; border-radius: 8px; background: rgba(255, 255, 255, .7);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ls .ls-bi-cat { font-family: var(--ls-mono-f); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+
+.ls .ls-bi-body { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px 20px; flex: 1; }
+.ls .ls-bi-t {
+  font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; color: var(--ls-ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  transition: color .15s ease;
+}
+.ls .ls-bi-x {
+  font-size: 15px; line-height: 1.55; color: var(--ls-muted);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ls .ls-bi-meta { margin-top: auto; padding-top: 6px; font-family: var(--ls-mono-f); font-size: 12px; color: var(--ls-subtle); }
+
+/* A card that spans the whole 3-up row lies on its side. */
+@media (min-width: 900px) {
+  .ls .ls-bi-card.f3-1 { flex-direction: row; }
+  .ls .ls-bi-card.f3-1 .ls-bi-strip { flex: none; width: 220px; flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 20px; }
+  .ls .ls-bi-card.f3-1 .ls-bi-body { padding: 20px 28px; }
+  .ls .ls-bi-card.f3-1 .ls-bi-x { max-width: 820px; }
+}
+
+.ls .ls-bi-more { display: flex; justify-content: center; padding-top: 12px; }
+.ls .ls-bi-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  padding: 48px 24px; border: 1px dashed var(--ls-line-2); border-radius: 18px; background: #fff;
+}
+.ls .ls-bi-empty-t { font-size: 19px; font-weight: 600; color: var(--ls-ink); }
+
+@media (max-width: 640px) {
+  .ls .ls-bi-hero { padding-top: 48px; padding-bottom: 24px; }
+  .ls .ls-bi-feat-art { min-height: 200px; padding: 28px; }
+  .ls .ls-bi-feat-body { padding: 28px 22px; }
+  .ls .ls-bi-search { flex: 1 1 100%; }
+  .ls .ls-bi-list { padding-bottom: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls .ls-bi-card { transition: none; }
+  .ls .ls-bi-card:hover { transform: none; }
+}
