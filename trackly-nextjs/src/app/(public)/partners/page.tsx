@@ -24,30 +24,30 @@ export const metadata: Metadata = {
 };
 
 const benefitIcons = {
-  'Recurring Revenue': DollarSign,
-  'Client-Ready Reports': BarChart3,
-  'Priority Support': HeadphonesIcon,
+  'Recurring revenue': DollarSign,
+  'Client-ready reports': BarChart3,
+  'Priority support': HeadphonesIcon,
 };
 
 const benefits = [
   {
-    title: 'Recurring Revenue',
+    title: 'Recurring revenue',
     description: 'Partners earn 20% recurring commission on every referral for the lifetime of the client.',
   },
   {
-    title: 'Client-Ready Reports',
+    title: 'Client-ready reports',
     description: 'Generate polished AI visibility PDFs for every client - share of voice, sentiment and citations, ready to present without building a deck.',
   },
   {
-    title: 'Priority Support',
+    title: 'Priority support',
     description: 'Dedicated partner manager, priority onboarding for your clients, and early access to new features.',
   },
 ];
 
 const steps = [
   { step: '1', title: 'Apply', description: 'Fill out a quick application form.' },
-  { step: '2', title: 'Get Approved', description: 'We review and set up your partner dashboard within 24 hours.' },
-  { step: '3', title: 'Start Earning', description: 'Share your unique referral link and earn on every conversion.' },
+  { step: '2', title: 'Get approved', description: 'We review and set up your partner dashboard within 24 hours.' },
+  { step: '3', title: 'Start earning', description: 'Share your unique referral link and earn on every conversion.' },
 ];
 
 const audiences = [
@@ -96,14 +96,14 @@ export default function PartnersPage() {
       {/* Override hero CTA */}
       <section className="land-section" style={{ paddingTop: 0, textAlign: 'center', marginTop: -24 }}>
         <Link href="/contact" className="land-btn land-btn-primary" style={{ padding: '14px 36px', fontSize: 16 }}>
-          Apply to Partner Program
+          Apply to partner program
         </Link>
       </section>
 
       {/* Benefits */}
       <section className="land-section">
         <h2 className="text-center text-3xl font-bold mb-12" style={{ color: 'var(--text-primary)' }}>
-          Partner Benefits
+          Partner benefits
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto px-6">
           {benefits.map((b) => (
@@ -123,7 +123,7 @@ export default function PartnersPage() {
       {/* How It Works */}
       <section className="land-section">
         <h2 className="text-center text-3xl font-bold mb-12" style={{ color: 'var(--text-primary)' }}>
-          How It Works
+          How it works
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto px-6">
           {steps.map((s) => (
@@ -144,7 +144,7 @@ export default function PartnersPage() {
       {/* Who It's For */}
       <section className="land-section">
         <h2 className="text-center text-3xl font-bold mb-8" style={{ color: 'var(--text-primary)' }}>
-          Who It&apos;s For
+          Who it&apos;s for
         </h2>
         <div className="max-w-2xl mx-auto px-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -165,7 +165,7 @@ export default function PartnersPage() {
       {/* Partner Tiers */}
       <section className="land-section">
         <h2 className="text-center text-3xl font-bold mb-8" style={{ color: 'var(--text-primary)' }}>
-          Partner Tiers
+          Partner tiers
         </h2>
         <div className="max-w-4xl mx-auto px-6 overflow-x-auto">
           <table className="w-full text-sm" style={{ color: 'var(--text-primary)' }}>
@@ -194,20 +194,20 @@ export default function PartnersPage() {
       {/* CTA */}
       <section className="land-section" style={{ textAlign: 'center' }}>
         <h2 className="text-3xl font-bold mb-4" style={{ color: 'var(--text-primary)' }}>
-          Ready to Partner?
+          Ready to partner?
         </h2>
         <p className="text-base mb-8 max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
           Join our partner program and help your clients dominate AI search.
         </p>
         <Link href="/contact" className="land-btn land-btn-primary" style={{ padding: '14px 36px', fontSize: 16 }}>
-          Apply Now
+          Apply now
         </Link>
       </section>
 
       {/* FAQ */}
       <section className="land-section">
         <h2 className="text-center text-3xl font-bold mb-8" style={{ color: 'var(--text-primary)' }}>
-          Frequently Asked Questions
+          Frequently asked questions
         </h2>
         <div className="max-w-3xl mx-auto px-6 space-y-6">
           {faqs.map((faq) => (
