@@ -501,7 +501,7 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
         expect((await page.locator('[data-testid="client-chip"]').innerText()).trim().endsWith("John's Plumbing & Rooter"), 'chip');
         expect(rep.progress.state === 'pending', rep.progress.state);
         const line = (await page.locator('[data-testid="progress-line"]').innerText()).trim();
-        expect(/^Baseline is being set\. Your first monthly comparison is ready on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/.test(line) && line === rep.progress.headline, line);
+        expect(/^Baseline is being set\. The baseline is ready on [A-Z][a-z]{2} \d{1,2}(, \d{4})? and month 1 is ready on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/.test(line) && line === rep.progress.headline, line);
         expect((await page.locator('[data-testid="progress-bars"]').count()) === 0 && (await page.locator('[data-testid="progress-table"]').count()) === 0, 'bars shown without a comparison');
         expect(!(await page.locator('.v3-rep-main').isDisabled()), 'download off');
         expect((await page.locator('[data-testid="hero-line"]').innerText()).includes('22%'), 'hero');

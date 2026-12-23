@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildReportData, isListingHost, band } from '@/lib/report/ai-visibility-data';
-import { renderReportHtml, questionPages } from '@/lib/report/ai-visibility-render';
+import { renderReportHtml, reportSections } from '@/lib/report/ai-visibility-render';
 import { questionSummary, competitorSummary, sourceSummary } from '@/lib/mcp/summarize';
 import { isWinningPrompt } from '@/lib/prompt-status';
 import { nestadu, lowSov, fewQuestions } from '../scripts/report-fixtures/fixtures';
@@ -43,12 +43,13 @@ describe('AI visibility report data', () => {
     expect(d.questions.filter(q => q.group === 'miss')).toHaveLength(5);
   });
 
-  it('builds five plan steps from real numbers', () => {
+  it('builds the plan steps from real numbers, each one distinct', () => {
     expect(d.steps).toHaveLength(5);
+    expect(new Set(d.steps.map(s => s.title)).size).toBe(5);
     expect(d.steps[0].title).toBe('Answer the 5 buying questions AI gives to rivals');
     expect(d.steps[1].title).toBe('Close the Claude and Grok gap');
     expect(d.steps[1].why).toContain('against 43% overall');
-    expect(d.steps[4].why).toBe('15 answers name Nestadu without citing the website.');
+    expect(d.steps[4].why).toBe('15 answers named Nestadu without citing the website.');
   });
 
   it('matches the cover numbers of the reference design', () => {
@@ -61,14 +62,16 @@ describe('AI visibility report data', () => {
 });
 
 describe('AI visibility report edge cases', () => {
-  it('scales the dot field past 156 answers and pages long question lists', () => {
+  it('scales the dot field past 156 answers and keeps every question of a long list', () => {
     const d = buildReportData(lowSov());
     expect(d.total).toBe(424); // answers that came back (594 asked)
     expect(Math.ceil(d.dots.count / 13)).toBeLessThanOrEqual(12);
-    expect(questionPages(d)).toHaveLength(5);
+    // One table, split into pages by measured height when the PDF is made.
+    const q = reportSections(d).find(s => s.key === 'prompts')!.html;
+    expect((q.match(/<table[^>]*data-split/g) || [])).toHaveLength(1);
+    expect((q.match(/<td class="q">/g) || []).length).toBe(d.questions.length);
     expect(d.leader).toBe(false);
     const html = renderReportHtml(d);
-    expect(html).toContain('9 / 9');
     expect(html).toContain('Where you stand');
   });
 
@@ -77,7 +80,6 @@ describe('AI visibility report edge cases', () => {
     expect(d.goal).toBeNull();
     const html = renderReportHtml(d);
     expect(html).toContain('Mentions in this scan');
-    expect(html).toContain('5 / 5');
     expect(html).not.toContain('{{');
   });
 

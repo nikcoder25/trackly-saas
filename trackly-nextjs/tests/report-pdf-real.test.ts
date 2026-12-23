@@ -1,152 +1,379 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { generateReport, renderReport } from '@/lib/pdf-report';
-import { buildReportData } from '@/lib/report/ai-visibility-data';
-import { NOT_ENOUGH, renderReportHtml } from '@/lib/report/ai-visibility-render';
+import { buildReportData, paperFor, parsePaper, rivalLabeler, type Paper, type ReportData } from '@/lib/report/ai-visibility-data';
+import { FOOTER_BAND_MM, HEADER_BAND_MM, NOT_ENOUGH, PAPER_MM, renderReportHtml, reportSections } from '@/lib/report/ai-visibility-render';
 import { PdfError, launchBundled, resetPdfLauncher, type LaunchOptions } from '@/lib/report/html-to-pdf';
 import { ALL_SECTIONS } from '@/lib/client-report';
-import { buildProgress, scansFromRuns } from '@/lib/progress-report';
-import seed from './e2e-v3/seed-reports.cjs';
+import { shownPeriods } from '@/lib/progress-report';
+import { mergeHosts, siteOf } from '@/lib/source-type';
+import { cleanCitationCounts } from '@/lib/citation-hosts';
+import { PT_PER_MM, readPdf, type PdfDoc, type PdfPage, type TextBox } from './helpers/report-pdf-read';
+import {
+  CASES, JOHN, LONG_NAME, allFailed, eightMonths, fullOptions, hundredScans, oneScan, progressOf, zeroNamed, type Brand,
+} from './helpers/report-cases';
 
 /**
- * Real PDFs, made by headless Chromium, for the thin and odd clients that
- * must never fail: 1 scan, 0 scans, 100 scans, every engine failed, long
- * names, and names with ' and &. Chromium is the one production uses
- * (@sparticuz/chromium), or CHROME_EXECUTABLE_PATH when set.
+ * Real PDFs, made by headless Chromium and read back with pdf.js. Every
+ * check below is on the PDF itself (text boxes and where they sit on the
+ * page), not on the HTML it was made from. Chromium is the one production
+ * uses (@sparticuz/chromium), or CHROME_EXECUTABLE_PATH when set.
+ *
+ * No scan runs, no credit is spent, no email is sent and no database is
+ * touched: the clients are plain objects (tests/helpers/report-cases.ts).
  */
 
-type Brand = Record<string, unknown> & { name: string; runs: unknown[] };
-const NOW = Date.now();
-const iso = (daysAgo: number) => new Date(NOW - daysAgo * 86_400_000).toISOString();
+const TOL = 1.5; // points
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+const count = (hay: string, needle: string) => hay.split(needle).length - 1;
+const GROUP_NAMES = { win: 'Winning', weak: 'Weak', miss: 'Missing', none: 'No answer' } as const;
 
-const JOHN = "John's Plumbing & Rooter";
-function thin(extra: Partial<Brand> = {}): Brand {
-  return {
-    id: 'b_thin', name: JOHN, website: 'https://johnsplumbing760.com/', city: 'Hesperia, CA', industry: 'plumber',
-    aliases: [JOHN], queries: seed.THIN_QUERIES, competitors: ['elementplumbingca.com', '855gotclog.com'],
-    runs: [seed.thinRun(iso(0.1))], ...extra,
-  };
-}
-function manyScans(n: number): Brand {
-  const runs = Array.from({ length: n }, (_, i) =>
-    seed.countRun(`r${i}`, iso((n - 1 - i) * 3 + 0.2), 20 + Math.round((i / n) * 30), 35, seed.PROGRESS_QUERIES, 'Summit Ridge Dental'));
-  return { id: 'b_many', name: 'Summit Ridge Dental', website: 'summitridgedental.com', queries: seed.PROGRESS_QUERIES, competitors: ['Bright Smile Dental'], runs };
-}
-function allFailed(): Brand {
-  const run = seed.thinRun(iso(0.1));
-  for (const r of run.allResults) { r.error = true; r.mentioned = false; r.response = ''; r.errorMessage = 'HTTP 401'; }
-  return thin({ runs: [{ ...run, sov: 0, totalM: 0, errorCount: run.allResults.length }] });
-}
-const LONG = 'Bartholomew & Featherstonehaugh\'s Twenty-Four Hour Emergency Plumbing, Heating, Cooling & Drain Cleaning of Greater San Bernardino County ' + 'Supercalifragilisticexpialidocious'.repeat(3);
-
-const progressOf = (b: Brand) => buildProgress(scansFromRuns(b.runs), { now: NOW });
-const opts = (b: Brand) => ({ sections: ALL_SECTIONS, progress: progressOf(b), comparison: undefined, rangeDays: 30 as const });
-
-const isPdf = (buf: Buffer) => buf.subarray(0, 5).toString('latin1') === '%PDF-';
-const pdfPages = (buf: Buffer) => (buf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
-const htmlPages = (html: string) => (html.match(/<div class="page/g) || []).length;
-// The pages only: the template's head holds base64 fonts.
-const pagesOf = (html: string) => html.slice(html.lastIndexOf('</style>'));
-const h2 = (html: string) => [...html.matchAll(/<h2>([\s\S]*?)<\/h2>/g)].map(m => m[1]);
-
-async function make(b: Brand) {
-  const o = opts(b);
-  const html = renderReport(b, o);
-  const pdf = await generateReport(b, o);
-  expect(isPdf(pdf)).toBe(true);
-  expect(pdf.length).toBeGreaterThan(8_000);
-  expect(pdfPages(pdf)).toBe(htmlPages(html));
-  expect(pagesOf(html)).not.toMatch(/NaN|undefined|\[object Object\]/);
-  expect(pagesOf(html)).not.toMatch(/[\u2014\u2013]/);
-  return { html, pdf };
+async function make(b: Brand, paper: Paper) {
+  const o = fullOptions(b, paper);
+  const data = buildReportData(b, o);
+  const buf = await generateReport(b, o);
+  expect(buf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  return { data, pdf: await readPdf(buf) };
 }
 
-describe('a real PDF for thin and odd clients', () => {
+/** The checks every report must pass, whatever the client's data. */
+function checkLayout(pdf: PdfDoc, d: ReportData, paper: Paper) {
+  const mm = PAPER_MM[paper];
+  const footTop = (p: PdfPage) => p.height - FOOTER_BAND_MM * PT_PER_MM;
+  const headBottom = HEADER_BAND_MM * PT_PER_MM;
+  const total = pdf.pages.length;
+  const mark = d.agency.name || 'livesov';
+
+  // Title, language and outline, for PDF viewers and screen readers.
+  expect(pdf.title).toBe(`${d.brand} AI visibility report`);
+  expect(pdf.lang).toBe('en');
+  for (const t of ['Where AI names you', 'What buyers ask, and who AI names', 'Plan for next month']) expect(pdf.outline).toContain(t);
+
+  for (const p of pdf.pages) {
+    // The paper asked for, on every page.
+    expect(Math.abs(p.width - mm.w * PT_PER_MM)).toBeLessThan(1);
+    expect(Math.abs(p.height - mm.h * PT_PER_MM)).toBeLessThan(1);
+
+    // Footer band: only the mark, the report name and the page number.
+    const inFoot = p.boxes.filter(b => b.bottom > footTop(p) + TOL);
+    const isFoot = (b: TextBox) => {
+      const t = b.str.trim();
+      return t === mark || t === `${p.n} / ${total}` || /AI visibility report, [A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(t);
+    };
+    for (const b of inFoot) expect(isFoot(b), `page ${p.n}: "${b.str}" is drawn in the footer band`).toBe(true);
+    expect(inFoot.filter(b => b.str.trim() === `${p.n} / ${total}`), `page ${p.n}: page number`).toHaveLength(1);
+    // No footer text reaches up into the content.
+    for (const b of inFoot) expect(b.top, `page ${p.n}: footer text "${b.str}" starts above its band`).toBeGreaterThan(footTop(p) - TOL);
+
+    if (p.n === 1) continue;
+    // Header band of an inner page: only the mark and the client's name.
+    const inHead = p.boxes.filter(b => b.top < headBottom - TOL);
+    for (const b of inHead) {
+      const t = b.str.trim();
+      expect(t === mark || d.brand.startsWith(t), `page ${p.n}: "${b.str}" is drawn in the header band`).toBe(true);
+      expect(b.bottom, `page ${p.n}: header text "${b.str}" runs into the content`).toBeLessThan(headBottom + TOL);
+    }
+    // No page but the last is more than about half empty.
+    if (p.n < total) {
+      const body = p.boxes.filter(b => !inFoot.includes(b) && !inHead.includes(b));
+      const lowest = Math.max(...body.map(b => b.bottom));
+      const room = footTop(p) - headBottom;
+      expect((lowest - headBottom) / room, `page ${p.n} is more than half empty`).toBeGreaterThan(0.45);
+    }
+  }
+
+  // Copied text and screen readers get real words: every heading reads with its spaces.
+  const strict = norm(pdf.strict);
+  for (const t of pdf.outline.filter(x => !x.startsWith(d.brand.slice(0, 6)))) expect(strict, `"${t}" lost its spaces`).toContain(norm(t));
+  for (const s of d.steps) expect(strict).toContain(norm(s.title));
+
+  // Real data only, in plain words.
+  const text = norm(pdf.text);
+  expect(text).not.toMatch(/NaN|undefined|\[object Object\]|null%/);
+  expect(text).not.toMatch(/[\u2014\u2013\u2026]/); // no dashes, no name cut with an ellipsis
+  expect(text).not.toMatch(/Product schema|multiple runs|fix list|\(\+\d+ more\)/i);
+  if (!d.agency.name) expect(count(text.toLowerCase(), 'livesov')).toBe(2 * total - 1 + 1); // the mark: cover top and footer, then header and footer
+}
+
+/** Every tracked question once, whole, under the engine names and its group title. */
+function checkQuestions(pdf: PdfDoc, d: ReportData, tracked: string[]) {
+  expect(d.questions.map(q => q.question).sort()).toEqual([...new Set(tracked)].sort());
+  const pagesWithRows = new Set<number>();
+  for (const q of d.questions) {
+    const want = norm(q.question);
+    // The plan quotes two questions inside “ ”: those are not table rows.
+    const on = pdf.pages.filter(p => count(norm(p.text).replace(new RegExp(`“${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), ''), want) > 0);
+    expect(on.map(p => p.n), `"${q.question}" must be on exactly one page, whole`).toHaveLength(1);
+    const page = on[0];
+    expect(count(norm(page.text).replace(new RegExp(`“${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g'), ''), want)).toBe(1);
+    pagesWithRows.add(page.n);
+    // Its group title is on the same page ("Missing" or "Missing, continued").
+    expect(page.boxes.some(b => b.str.trim().startsWith(GROUP_NAMES[q.group])), `page ${page.n}: no "${GROUP_NAMES[q.group]}" title above "${q.question}"`).toBe(true);
+  }
+  let continued = 0;
+  for (const n of pagesWithRows) {
+    const page = pdf.pages[n - 1];
+    const t = norm(page.text);
+    // The column header is repeated on every page of the table.
+    expect(t).toContain('Question');
+    expect(t).toContain('Found');
+    for (const c of ['ChatGPT', 'Gemini']) if (d.columns.includes(c)) expect(t, `page ${n}: engine names not repeated`).toContain(c);
+    // A group title never sits alone at the foot of a page.
+    const titles = page.boxes.filter(b => Object.values(GROUP_NAMES).some(g => b.str.trim() === g || b.str.trim() === `${g}, continued`) && Math.abs(b.size - 12) < 0.6);
+    for (const g of titles) expect(page.boxes.some(b => b.top > g.bottom && b.bottom < page.height - FOOTER_BAND_MM * PT_PER_MM), `page ${n}: "${g.str}" sits alone at the foot`).toBe(true);
+    continued += titles.filter(g => g.str.includes(', continued')).length;
+  }
+  return { pages: pagesWithRows.size, continued };
+}
+
+/** Every segment of the share bar has a readable value, and the legend shows each share. */
+function checkShareBar(pdf: PdfDoc, d: ReportData) {
+  const page = pdf.pages.find(p => norm(p.text).includes('of mentions,'))!;
+  expect(page, 'the share bar page').toBeTruthy();
+  // Bar values are the only "NN%" text set at 17px (12.75pt).
+  const values = page.boxes.filter(b => /^\d+%$/.test(b.str.trim()) && Math.abs(b.size - 12.75) < 0.4).map(b => b.str.trim());
+  expect(values.sort()).toEqual(d.competitors.map(c => `${c.share}%`).sort());
+  const t = norm(page.text);
+  for (const c of d.competitors) expect(t).toContain(`${c.share}% of mentions, ${c.mentions} mention${c.mentions === 1 ? '' : 's'}`);
+  // Largest first, and the client is in the list.
+  const m = d.competitors.filter(c => !c.other).map(c => c.mentions);
+  expect(m).toEqual([...m].sort((a, b) => b - a));
+  expect(d.competitors.filter(c => c.you)).toHaveLength(1);
+}
+
+describe('real PDFs: the layout holds for every kind of client, on A4 and on Letter', () => {
   let logs: ReturnType<typeof vi.spyOn>;
   beforeAll(() => { logs = vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterAll(() => { logs.mockRestore(); });
 
-  it('1 scan, a name with \' and &, failed engine answers, no quotes, no rivals, no past reports', async () => {
-    const { html } = await make(thin());
-    expect(html).toContain('John&#39;s Plumbing &amp; Rooter');
-    expect(h2(html)).toContain('Progress since the start');
-    expect(html).toContain('Baseline is being set. Your first monthly comparison is ready on');
-    // 19 of 85 answers: failed answers are not in the score.
-    expect(buildReportData(thin(), opts(thin())).sov).toBe(22);
+  for (const paper of ['a4', 'letter'] as const) {
+    it(`${paper}: 1 scan, 20 questions, 4 brands, 7 engines of which 2 gave no answers`, async () => {
+      const b = oneScan();
+      const { data: d, pdf } = await make(b, paper);
+      checkLayout(pdf, d, paper);
+      const q = checkQuestions(pdf, d, b.queries);
+      // The table is taller than a page: it continues, with the group title repeated.
+      expect(q.pages).toBeGreaterThan(1);
+      expect(q.continued).toBeGreaterThan(0);
+      expect(d.questions.filter(x => x.group === 'miss')).toHaveLength(10);
+      checkShareBar(pdf, d);
+      const text = norm(pdf.text);
+
+      // Rivals: the saved business name, else a tidy host. Never a raw address.
+      expect(text).toContain('Thompson Family Plumbing');
+      expect(text).not.toContain('thompsonfamilyplumbing.com');
+      expect(text).toContain('clemmerservicesinc.com');
+      expect(text).not.toMatch(/https?:\/\/|www\./);
+
+      // One scan: said once, no pill per brand or per engine.
+      expect(count(text, 'First scan, no change to show yet.')).toBe(1);
+      expect(text).not.toMatch(/\bnew\b|first scan first scan/);
+      // The two numbers are explained where they meet.
+      expect(d.sov).toBe(22);
+      expect(d.competitors.find(c => c.you)!.share).toBe(36);
+      expect(text).toContain('That is 36%, the share among the brands named. The 22% on the cover is a different number: the share of all answers that named');
+
+      // Progress with little to show is a small note on a neighbouring page, with two real dates.
+      expect(pdf.outline).toContain('Progress since the start');
+      const prog = pdf.pages.find(p => norm(p.text).includes('Progress since the start'))!;
+      expect(norm(prog.text)).toContain('Where AI names you');
+      expect(text).toContain('Baseline is being set. The baseline is ready on Dec 30 and month 1 is ready on Jan 22, 2027.');
+
+      // The failed answers stay, as a small note on the cover.
+      const fail = pdf.pages[0].boxes.find(x => x.str.includes('answers failed'))!;
+      expect(norm(pdf.pages[0].text)).toContain('55 answers failed and are not counted.');
+      expect(fail.size).toBeLessThan(9);
+
+      // Sites: one row per site, merged the way the Sources page merges them.
+      expect(d.sources.map(s => [s.domain, s.citations])).toEqual([['google.com', 29], ['johnsplumbing760.com', 11], ['yelp.com', 8], ['angi.com', 7], ['bbb.org', 1]]);
+      expect(text).toContain('with m.yelp.com');
+
+      // The plan: distinct moves, true for one scan, for a service business.
+      expect(new Set(d.steps.map(s => s.title)).size).toBe(d.steps.length);
+      expect(d.steps.length).toBeLessThanOrEqual(5);
+      for (const s of d.steps) { expect(s.todo.length).toBeGreaterThan(30); expect(`${s.title} ${s.why} ${s.todo}`).not.toMatch(/Livesov|Product|multiple|despite/); }
+    }, 90_000);
+
+    it(`${paper}: 100 scans, 60 questions, 12 rivals, long names`, async () => {
+      const b = hundredScans();
+      const { data: d, pdf } = await make(b, paper);
+      checkLayout(pdf, d, paper);
+      const q = checkQuestions(pdf, d, b.queries);
+      expect(d.questions).toHaveLength(60);
+      expect(q.pages).toBeGreaterThanOrEqual(3);
+      checkShareBar(pdf, d);
+      const text = norm(pdf.text);
+      // Long names are wrapped, never cut.
+      expect(text).toContain(LONG_NAME);
+      expect(text).toContain('Montgomery-Worthington & Associates Residential and Commercial Plumbing Specialists of the Inland Empire');
+      expect(d.competitors[d.competitors.length - 1]).toMatchObject({ other: true, name: '8 others' });
+      // Progress: every bar has its value.
+      const p = progressOf(b);
+      expect(p.state).toBe('ready');
+      expect(text).toContain(p.headline);
+    }, 120_000);
+
+    it(`${paper}: 0 named answers`, async () => {
+      const b = zeroNamed();
+      const { data: d, pdf } = await make(b, paper);
+      expect([d.sov, d.named]).toEqual([0, 0]);
+      checkLayout(pdf, d, paper);
+      checkQuestions(pdf, d, b.queries);
+      checkShareBar(pdf, d);
+      expect(d.questions.every(x => x.group === 'miss')).toBe(true);
+      expect(norm(pdf.text)).toContain('No engine names you yet');
+    }, 90_000);
+
+    it(`${paper}: all engines failed`, async () => {
+      const b = allFailed();
+      const { data: d, pdf } = await make(b, paper);
+      expect(d.noAnswers).toBe(true);
+      checkLayout(pdf, d, paper);
+      // No answer came back, and still no tracked question is dropped.
+      checkQuestions(pdf, d, b.queries);
+      expect(d.questions.every(x => x.group === 'none')).toBe(true);
+      const text = norm(pdf.text);
+      expect(text).toContain('No engine answered in this scan');
+      expect(text).toContain('No scans yet. The baseline starts with the first scan.');
+      expect(d.steps).toEqual([]);
+      expect(text).toContain('there is no score to plan from yet');
+    }, 90_000);
+
+    it(`${paper}: 8 months of history, a progress section with 9 bars`, async () => {
+      const b = eightMonths();
+      const { data: d, pdf } = await make(b, paper);
+      checkLayout(pdf, d, paper);
+      checkQuestions(pdf, d, b.queries);
+      checkShareBar(pdf, d);
+      const p = progressOf(b);
+      const { shown } = shownPeriods(p.periods);
+      expect(shown).toHaveLength(9);
+      const page = pdf.pages.find(x => norm(x.text).includes(p.headline))!;
+      // Each bar's value is the only bare number set at 17px on the page.
+      const values = page.boxes.filter(x => /^\d+$/.test(x.str.trim()) && Math.abs(x.size - 12.75) < 0.4).map(x => Number(x.str));
+      expect(values).toEqual(shown.map(x => x.sov));
+      const t = norm(page.text);
+      for (const x of shown) expect(t).toContain(x.label);
+      expect(t).toContain('Month 8 so far');
+      expect(t).toContain('Change vs baseline');
+      // Scans exist before this one, so each brand shows its change, not a first-scan line.
+      expect(norm(pdf.text)).not.toContain('First scan');
+    }, 120_000);
+  }
+
+  it('paper: Letter for a client in the US or Canada, A4 elsewhere, or what the request asks for', async () => {
+    expect(paperFor({ city: 'Hesperia, CA' })).toBe('letter');
+    expect(paperFor({ country: 'United States' })).toBe('letter');
+    expect(paperFor({ country: 'United Kingdom', city: 'Boise, ID' })).toBe('a4');
+    expect(paperFor({ city: 'Leeds' })).toBe('a4');
+    expect([parsePaper('Letter'), parsePaper('a4'), parsePaper('legal'), parsePaper(null)]).toEqual(['letter', 'a4', null, null]);
+    expect(buildReportData(oneScan()).paper).toBe('letter');
+    expect(buildReportData(eightMonths()).paper).toBe('a4');
+    expect(buildReportData(oneScan(), { paper: 'a4' }).paper).toBe('a4');
+  });
+
+  it('the agency name and logo replace the Livesov mark on every page', async () => {
+    const b = oneScan();
+    const o = { ...fullOptions(b, 'a4'), agency: { name: 'Growth Atlas' } };
+    const pdf = await readPdf(await generateReport(b, o));
+    const d = buildReportData(b, o);
+    checkLayout(pdf, d, 'a4');
+    expect(norm(pdf.text).toLowerCase()).not.toContain('livesov');
+    expect(count(norm(pdf.text), 'Growth Atlas')).toBe(2 * pdf.pages.length);
+    const logo = renderReport(b, { ...o, agency: { name: 'Growth Atlas', logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' } });
+    expect(logo).toContain('<img class="alogo"');
+    expect(logo).not.toContain('class="lg"');
   }, 90_000);
 
-  it('the same client with the 4 sections of the failed download', async () => {
-    const b = thin();
-    const pdf = await generateReport(b, { sections: ['score', 'engines', 'prompts', 'rivals'] });
-    expect(isPdf(pdf)).toBe(true);
+  it('0 scans: a one-page report that says so', async () => {
+    const b = oneScan({ runs: [] });
+    const pdf = await readPdf(await generateReport(b, fullOptions(b, 'a4')));
+    expect(pdf.pages).toHaveLength(1);
+    expect(norm(pdf.text)).toContain('No scan yet.');
+    expect(norm(pdf.pages[0].text)).toContain('1 / 1');
   }, 90_000);
 
-  it('0 scans', async () => {
-    // The page keeps the button off for this client; the PDF itself still builds.
-    const { html } = await make(thin({ runs: [] }));
-    expect(html).toContain('No scan yet.');
-    expect(progressOf(thin({ runs: [] })).headline).toBe('No scans yet. The baseline starts with the first scan.');
+  it('the 4 sections of the classic download, and names with markup characters as text', async () => {
+    const b = oneScan({ name: `O'Neil & Sons <b>"Plumbing"</b>` });
+    const pdf = await readPdf(await generateReport(b, { sections: ['score', 'engines', 'prompts', 'rivals'] }));
+    expect(norm(pdf.text)).toContain(`O'Neil & Sons <b>"Plumbing"</b>`);
+    expect(pdf.outline).not.toContain('Progress since the start');
   }, 90_000);
+});
 
-  it('100 scans', async () => {
-    const b = manyScans(100);
-    const { html } = await make(b);
-    const p = progressOf(b);
-    expect(p.state).toBe('ready');
-    expect(html).toContain(p.headline);
-    expect(html).toContain('Change vs baseline');
-    expect(html).toContain('Month 10 so far');
-  }, 120_000);
+describe('report rules behind the PDF', () => {
+  it('rivals: the saved business name, else a tidy host name', () => {
+    const label = rivalLabeler({ competitorNames: { 'thompsonfamilyplumbing.com': ' Thompson Family  Plumbing ', 'https://www.b.com/': 'B Co' } });
+    expect(label('thompsonfamilyplumbing.com')).toBe('Thompson Family Plumbing');
+    expect(label('https://www.thompsonfamilyplumbing.com/')).toBe('Thompson Family Plumbing');
+    expect(label('b.com')).toBe('B Co');
+    expect(label('https://www.clemmerservicesinc.com/contact?x=1')).toBe('clemmerservicesinc.com');
+    expect(label('855gotclog.com')).toBe('855gotclog.com');
+    expect(label('Bright Smile Dental')).toBe('Bright Smile Dental');
+  });
 
-  it('all engines failed', async () => {
-    const { html } = await make(allFailed());
-    expect(html).toContain('No engine answered in this scan');
-    expect(html).toContain('No scans yet. The baseline starts with the first scan.');
-  }, 90_000);
+  it('sites: the same merge as the Sources page, so counts agree', () => {
+    for (const make of Object.values(CASES)) {
+      const b = make();
+      const d = buildReportData(b, fullOptions(b));
+      const last = b.runs[b.runs.length - 1];
+      const merged = mergeHosts(cleanCitationCounts(last.citations)).filter(m => m.cites > 0);
+      expect(d.sources.map(s => [s.domain, s.citations])).toEqual(merged.slice(0, 10).map(m => [m.site, m.cites]));
+      expect(new Set(d.sources.map(s => siteOf(s.domain))).size).toBe(d.sources.length);
+      expect(d.citationsTotal).toBe(merged.reduce((s, m) => s + m.cites, 0));
+    }
+  });
 
-  it('long names', async () => {
-    const b = thin({ name: LONG, aliases: [LONG], queries: [`Who is the best ${'very '.repeat(60)}long plumber question in Hesperia, CA?`, ...seed.THIN_QUERIES.slice(1)] });
-    await make(b);
-  }, 90_000);
+  it('the plan: fewer than five moves when fewer are real, never a filler', () => {
+    const d = buildReportData(eightMonths(), fullOptions(eightMonths()));
+    expect(d.steps.length).toBeGreaterThan(0);
+    expect(d.steps.length).toBeLessThan(5);
+    expect(d.steps.map(s => s.title)).not.toContain('Keep the scans running');
+    // A stored fix-list title is never printed as a move.
+    const withRecs = buildReportData(oneScan(), { ...fullOptions(oneScan()), recommendations: [{ title: 'Never mentioned for "x" (+5 more)', description: 'despite multiple runs' }] });
+    expect(JSON.stringify(withRecs.steps)).not.toMatch(/Never mentioned|multiple runs|fix list/);
+  });
 
-  it('names with markup characters are text, never markup', async () => {
-    const b = thin({ name: `O'Neil & Sons <b>"Plumbing"</b>` });
-    const { html } = await make(b);
-    expect(html).toContain('O&#39;Neil &amp; Sons &lt;b&gt;');
-    expect(html).not.toContain('<b>"Plumbing"</b>');
-  }, 90_000);
+  it('nothing is written: the client object is the same after a report', () => {
+    const b = oneScan();
+    const before = JSON.stringify(b);
+    renderReport(b, fullOptions(b));
+    expect(JSON.stringify(b)).toBe(before);
+  });
 });
 
 describe('the report never throws on bad stored data', () => {
   let logs: ReturnType<typeof vi.spyOn>;
   beforeAll(() => { logs = vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterAll(() => { logs.mockRestore(); });
+  const run = () => oneScan().runs[0];
+  const body = (html: string) => html.slice(html.lastIndexOf('</style>'), html.indexOf('<script>'));
 
   const shapes: Array<[string, unknown]> = [
     ['runs is not a list', { name: JOHN, runs: 'x' }],
-    ['a run of nulls', { name: JOHN, runs: [{ id: 'r', time: iso(1), allResults: [null, 5, 'x', {}] }] }],
-    ['a run without answers', { name: JOHN, runs: [{ id: 'r', time: iso(1) }] }],
-    ['odd counts', { name: JOHN, runs: [{ ...seed.thinRun(iso(1)), competitors: 'none', citations: null, platforms: 7 }] }],
-    ['no name', { runs: [seed.thinRun(iso(1))] }],
-    ['null brand fields', { name: null, website: null, queries: null, competitors: null, runs: [seed.thinRun(iso(1))] }],
+    ['a run of nulls', { name: JOHN, runs: [{ id: 'r', time: new Date().toISOString(), allResults: [null, 5, 'x', {}] }] }],
+    ['a run without answers', { name: JOHN, runs: [{ id: 'r', time: new Date().toISOString() }] }],
+    ['odd counts', { name: JOHN, runs: [{ ...run(), competitors: 'none', citations: null, platforms: 7 }] }],
+    ['no name', { runs: [run()] }],
+    ['null brand fields', { name: null, website: null, queries: null, competitors: null, competitorNames: 'x', runs: [run()] }],
   ];
   for (const [label, brand] of shapes) {
     it(label, () => {
       const b = brand as Record<string, unknown>;
       let html = '';
       expect(() => { html = renderReportHtml(buildReportData(b, { sections: ALL_SECTIONS, progress: null })); }).not.toThrow();
-      expect(html).toContain('<div class="page');
-      expect(pagesOf(html)).not.toMatch(/NaN|\[object Object\]/);
+      expect(html).toContain('<div class="page cover"');
+      expect(body(html)).not.toMatch(/NaN|\[object Object\]|\{\{/);
     });
   }
 
   it('a part that cannot be drawn becomes a calm line and the real error is logged', () => {
     logs.mockClear();
-    const d = buildReportData(thin(), { sections: ALL_SECTIONS, progress: progressOf(manyScans(40)) });
-    // Break the progress page's data after it was built.
+    const d = buildReportData(oneScan(), { sections: ALL_SECTIONS, progress: progressOf(eightMonths()) });
+    // Break the progress section's data after it was built.
     (d.progress as unknown as { periods: unknown }).periods = null;
-    const html = renderReportHtml(d);
-    expect(h2(html)).toContain('Progress since the start');
-    expect(html).toContain(NOT_ENOUGH);
+    const sec = reportSections(d).find(s => s.key === 'progress')!;
+    expect(sec.html).toContain('Progress since the start');
+    expect(sec.html).toContain(NOT_ENOUGH);
     expect(logs.mock.calls.some(c => String(c[0]).includes('"Progress since the start" page could not be drawn'))).toBe(true);
   });
 });

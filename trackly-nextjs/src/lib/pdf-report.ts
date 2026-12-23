@@ -1,11 +1,14 @@
 /**
  * AI Visibility Report (PDF).
- * NOTE: output carries Livesov branding. There is no white-label /
- * customer-branding capability; do not advertise one.
+ * The mark on every page is Livesov's, or the agency's own name and logo
+ * when the owner set one (Add your logo).
  *
  * Pipeline: stored brand -> buildReportData (same summaries as the dashboard
- * and MCP tools) -> HTML template (src/reports/aiVisibilityReport.html) ->
- * headless Chrome -> PDF. Design source: design-reference/report-reference.html.
+ * and MCP tools) -> HTML (src/reports/aiVisibilityReport.html: the cover and
+ * a list of blocks per section) -> headless Chrome, where the script in the
+ * template packs the blocks into A4 or Letter pages by measured height, so
+ * nothing overlaps the header or footer and no row is split -> PDF.
+ * Real PDFs are checked in tests/report-pdf-real.test.ts.
  */
 import { buildReportData, type ReportOptions } from './report/ai-visibility-data';
 import { renderReportHtml } from './report/ai-visibility-render';

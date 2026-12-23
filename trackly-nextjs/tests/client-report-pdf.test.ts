@@ -13,7 +13,9 @@ import { nestadu } from '../scripts/report-fixtures/fixtures';
 const EM = /[\u2014\u2013]/;
 const titles = (html: string) => [...html.matchAll(/<(h1|h2|h3|title)[^>]*>([\s\S]*?)<\/\1>/g)].map(m => m[2]);
 const pageTitles = (html: string) => [...html.matchAll(/<h2>([\s\S]*?)<\/h2>/g)].map(m => m[1]);
-const pageCount = (html: string) => (html.match(/<div class="page/g) || []).length;
+// Pages are cut by measured height when the PDF is made (tests/report-pdf-real.test.ts
+// reads real page numbers). Here: one <section> per part of the report.
+const pageCount = (html: string) => (html.match(/<section data-sec="/g) || []).length;
 
 function render(sections?: SectionKey[], extra: Record<string, unknown> = {}) {
   const b = nestadu();
@@ -45,7 +47,7 @@ describe('client PDF sections', () => {
     const none = render([], { quotes, fixesDone });
     expect(pageTitles(none)).toEqual(['Plan for next month']);
     expect(none).not.toContain('class="field"'); // score left out of the cover
-    expect(pageCount(none)).toBe(2);
+    expect(pageCount(none)).toBe(1);
 
     const noEngines = render(['score', 'prompts', 'rivals']);
     expect(pageTitles(noEngines)).not.toContain('Where AI names you');
@@ -54,12 +56,11 @@ describe('client PDF sections', () => {
     expect(noRivals).not.toContain('class="stack"');
   });
 
-  it('page numbers run 1 to N whatever is left out', () => {
+  it('the parts come in a fixed order whatever is left out', () => {
     const html = render(['engines', 'rivals']);
-    const n = pageCount(html);
-    const nums = [...html.matchAll(/<span>(\d+) \/ (\d+)<\/span><\/div>/g)].map(m => [Number(m[1]), Number(m[2])]);
-    expect(nums.map(x => x[0])).toEqual(Array.from({ length: n }, (_, i) => i + 1));
-    expect(nums.every(x => x[1] === n)).toBe(true);
+    expect([...html.matchAll(/<section data-sec="([a-z]+)"/g)].map(m => m[1])).toEqual(['engines', 'rivals', 'plan']);
+    // The page number is written into every footer once the pages are cut.
+    expect(html).toContain('<span class="pn"></span>');
   });
 
   it('a quotes or fixes toggle with nothing saved adds no empty page', () => {
