@@ -158,7 +158,7 @@ const faqs = [
   {
     question: 'Is there a public API?',
     answer:
-      'Not yet. There are no API keys and no documented REST endpoints today - a public API is in development. Programmatic access right now means the outbound webhook, the JSON and CSV exports, or the Google Sheets connection. If API access decides whether Livesov fits your stack, email us and we will tell you honestly where it stands.',
+      'Yes. Create an API key under Settings → Apps and call the REST API at https://livesov.com/api/v1, or connect an AI app to the MCP server at https://livesov.com/api/mcp. Both cover reads and writes: visibility, mentions, competitors, fixes, audits and Google ranks.',
   },
   {
     question: 'Will Livesov add support for new AI platforms as they launch?',
@@ -447,13 +447,13 @@ export default function IntegrationsPage() {
           <p>
             Two things it does not do yet, worth knowing before you design around it: requests
             carry no HMAC signature, and there is no per-event-type routing or re-delivery of
-            failed sends. Both belong to the public API work.
+            failed sends. Both are in development.
           </p>
 
           <Callout title="What is not built yet" variant="note">
-            There is no public REST API, no API keys, no Livesov app in the Slack or Zapier
+            There is no Livesov app in the Slack or Zapier
             directories, and no native HubSpot, Salesforce, Teams, or n8n integration. All of
-            that is roadmap. What exists today is the outbound webhook, the exports, the Google
+            that is roadmap. What exists today is the REST API and MCP server, the outbound webhook, the exports, the Google
             Sheets connection, native Linear and Jira trackers, and the{' '}
             <a href="/integrations/wordpress">WordPress plugin</a> - see{' '}
             <a href="/integrations/api">API &amp; data access</a> for the full picture.
@@ -502,7 +502,7 @@ export default function IntegrationsPage() {
           {
             href: '/integrations/api',
             label: 'REST API',
-            description: 'Read every metric and push events programmatically.',
+            description: 'Read every metric and run scans from your own code.',
           },
         ]}
       />
