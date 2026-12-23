@@ -141,6 +141,10 @@ import {
   tryEnqueueRecoveredCancellationEmail,
 } from '@/lib/email';
 
+// This file tests the email pipeline itself against a mocked provider, so
+// the suite-wide email guard (tests/setup-email-guard.ts) is off here.
+delete process.env.LIVESOV_EMAIL_GUARD;
+
 interface QueryRecord { sql: string; params: unknown[] }
 
 function makeFakeClient(opts: {

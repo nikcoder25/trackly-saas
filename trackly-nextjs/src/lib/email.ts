@@ -90,7 +90,19 @@ export interface EnqueueEmailInput {
  * underlying event - e.g. the webhook and the reconcile cron both
  * detecting a plan_cancellation in the same tick.
  */
+/**
+ * Test guard: with LIVESOV_EMAIL_GUARD=fail (set by the local e2e server
+ * and the Settings unit tests) any attempt to send mail throws, so a test
+ * that would email someone fails loudly instead.
+ */
+function assertEmailAllowed(templateKey: string): void {
+  if (process.env.LIVESOV_EMAIL_GUARD === 'fail') {
+    throw new Error(`Email send attempted while LIVESOV_EMAIL_GUARD=fail (template ${templateKey})`);
+  }
+}
+
 export async function enqueueEmail(input: EnqueueEmailInput): Promise<EmailResult> {
+  assertEmailAllowed(input.templateKey);
   if (!EMAIL_API_KEY) {
     console.log(
       `[Email] DEV MODE - would enqueue ${input.templateKey} to ${input.to} `
@@ -142,6 +154,7 @@ export async function deliverEmailViaProvider(
   html: string,
   replyTo?: string | null,
 ): Promise<DeliveryOutcome> {
+  assertEmailAllowed('provider');
   if (!EMAIL_API_KEY) {
     // Outbox shouldn't have rows in DEV-mode (enqueueEmail short-circuits
     // before INSERT), but if a leftover pending row is processed in DEV
@@ -196,6 +209,7 @@ export async function deliverEmailViaProvider(
  * the contact form's awaited callers continue to work unchanged.
  */
 async function sendEmail(to: string, subject: string, html: string, replyTo?: string): Promise<EmailResult> {
+  assertEmailAllowed('direct');
   const outcome = await deliverEmailViaProvider(to, subject, html, replyTo);
   if (outcome.kind === 'sent') return { sent: true };
   console.error(`[Email] Direct send failed to=${to} subject="${subject}" reason=${outcome.reason}`);

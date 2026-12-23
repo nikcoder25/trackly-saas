@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { allNavItems } from '@/lib/dashboard-nav';
 import {
   V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, V3_REDIRECTS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
-  v3RedirectFor,
+  v3RedirectFor, CLASSIC_SETTINGS_FALLBACK,
 } from '@/lib/dashboard-nav-v3';
 import { PA_LEGACY_REDIRECTS } from '@/lib/prompts-answers';
 
@@ -20,12 +20,16 @@ describe('v3 dashboard nav', () => {
       expect(V3_ALL_HREFS).not.toContain(m);
     }
     const v3Only = V3_ALL_HREFS.filter(h => !classic.includes(h)).sort();
+    // Settings sections and the Audits tabs are v3 only: their classic
+    // pages redirect here in v3.
     expect(v3Only).toEqual([
       '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
       '/dashboard/competitors/engines', '/dashboard/competitors/trend',
+      '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
+      '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts',
     ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(25);
+    expect(V3_ALL_HREFS.length).toBe(27);
   });
 
   it('shows Prompts & answers as 4 tabs in order', () => {
@@ -67,9 +71,36 @@ describe('v3 dashboard nav', () => {
     expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.href).toBe('/dashboard/audits');
     expect(v3TabForPath('/dashboard/audits/city')?.tab.label).toBe('By city');
     expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/prompts');
-    expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/billing');
+    expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/settings/plan');
     expect(v3TabForPath('/dashboard/admin/runs')?.section.id).toBe('settings');
     expect(v3TabForPath('/login')).toBeNull();
+  });
+
+  it('splits Settings into This client and Your account, plus the owner link', () => {
+    const settings = V3_SECTIONS.find(s => s.id === 'settings')!;
+    expect(settings.tabs.map(t => t.href)).toEqual([
+      '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts',
+      '/dashboard/settings/profile', '/dashboard/settings/plan', '/dashboard/settings/apps', '/dashboard/admin',
+    ]);
+    expect(settings.tabs.find(t => t.href === '/dashboard/admin')).toMatchObject({ label: 'Owner area', adminOnly: true });
+  });
+
+  it('redirects the old Settings URLs in v3 and keeps the query', () => {
+    expect(v3RedirectFor('/dashboard/setup', '?brand=b1')).toBe('/dashboard/settings/client?brand=b1');
+    expect(v3RedirectFor('/dashboard/account', '')).toBe('/dashboard/settings/profile');
+    expect(v3RedirectFor('/dashboard/billing', '?plan=pro&billing=annual')).toBe('/dashboard/settings/plan?plan=pro&billing=annual');
+    expect(v3RedirectFor('/dashboard/alerts', 'brand=b2')).toBe('/dashboard/settings/alerts?brand=b2');
+    expect(v3RedirectFor('/dashboard/settings', '?brand=b3')).toBe('/dashboard/settings/client?brand=b3');
+    // The ledger and the admin page keep their own URLs.
+    expect(v3RedirectFor('/dashboard/billing/ledger', '')).toBeNull();
+    expect(v3RedirectFor('/dashboard/admin', '')).toBeNull();
+  });
+
+  it('opens the classic page for a Settings section in classic', () => {
+    expect(CLASSIC_SETTINGS_FALLBACK).toEqual({
+      client: '/dashboard/setup', prompts: '/dashboard/setup', alerts: '/dashboard/alerts',
+      profile: '/dashboard/account', plan: '/dashboard/billing', apps: '/dashboard/account',
+    });
   });
 
   it('hides the admin tab from non-admins', () => {

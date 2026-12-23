@@ -81,9 +81,20 @@ async function shot(page, name, check) {
     await page.waitForTimeout(1200);
     await shot(page, `state-run-progress-error-${tag}`);
 
-    await open(page, '/dashboard/setup');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await shot(page, `state-toast-${tag}`, () => page.locator('[role="alert"][aria-live="assertive"] > div').first().waitFor({ state: 'visible', timeout: 15000 }).then(() => page.waitForTimeout(500)));
+    // /dashboard/setup is Settings > Client details in v3: Save changes only
+    // shows once something changed, and saving shows the section's note.
+    await open(page, '/dashboard/settings/client');
+    const goal = page.getByLabel('Goal percent');
+    await goal.waitFor();
+    const was = await goal.inputValue();
+    await goal.fill(was === '55' ? '56' : '55');
+    await page.locator('[data-testid="st-save-bar"]').getByRole('button', { name: 'Save changes' }).click();
+    await shot(page, `state-toast-${tag}`, () => page.locator('.pa-note').first().waitFor({ state: 'visible', timeout: 15000 }).then(() => page.waitForTimeout(300)));
+    await goal.fill(was);
+    if (await page.locator('[data-testid="st-save-bar"]').count()) {
+      await page.locator('[data-testid="st-save-bar"]').getByRole('button', { name: 'Save changes' }).click();
+      await page.locator('[data-testid="st-save-bar"]').waitFor({ state: 'detached', timeout: 15000 });
+    }
 
     await open(page, '/dashboard/results');
     const row = page.locator('.v3-main button, .v3-main [role="button"]').filter({ hasText: /view|answer|open/i }).first();

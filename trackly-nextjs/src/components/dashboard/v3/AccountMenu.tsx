@@ -41,11 +41,11 @@ export default function AccountMenu({ variant }: { variant: 'v3' | 'classic' }) 
             <b>{user?.name || 'Your account'}</b>
             <span>{user?.email}</span>
           </div>
-          <Link href="/dashboard/account" role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
-            {variant === 'v3' && <V3Icon name="user" size={16} />}Account &amp; Plan
+          <Link href={variant === 'v3' ? '/dashboard/settings/profile' : '/dashboard/account'} role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
+            {variant === 'v3' && <V3Icon name="user" size={16} />}{variant === 'v3' ? 'Profile and security' : <>Account &amp; Plan</>}
           </Link>
-          <Link href="/dashboard/billing" role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
-            {variant === 'v3' && <V3Icon name="card" size={16} />}Billing &amp; Usage
+          <Link href={variant === 'v3' ? '/dashboard/settings/plan' : '/dashboard/billing'} role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
+            {variant === 'v3' && <V3Icon name="card" size={16} />}{variant === 'v3' ? 'Plan and usage' : <>Billing &amp; Usage</>}
           </Link>
           <button type="button" role="menuitem" data-testid="ui-switch"
             className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item lvx-acct-try'}

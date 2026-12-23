@@ -23,6 +23,7 @@ import './v3.css';
 // hold that page's first paint until the sheet is in (about 300 ms here).
 import './sources-v3.css';
 import './reports-v3.css';
+import './settings/settings.css';
 
 const SECTION_ICON: Record<V3SectionId, V3IconName> = {
   overview: 'overview', rankings: 'rankings', prompts: 'prompts', competitors: 'competitors', sources: 'sources',
@@ -98,7 +99,7 @@ function BrandMenu({ onAddBrand, compact = false, onPicked }: { onAddBrand: () =
           ))}
           <div className="v3-menu-sep" />
           {atLimit ? (
-            <Link href="/dashboard/account" className="v3-menu-item" role="menuitem" onClick={() => setOpen(false)}>
+            <Link href="/dashboard/settings/plan" className="v3-menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <V3Icon name="plus" size={16} /><span className="v3-menu-grow">Upgrade to add brands</span>
               <span className="v3-mono v3-dim">{brands.length}/{brandLimit >= 9999 ? '∞' : brandLimit}</span>
             </Link>
@@ -231,7 +232,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, menuBtnRef }: {
         <button type="button" className="v3-icon-btn v3-only-phone" onClick={onSearch} aria-label="Search">
           <V3Icon name="search" size={20} />
         </button>
-        <Link href="/dashboard/alerts" className="v3-icon-btn v3-hide-phone" aria-label="Alerts" title="Alerts">
+        <Link href="/dashboard/settings/alerts" className="v3-icon-btn v3-hide-phone" aria-label="Alerts" title="Alerts">
           <V3Icon name="bell" size={20} />
         </Link>
         <AccountMenu variant="v3" />
@@ -255,7 +256,8 @@ function SectionTabs() {
     const left = on.offsetLeft - (wrap.clientWidth - on.offsetWidth) / 2;
     wrap.scrollLeft = Math.max(0, left);
   }, [pathname]);
-  if (!match) return null;
+  // Settings has its own left nav (SettingsV3), so no tab strip there.
+  if (!match || match.section.id === 'settings') return null;
   const tabs = v3VisibleTabs(match.section, isAdmin);
   if (tabs.length < 2) return null;
   return (

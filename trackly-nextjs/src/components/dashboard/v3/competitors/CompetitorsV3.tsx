@@ -160,7 +160,14 @@ function limitMessage(max: number) {
   return `This plan tracks up to ${plural(max, 'rival')}. Remove one to track another.`;
 }
 
-function FixNamesDialog({ data, onClose, onSaved }: { data: RivalsData; onClose: () => void; onSaved: () => Promise<void> }) {
+/** What the Fix names form needs; Settings > Client details reuses it. */
+export interface FixNamesInput {
+  brandId: string;
+  competitorNames: Record<string, string>;
+  rows: Array<{ value: string; needsName: boolean; me?: boolean }>;
+}
+
+export function FixNamesDialog({ data, onClose, onSaved }: { data: FixNamesInput; onClose: () => void; onSaved: () => Promise<void> }) {
   const save = useSaveBrand();
   const rivals = data.rows.filter(r => !r.me);
   const [draft, setDraft] = React.useState<Record<string, string>>(() => Object.fromEntries(rivals.map(r => [r.value, data.competitorNames[r.value] || ''])));

@@ -12,6 +12,7 @@ import { pool } from './db';
 import { queryAI, getDefaultModel, estimateCost, resolveChatGPTModel, withCacheAndRetry, withDeepRetry, type AiError } from './ai-platforms';
 import { computeSovFromResults } from './run-sov';
 import { reportEngineOutages } from './engine-outage';
+import { evaluateAiAlertsAfterScan } from './ai-alerts';
 import { isSearchEnabled, getRunCacheMaxAgeSeconds } from './response-cache';
 import { resolveSearchModelWithBudget } from './search-budget';
 import { getAdminModel } from './site-config';
@@ -594,6 +595,9 @@ async function processRun(job: Job<BrandRunJobData>) {
     // account (credits, spending cap, dead key): say so instead of silently
     // scoring it as zero.
     await reportEngineOutages({ userId: brand.userId, brandId, brandName: brand.name, runId, results: allResults });
+
+    // AI visibility alert rules the user turned on for this client.
+    await evaluateAiAlertsAfterScan({ brandId, runId });
 
     console.log(`[Worker] Run ${runId} complete: ${totalQ} queries, ${totalM} mentions, ${totalErrors} errors, ${Math.round(durationMs/1000)}s`);
 

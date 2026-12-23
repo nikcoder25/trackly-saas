@@ -454,7 +454,7 @@ function Moves({ brandId, readOnly }: { brandId?: string; readOnly: boolean }) {
           })}
         </ol>
       )}
-      <Link href={available ? '/dashboard/recommendations' : '/dashboard/account'} className="v3-btn v3-btn-secondary v3-btn-block">
+      <Link href={available ? '/dashboard/recommendations' : '/dashboard/settings/plan'} className="v3-btn v3-btn-secondary v3-btn-block">
         {available ? (recs.length > moves.length ? `Open all ${recs.length} fixes` : 'Open fixes') : 'See plans'}
       </Link>
     </section>

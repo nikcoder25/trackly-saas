@@ -288,15 +288,32 @@ export async function resolveAccessToken(raw: string): Promise<TokenOwner | null
 
 /* ─────────────────────────── connected apps (Account page) ─────────────────────────── */
 
-export interface ConnectedApp { clientId: string; name: string; connectedAt: string; lastUsedAt: string | null }
+export interface ConnectedApp {
+  clientId: string;
+  name: string;
+  connectedAt: string;
+  lastUsedAt: string | null;
+  /** Host the app's sign-in returns to (from its registered redirect URI), e.g. "claude.ai" or "localhost". Tells two apps with the same name apart. */
+  redirectHost: string | null;
+}
+
+/** Host of the first registered redirect URI, or null. */
+export function redirectHostOf(uris: unknown): string | null {
+  const list = Array.isArray(uris) ? uris : [];
+  for (const u of list) {
+    if (typeof u !== 'string') continue;
+    try { return new URL(u).host || null; } catch { /* skip */ }
+  }
+  return null;
+}
 
 export async function listConnectedApps(userId: string): Promise<ConnectedApp[]> {
   await ensureOAuthSchema();
   const { rows } = await pool.query(
-    `SELECT t.client_id, c.client_name, MIN(t.created_at) AS connected_at, MAX(t.last_used_at) AS last_used_at
+    `SELECT t.client_id, c.client_name, c.redirect_uris, MIN(t.created_at) AS connected_at, MAX(t.last_used_at) AS last_used_at
        FROM oauth_tokens t JOIN oauth_clients c ON c.client_id = t.client_id
       WHERE t.user_id = $1 AND t.revoked_at IS NULL AND t.expires_at > NOW()
-      GROUP BY t.client_id, c.client_name
+      GROUP BY t.client_id, c.client_name, c.redirect_uris
       ORDER BY MIN(t.created_at) DESC`,
     [userId],
   );
@@ -305,6 +322,7 @@ export async function listConnectedApps(userId: string): Promise<ConnectedApp[]>
     name: String(r.client_name),
     connectedAt: new Date(r.connected_at as string).toISOString(),
     lastUsedAt: r.last_used_at ? new Date(r.last_used_at as string).toISOString() : null,
+    redirectHost: redirectHostOf(r.redirect_uris),
   }));
 }
 
