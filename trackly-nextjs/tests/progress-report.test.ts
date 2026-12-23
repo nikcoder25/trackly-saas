@@ -93,10 +93,10 @@ describe('thin data', () => {
     expect(p.headline).toBe('No scans yet. The baseline starts with the first scan.');
   });
 
-  it('one scan, under 8 days: the baseline is being set, with the date it is ready', () => {
+  it('one scan, under 8 days: the baseline is being set, with the dates the baseline and month 1 are ready', () => {
     const p = buildProgress([scan(at(11, 23, 10), 22)], { now: NOW });
     expect(p.state).toBe('pending');
-    expect(p.headline).toBe('Baseline is being set. Your first monthly comparison is ready on Dec 30.');
+    expect(p.headline).toBe('Baseline is being set. The baseline is ready on Dec 30 and month 1 is ready on Jan 22, 2027.');
     expect(p.detail).toBe('So far: named in 22% of answers, from 1 scan.');
     expect(p.direction).toBeNull();
   });

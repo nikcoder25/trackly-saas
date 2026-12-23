@@ -106,8 +106,10 @@ export interface Progress {
   startSource: 'first_scan' | 'custom';
   /** The first stored scan's day, 'YYYY-MM-DD'. */
   firstScanDate: string | null;
-  /** When the baseline week is over and the first comparison exists (ms). */
+  /** When the baseline week is over and the baseline is set (ms). */
   comparisonReadyAt: number | null;
+  /** When month 1 (the first 30 days) is over (ms). */
+  monthOneReadyAt: number | null;
   baseline: ProgressPeriod | null;
   /** The baseline, then Month 1 to the current month, oldest first. */
   periods: ProgressPeriod[];
@@ -272,7 +274,7 @@ function summarize(scans: ProgressScan[]): Pick<ProgressPeriod, 'scans' | 'sov' 
 }
 
 const EMPTY: Omit<Progress, 'state' | 'headline'> = {
-  start: null, startDate: null, startSource: 'first_scan', firstScanDate: null, comparisonReadyAt: null,
+  start: null, startDate: null, startSource: 'first_scan', firstScanDate: null, comparisonReadyAt: null, monthOneReadyAt: null,
   baseline: null, periods: [], latest: null, direction: null, delta: null, detail: '', engineMoves: [], totalScans: 0,
 };
 
@@ -294,6 +296,7 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
   const base = {
     start, startDate: isoDay(start), startSource: (custom != null ? 'custom' : 'first_scan') as Progress['startSource'],
     firstScanDate: firstScan != null ? isoDay(firstScan) : null, comparisonReadyAt: start + BASELINE_DAYS * DAY_MS,
+    monthOneReadyAt: start + PERIOD_DAYS * DAY_MS,
   };
   const inRange = sorted.filter(s => s.t >= start && s.t <= Math.max(now, start));
   const within = (from: number, to: number) => inRange.filter(s => s.t >= from && s.t < to);
@@ -333,7 +336,8 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
     const so = baseline.sov != null ? `So far: named in ${baseline.sov}% of answers, from ${baseline.scans} scan${baseline.scans === 1 ? '' : 's'}.` : 'No scan in the baseline week yet.';
     return {
       ...shared, state: 'pending',
-      headline: `Baseline is being set. Your first monthly comparison is ready on ${progressDay(bEnd, now)}.`,
+      // Two real dates: the baseline is the first 7 days, month 1 the first 30.
+      headline: `Baseline is being set. The baseline is ready on ${progressDay(bEnd, now)} and month 1 is ready on ${progressDay(start + PERIOD_DAYS * DAY_MS, now)}.`,
       detail: so,
     };
   }

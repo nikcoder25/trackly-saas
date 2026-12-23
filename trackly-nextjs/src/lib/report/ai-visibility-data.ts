@@ -11,8 +11,10 @@ import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
 import type { Progress } from '../progress-report';
 import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
 import {
-  ENGINES, competitorSummary, engineName, questionSummary, realRuns, sourceSummary, visibilitySummary,
+  ENGINES, competitorSummary, engineName, questionSummary, realRuns, visibilitySummary,
 } from '@/lib/mcp/summarize';
+import { cleanCitationCounts } from '../citation-hosts';
+import { buildSourceContext, mergeHosts, sourceType } from '../source-type';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyObj = Record<string, any>;
@@ -85,10 +87,12 @@ export interface QuestionRow {
   named: string[];       // engines that named the brand
   answered: string[];    // engines that gave an answer (named or not)
   rivals: string[];
-  group: 'win' | 'weak' | 'miss';
+  /** 'none': a tracked question no engine answered in this scan. */
+  group: 'win' | 'weak' | 'miss' | 'none';
 }
 export interface CompetitorRow { name: string; you: boolean; share: number; mentions: number; change: number | null; other?: boolean }
-export interface SourceRow { domain: string; citations: number; type: 'own' | 'list' | '' }
+export interface SourceRow { domain: string; citations: number; type: 'own' | 'list' | ''; merged?: string[] }
+export type Paper = 'a4' | 'letter';
 export interface Note { title: string; text: string; alert?: boolean }
 export interface Step { title: string; why: string; todo: string }
 
@@ -115,7 +119,12 @@ export interface ReportData {
   engineNotes: Note[];
   columns: string[];         // engines that are part of this scan, for the question table
   questions: QuestionRow[];  // grouped and sorted: win, weak, miss
+  /** The brand and its rivals, largest share first. */
   competitors: CompetitorRow[];
+  /** True when there is no earlier scan to compare with. */
+  firstScan: boolean;
+  /** Paper size of the PDF. */
+  paper: Paper;
   rank: number;
   rivals: number;
   leadText: string;
@@ -149,8 +158,13 @@ export type PartKey = SectionKey | 'sources' | 'plan';
 export interface ReportQuote { engine: string; prompt: string; quote: string; at: string | null }
 
 export interface ReportOptions {
-  /** Open recommendations from the recommendations table, used to fill the plan. */
+  /**
+   * Not used any more: the plan is built from the scan alone, in words for
+   * the client. Kept so older callers still type-check.
+   */
   recommendations?: { title: string; description?: string | null }[];
+  /** 'a4' or 'letter'. Not given: Letter for a client in the US or Canada, else A4. */
+  paper?: Paper | null;
   /** Sections to include. Not given: the default PDF (as before sections existed). */
   sections?: SectionKey[];
   comparison?: Comparison | null;
@@ -163,6 +177,54 @@ export interface ReportOptions {
   agency?: { name?: string; logo?: string } | null;
   /** The progress report of this client, for the "Progress since the start" section. */
   progress?: Progress | null;
+}
+
+const US_STATES = new Set('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' '));
+
+/** Paper from a request value: 'a4', 'letter', or null when not given or unknown. */
+export function parsePaper(v: unknown): Paper | null {
+  const s = String(v ?? '').trim().toLowerCase();
+  return s === 'a4' || s === 'letter' ? s : null;
+}
+
+/**
+ * The paper a client's report prints on: Letter in the US and Canada (the
+ * saved country, or a city that ends in a US state like "Hesperia, CA"),
+ * A4 everywhere else.
+ */
+export function paperFor(brand: { country?: unknown; city?: unknown } | null | undefined): Paper {
+  const country = String(brand?.country || '').trim().toLowerCase().replace(/\./g, '');
+  if (/^(us|usa|united states|united states of america|america|canada|ca)$/.test(country)) return 'letter';
+  if (country) return 'a4';
+  const m = /,\s*([A-Za-z]{2})\s*(\d{5})?$/.exec(String(brand?.city || '').trim());
+  return m && US_STATES.has(m[1].toUpperCase()) ? 'letter' : 'a4';
+}
+
+/**
+ * What a rival is called in the PDF: the business name saved for it when
+ * there is one, else a tidy host name ("thompsonfamilyplumbing.com", never
+ * "https://www.thompsonfamilyplumbing.com/"), else the saved value.
+ */
+export function rivalLabeler(brand: AnyObj): (value: unknown) => string {
+  const names: AnyObj = brand?.competitorNames && typeof brand.competitorNames === 'object' && !Array.isArray(brand.competitorNames) ? brand.competitorNames : {};
+  const byHost = new Map<string, string>();
+  for (const [k, v] of Object.entries(names)) {
+    const n = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+    if (!n) continue;
+    byHost.set(String(k).trim().toLowerCase(), n);
+    const h = hostOf(String(k));
+    if (h && /\./.test(h)) byHost.set(h, n);
+  }
+  return (value: unknown) => {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    const saved = byHost.get(raw.toLowerCase());
+    if (saved) return saved;
+    const looksLikeSite = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^[^\s/]+\.[a-z]{2,24}(\/|$)/i.test(raw);
+    if (!looksLikeSite) return raw;
+    const h = hostOf(raw);
+    return (h && byHost.get(h)) || h || raw;
+  };
 }
 
 const qKey = (q: string) => String(q || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -179,6 +241,11 @@ function extras(opts: ReportOptions) {
     agency: { name: String(opts.agency?.name || '').trim(), logo: String(opts.agency?.logo || '') },
     progress: opts.progress ?? null,
   };
+}
+
+/** Tracked questions of the brand (its own list), trimmed, in order. */
+function trackedQuestions(brand: AnyObj): string[] {
+  return (Array.isArray(brand?.queries) ? brand.queries : []).filter((q: unknown): q is string => typeof q === 'string' && !!q.trim()).map((q: string) => q.trim());
 }
 
 function results(run: AnyObj | null | undefined): AnyObj[] {
@@ -225,7 +292,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     brand: name, site, location, scanDate: fmtReportDate(Date.now()), scanned: false,
     sov: 0, named: 0, total: 0, failed: 0, noAnswers: false, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
     best: null, gap: null, engines: [], engineNotes: [], columns: [], questions: [],
-    competitors: [], rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
+    competitors: [], firstScan: true, paper: opts.paper || paperFor(brand), rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
     citationsOwn: 0, listingCitations: 0, tone: { positive: 0, neutral: 0, negative: 0 }, steps: [],
     ...extras(opts),
     thin: {},
@@ -279,6 +346,8 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
   }, { engines: [] as EngineRow[], best: null as EngineRow | null, gap: null as EngineRow | null });
   const { engines, best, gap } = eng;
 
+  const label = rivalLabeler(brand);
+
   // ── questions (page 3) ──
   const columns = ENGINES.filter(e => engines.some(x => x.engine === e));
   const questions = part('prompts', () => {
@@ -291,9 +360,19 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
       const namedE: string[] = q.enginesNamingBrand || [];
       const answered = [...new Set([...namedE, ...(q.enginesNotNamingBrand || [])])];
       const group: QuestionRow['group'] = q.winning ? 'win' : namedE.length > 0 ? 'weak' : 'miss';
-      return { question: q.question, named: namedE, answered, rivals: (q.rivalsNamedInstead || []).map(String), group };
+      const rivals = [...new Set(((q.rivalsNamedInstead || []) as unknown[]).map(label).filter(Boolean))];
+      return { question: q.question, named: namedE, answered, rivals, group };
     });
-    const gOrder = { win: 0, weak: 1, miss: 2 } as const;
+    // Tracked questions that no engine answered in this scan are listed too,
+    // so the table always holds every tracked question exactly once.
+    const have = new Set(list.map(q => qKey(q.question)));
+    const asked = [...results(last).map(r => (r && typeof r === 'object' && typeof r.query === 'string' ? r.query.trim() : '')), ...trackedQuestions(brand)];
+    for (const q of asked) {
+      if (!q || have.has(qKey(q)) || (pick && !pick.has(qKey(q)))) continue;
+      have.add(qKey(q));
+      list.push({ question: q, named: [], answered: [], rivals: [], group: 'none' });
+    }
+    const gOrder = { win: 0, weak: 1, miss: 2, none: 3 } as const;
     return list.sort((a, b) => gOrder[a.group] - gOrder[b.group] || b.named.length - a.named.length
       || (order.get(a.question) ?? 0) - (order.get(b.question) ?? 0));
   }, [] as QuestionRow[]);
@@ -303,51 +382,56 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
   const market = part('rivals', () => {
     const comp: AnyObj = competitorSummary(brand);
     const rowsAll: CompetitorRow[] = ((comp.rows || []) as AnyObj[]).map(r => ({
-      name: String(r.name), you: !!r.you, share: Number(r.share) || 0, mentions: Number(r.mentions) || 0, change: typeof r.change === 'number' ? r.change : null,
+      name: r.you ? name : label(r.name), you: !!r.you, share: Number(r.share) || 0, mentions: Number(r.mentions) || 0, change: typeof r.change === 'number' ? r.change : null,
     }));
     const me = rowsAll.find(r => r.you) || meOnly;
     const others = rowsAll.filter(r => !r.you);
     const shown = others.slice(0, 4);
     const rest = others.slice(4);
-    const competitors: CompetitorRow[] = [me, ...shown];
+    // Largest first, the client in its real place. "N others" closes the row.
+    const competitors: CompetitorRow[] = [me, ...shown].sort((a, b) => b.mentions - a.mentions || Number(b.you) - Number(a.you));
     if (rest.length) {
       competitors.push({ name: `${rest.length} other${rest.length > 1 ? 's' : ''}`, you: false, other: true,
         share: rest.reduce((s, r) => s + r.share, 0), mentions: rest.reduce((s, r) => s + r.mentions, 0), change: null });
     }
     const rank: number = comp.rank || 1;
     const leader = rank === 1;
-    let leadText = 'Share of brand mentions across all AI answers in this scan. ';
-    if (!others.length) leadText += `No rivals were named in this scan.`;
+    let leadText = '';
+    if (!others.length) leadText = 'No rivals were named in this scan.';
     else if (leader) {
       const next = others[0];
       const ratio = next.mentions > 0 ? me.mentions / next.mentions : Infinity;
-      leadText += ratio >= 3 ? `${name} is named more than three times as often as ${next.name}.`
+      leadText = ratio >= 3 ? `${name} is named more than three times as often as ${next.name}.`
         : ratio >= 2 ? `${name} is named more than twice as often as ${next.name}.`
           : ratio > 1 ? `${name} is named more often than ${next.name}.`
             : `${name} and ${next.name} are named equally often.`;
     } else {
       const ahead = rowsAll[rank - 2] || others[0];
-      leadText += `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${Math.max(1, ahead.share - me.share)} points behind ${ahead.name}.`;
+      const gap = Math.max(1, ahead.share - me.share);
+      leadText = `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${gap} point${gap === 1 ? '' : 's'} behind${ahead === rowsAll[0] ? '' : ` ${ahead.name}`}.`;
     }
     return { competitors, others, rank, leader, leadText };
-  }, { competitors: [meOnly], others: [] as CompetitorRow[], rank: 1, leader: true, leadText: 'Share of brand mentions across all AI answers in this scan. ' });
+  }, { competitors: [meOnly], others: [] as CompetitorRow[], rank: 1, leader: true, leadText: '' });
   const { competitors, others, rank, leader, leadText } = market;
 
   // ── sources (page 4) ──
+  // Split hosts are merged the way the Sources page does (lib/source-type):
+  // m.yelp.com and yelp.com are one site, request.angi.com is angi.com.
   const cited = part('sources', () => {
-    const src: AnyObj = sourceSummary(brand, 50);
-    const rivalHosts = new Set(others.map(r => hostOf(r.name)).filter(Boolean));
-    const typed = ((src.sources || []) as AnyObj[])
-      .filter(s => typeof s.domain === 'string' && s.domain && Number.isFinite(Number(s.citations)))
-      .map(s => ({
-        domain: s.domain as string, citations: Number(s.citations),
-        type: (s.isYourSite ? 'own' : !rivalHosts.has(s.domain) && isListingHost(s.domain) ? 'list' : '') as SourceRow['type'],
-      }));
-    return { typed, total: Number(src.totalCitations) || 0, own: Number(src.ownSiteCitations) || 0 };
+    const ctx = buildSourceContext(brand);
+    const merged = mergeHosts(cleanCitationCounts(last.citations && typeof last.citations === 'object' && !Array.isArray(last.citations) ? last.citations : {}));
+    const typed: SourceRow[] = merged.filter(m => m.site && Number.isFinite(m.cites) && m.cites > 0).map(m => {
+      const t = sourceType(m.site, ctx);
+      return {
+        domain: m.site, citations: m.cites, merged: m.merged,
+        type: (t === 'you' ? 'own' : t === 'directory' || (t === 'other' && isListingHost(m.site)) ? 'list' : '') as SourceRow['type'],
+      };
+    });
+    return { typed, total: typed.reduce((s, r) => s + r.citations, 0), own: typed.filter(r => r.type === 'own').reduce((s, r) => s + r.citations, 0) };
   }, { typed: [] as SourceRow[], total: 0, own: 0 });
   const typed = cited.typed;
   const sources = typed.slice(0, 10);
-  const listingCitations = sources.filter(s => s.type === 'list').reduce((s, r) => s + r.citations, 0);
+  const listingCitations = typed.filter(s => s.type === 'list').reduce((s, r) => s + r.citations, 0);
 
   // ── tone ──
   const positive = ok.filter(r => r.mentioned && r.sentiment === 'positive').length;
@@ -360,13 +444,13 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     brand: name, site, location, scanDate: fmtReportDate(vis.lastScanAt), scanned: true,
     sov, named, total, failed, noAnswers, goal, target, dots: dotField(named, total), best, gap, engines,
     engineNotes: [], columns, questions,
-    competitors, rank, rivals: others.length, leadText, leader, sources,
+    competitors, firstScan: runs.length < 2, paper: opts.paper || paperFor(brand), rank, rivals: others.length, leadText, leader, sources,
     citationsTotal: cited.total, citationsOwn: cited.own, listingCitations, tone, steps: [],
     ...extras(opts),
     thin,
   };
   data.engineNotes = part('engines', () => engineNotes(data, runs.length > 1), []);
-  data.steps = part('plan', () => planSteps(data, ok, typed, brand, opts), []);
+  data.steps = part('plan', () => planSteps(data, ok, typed, brand), []);
   return data;
 }
 
@@ -439,13 +523,20 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
   return notes;
 }
 
-/* ─── Page 5 plan ─── */
+/* ─── Plan ─── */
 
-function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: AnyObj, opts: ReportOptions): Step[] {
+/**
+ * The plan: up to five moves, each from this scan's own numbers, in words
+ * for the client. A move is only listed when the scan shows its gap, so a
+ * client with two real gaps reads two moves. Nothing is copied from the
+ * internal fix list, and nothing claims more than the scan holds.
+ */
+function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: AnyObj): Step[] {
   // No answer came back: there is nothing real to plan from.
   if (d.noAnswers) return [];
   const steps: Step[] = [];
   const S = (e: string) => SHORT_ENGINE[e] || e;
+  const local = !!d.location;
 
   // 1. Questions where no engine names the brand.
   const miss = d.questions.filter(q => q.group === 'miss');
@@ -457,10 +548,10 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
     const more = miss.length > 2 ? ` and ${miss.length - 2} more` : '';
     const one = miss.length === 1;
     steps.push({
-      title: `Answer the ${miss.length} buying question${one ? '' : 's'} AI ${rivals.length ? 'gives to rivals' : 'leaves you out of'}`,
-      why: `${more ? quoted.join(', ') : joinAnd(quoted)}${more}. No engine names ${d.brand} for ${one ? 'it' : 'any of them'}.` +
-        (rivals.length ? ` ${joinAnd(rivals)} win${rivals.length === 1 ? 's' : ''} ${one ? 'it' : 'these'}.` : ''),
-      todo: `Build one page per question. Put a direct answer, a price range and real proof (photos, reviews, results) in the first screen.`,
+      title: `Answer the ${one ? 'buying question' : `${miss.length} buying questions`} AI ${rivals.length ? 'gives to rivals' : 'leaves you out of'}`,
+      why: `${more ? quoted.join(', ') : joinAnd(quoted)}${more}. No engine named ${d.brand} for ${one ? 'it' : 'any of them'} in this scan.` +
+        (rivals.length ? ` ${joinAnd(rivals)} ${rivals.length === 1 ? 'was' : 'were'} named instead.` : ''),
+      todo: `Build one page per question. Put a direct answer, a price range and real proof (photos, reviews, results) at the top of the page.`,
     });
   }
 
@@ -469,11 +560,11 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
   if (weak.length) {
     // The three lowest engines, listed high to low.
     const w = [...weak].sort((a, b) => a.sov - b.sov).slice(0, 3).sort((a, b) => b.sov - a.sov);
-    const parts = w.map((e, i) => (i === 0 ? `${S(e.engine)} names ${d.brand} in ${e.sov}% of answers` : `${S(e.engine)} in ${e.sov}%`));
+    const parts = w.map((e, i) => (i === 0 ? `${S(e.engine)} named ${d.brand} in ${e.sov}% of its answers` : `${S(e.engine)} in ${e.sov}%`));
     steps.push({
       title: `Close the ${joinAnd(w.map(e => S(e.engine)))} gap`,
       why: `${joinAnd(parts)}, against ${d.sov}% overall.`,
-      todo: 'Get listed on Yelp, BBB and the main directories in your field with the same name, address and phone. These engines lean on such listings.',
+      todo: `Ask ${w.length === 1 ? 'this engine' : 'these engines'} the tracked questions and note the businesses and sites ${w.length === 1 ? 'it names' : 'they name'}. Then earn a mention on those sites: local “best of” articles, trade associations and local news.`,
     });
   }
 
@@ -484,10 +575,10 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
     const word = NUM_WORDS[lists.length] || String(lists.length);
     steps.push({
       title: 'Get onto the lists AI reads',
-      why: `${word} listing and review site${lists.length > 1 ? 's' : ''} (${joinAnd(lists.map(s => s.domain))}) ${lists.length > 1 ? 'are' : 'is'} cited ${n} times.`,
+      why: `${word} listing and review site${lists.length > 1 ? 's' : ''} (${joinAnd(lists.map(s => s.domain))}) ${lists.length > 1 ? 'were' : 'was'} cited ${n} time${n === 1 ? '' : 's'} in this scan.`,
       todo: lists.length > 1
-        ? `Pitch each one for a feature or a profile. Start with ${lists[0].domain} and ${lists[1].domain}.`
-        : `Pitch ${lists[0].domain} for a feature or a profile.`,
+        ? `Claim or update the ${d.brand} profile on each one, with the same name, address and phone. Start with ${lists[0].domain} and ${lists[1].domain}.`
+        : `Claim or update the ${d.brand} profile on ${lists[0].domain}, with the same name, address and phone as the website.`,
     });
   }
 
@@ -495,8 +586,10 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
   if (d.named > 0 && d.tone.positive * 2 < d.named) {
     steps.push({
       title: 'Turn mentions into recommendations',
-      why: `Only ${d.tone.positive} of ${d.total} answers speak positively about ${d.brand}. AI knows the name but rarely says why to choose it.`,
-      todo: 'Publish case studies and collect fresh Google reviews that mention the service and the city.',
+      why: `${d.tone.positive} of the ${d.named} answers that named ${d.brand} spoke positively about it. AI knows the name but rarely says why to choose it.`,
+      todo: local
+        ? 'Publish two or three customer stories with photos, and ask recent customers for Google reviews that mention the service and the city.'
+        : 'Publish two or three customer stories with results, and ask recent customers for reviews that mention what they bought and why.',
     });
   }
 
@@ -507,38 +600,31 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
       const cites: unknown[] = Array.isArray(r.citations) ? r.citations : Array.isArray(r.sources) ? r.sources : [];
       return !cites.some(u => { const h = hostOf(String(u)); return h === own || h.endsWith('.' + own); });
     }).length;
+    // Service businesses get LocalBusiness and Service markup, never Product.
+    const schema = local ? 'LocalBusiness, Service and FAQ schema' : 'Organization and FAQ schema';
     if (unlinked > 0) {
       steps.push({
         title: `Make AI link to ${d.site}`,
-        why: `${unlinked} answer${unlinked === 1 ? '' : 's'} name${unlinked === 1 ? 's' : ''} ${d.brand} without citing the website.`,
-        todo: 'Add LocalBusiness, FAQ and Product schema, and a clear pricing page AI can quote.',
+        why: `${unlinked} answer${unlinked === 1 ? '' : 's'} named ${d.brand} without citing the website.`,
+        todo: `Add ${schema} to the site, and a clear pricing page AI can quote.`,
       });
-    } else if (d.citationsOwn === 0 && d.named === 0) {
+    } else if (d.citationsOwn === 0 && d.named === 0 && d.citationsTotal > 0) {
       steps.push({
         title: `Make ${d.site} a source AI can use`,
         why: `None of the ${d.citationsTotal} citations in this scan point to ${d.site}.`,
-        todo: 'Add Organization, FAQ and Product schema, and pages that answer the tracked questions directly.',
+        todo: `Add ${schema} to the site, and pages that answer the tracked questions directly.`,
       });
     }
   }
 
-  // Fill from the stored recommendations, then a weak-question step.
-  for (const r of opts.recommendations || []) {
-    if (steps.length >= 5) break;
-    const title = String(r.title || '').trim();
-    if (!title || steps.some(s => s.title === title)) continue;
-    steps.push({ title, why: String(r.description || '').trim() || 'Flagged by the Livesov fix list.', todo: 'Open the fix list in Livesov for the exact change.' });
-  }
+  // 6. Questions only a few engines name the brand for.
   const weakQ = d.questions.filter(q => q.group === 'weak');
   if (steps.length < 5 && weakQ.length) {
     steps.push({
-      title: `Lift the ${weakQ.length} weak question${weakQ.length === 1 ? '' : 's'}`,
-      why: `${weakQ.length} question${weakQ.length === 1 ? ' is' : 's are'} answered with ${d.brand} by only a few engines.`,
-      todo: 'Add a short, direct answer to each question on the page that already ranks for it.',
+      title: weakQ.length === 1 ? 'Lift the weak question' : `Lift the ${weakQ.length} weak questions`,
+      why: `For ${weakQ.length === 1 ? 'one question' : `${weakQ.length} questions`}, only a few engines named ${d.brand}.`,
+      todo: 'Add a short, direct answer to each of these questions on the page that already covers the topic.',
     });
-  }
-  if (steps.length < 5) {
-    steps.push({ title: 'Keep the scans running', why: `Share of voice is ${d.sov}% today.`, todo: 'Scan every week to see which change moved the score.' });
   }
   return steps.slice(0, 5);
 }

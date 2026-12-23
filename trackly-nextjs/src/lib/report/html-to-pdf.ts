@@ -156,7 +156,15 @@ export function htmlToPdf(html: string, timeoutMs = 45_000): Promise<Buffer> {
       page.on('request', req => (req.url().startsWith('data:') || req.url() === 'about:blank' ? req.continue() : req.abort()));
       await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs });
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      const pdf = await page.pdf({ format: 'A4', printBackground: true, margin: { top: 0, right: 0, bottom: 0, left: 0 }, preferCSSPageSize: true, timeout: timeoutMs });
+      // A report that cuts its own pages (the AI visibility report) says when it is done.
+      const paged = await page.evaluate(() => Promise.resolve((window as unknown as { __reportReady?: Promise<string> }).__reportReady).then(v => (v == null ? '' : String(v))));
+      if (paged.startsWith('failed')) console.error('[PDF] The report could not cut its own pages, Chrome cut them instead:', paged);
+      // The paper size comes from the page's own CSS (A4 or Letter); A4 when it names none.
+      // Tagged, with an outline built from the headings, so screen readers and PDF viewers can move by section.
+      const pdf = await page.pdf({
+        format: 'A4', printBackground: true, margin: { top: 0, right: 0, bottom: 0, left: 0 }, preferCSSPageSize: true,
+        tagged: true, outline: true, timeout: timeoutMs,
+      });
       return Buffer.from(pdf);
     } catch (e) {
       const timedOut = (e as Error)?.name === 'TimeoutError' || /timed? ?out|timeout/i.test(String((e as Error)?.message));
