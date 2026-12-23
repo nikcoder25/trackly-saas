@@ -32,6 +32,10 @@ import { escapeHtml } from '@/lib/sanitize';
 import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
 import { PRICING_PLANS } from '@/lib/constants';
+import { TRACKED_ENGINES, TRACKED_ENGINE_COUNT } from '@/lib/plan-limits';
+
+/** "ChatGPT, Claude, ... and Google AI Mode", read from plan-limits so emails match the site. */
+const ENGINE_NAMES = `${TRACKED_ENGINES.slice(0, -1).join(', ')} and ${TRACKED_ENGINES[TRACKED_ENGINES.length - 1]}`;
 
 /** "$19/mo ($15/mo billed yearly)", read from PRICING_PLANS so emails match /pricing. */
 function planPrice(name: string): string {
@@ -170,7 +174,7 @@ export function renderStep(step: NurtureStep, ctx: NurtureContext): Rendered {
           subject: 'Does ChatGPT know your brand? Find out in 2 minutes',
           html: wrap(ctx, `
             <p style="${P}">${hi}</p>
-            <p style="${P}">Thanks for starting your Livesov trial. You have 7 days with all 5 AI engines: ChatGPT, Gemini, Perplexity, Claude and Grok.</p>
+            <p style="${P}">Thanks for starting your Livesov trial. You have 7 days with all ${TRACKED_ENGINE_COUNT} AI engines: ${ENGINE_NAMES}.</p>
             <p style="${P}">The first step takes about 2 minutes: add your brand and a few prompts your customers would ask. We'll show you exactly where AI mentions you, and where it recommends someone else.</p>
             ${btn(setup, 'Add your brand')}
             <p style="${P}">Stuck on anything? Just reply to this email.</p>
@@ -248,12 +252,12 @@ export function renderStep(step: NurtureStep, ctx: NurtureContext): Rendered {
           <p style="${P}">${hi}</p>
           <p style="${P}">Your trial ends in 2 days. ${hasRuns
             ? `So far <strong>${brand}</strong> was mentioned in ${mentionRate(ctx)}% of ${ctx.totalAnswers} AI answers.`
-            : 'There is still time to run a full scan across all 5 AI engines.'}</p>
+            : `There is still time to run a full scan across all ${TRACKED_ENGINE_COUNT} AI engines.`}</p>
           <p style="${P}">AI answers change every week. A paid plan keeps your scans running on autopilot so you see drops before they cost you customers.</p>
           <ul style="${P}">
             <li><strong>Starter</strong> ${planPrice('Starter')}</li>
             <li><strong>Pro</strong> ${planPrice('Pro')}, daily scans, top 100 rank checks</li>
-            <li><strong>Agency</strong> ${planPrice('Agency')}, all 5 engines, daily rank checks</li>
+            <li><strong>Agency</strong> ${planPrice('Agency')}, all ${TRACKED_ENGINE_COUNT} engines, daily rank checks</li>
           </ul>
           ${btn(billing, 'Choose a plan')}
         `),
