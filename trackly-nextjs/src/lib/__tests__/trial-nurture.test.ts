@@ -57,6 +57,22 @@ const base: NurtureContext = {
 };
 
 describe('renderStep', () => {
+  it('states the engine count the site states (7), never the old 5', () => {
+    const welcome = renderStep('welcome', { ...base, brandName: null, totalAnswers: 0 }).html;
+    expect(welcome).toContain(
+      'You have 7 days with all 7 AI engines: ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode.',
+    );
+    const ending = renderStep('ending_soon', { ...base, totalAnswers: 0 }).html;
+    expect(ending).toContain('There is still time to run a full scan across all 7 AI engines.');
+    expect(ending).toContain('all 7 engines, daily rank checks');
+    const steps = ['welcome', 'results', 'competitors', 'ending_soon', 'last_day', 'expired', 'winback'] as const;
+    for (const s of steps) {
+      for (const ctx of [base, { ...base, totalAnswers: 0 }, { ...base, brandName: null, totalAnswers: 0 }]) {
+        expect(renderStep(s, ctx).html).not.toMatch(/\b(5|five) (AI )?(engines|platforms|LLMs)\b/i);
+      }
+    }
+  });
+
   it('nudges setup when no brand exists', () => {
     const r = renderStep('welcome', { ...base, brandName: null, totalAnswers: 0 });
     expect(r.html).toContain('/dashboard/setup');
