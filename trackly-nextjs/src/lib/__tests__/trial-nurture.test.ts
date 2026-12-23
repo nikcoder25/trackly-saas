@@ -57,6 +57,20 @@ const base: NurtureContext = {
 };
 
 describe('renderStep', () => {
+  it('says 7 AI engines in every step, never 5', () => {
+    const steps = ['welcome', 'results', 'competitors', 'ending_soon', 'last_day', 'expired', 'winback'] as const;
+    for (const step of steps) {
+      for (const ctx of [base, { ...base, brandName: null, totalAnswers: 0 }]) {
+        const r = renderStep(step, ctx);
+        expect(r.subject + r.html, step).not.toMatch(/\b(5|five) (AI )?engines\b/i);
+      }
+    }
+    const welcome = renderStep('welcome', { ...base, brandName: null, totalAnswers: 0 }).html;
+    expect(welcome).toContain('all 7 AI engines');
+    expect(welcome).toContain('Google AI Overview and Google AI Mode');
+    expect(renderStep('ending_soon', base).html).toContain('all 7 AI engines, daily rank checks');
+  });
+
   it('nudges setup when no brand exists', () => {
     const r = renderStep('welcome', { ...base, brandName: null, totalAnswers: 0 });
     expect(r.html).toContain('/dashboard/setup');
