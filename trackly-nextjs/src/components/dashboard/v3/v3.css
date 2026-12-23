@@ -1261,3 +1261,13 @@ html[data-ui="v3"] [role="alert"][aria-live="assertive"] { top: 76px !important;
   .v3 .v3-qfoot .v3-btn { width: 100%; }
 }
 .v3 .v3-goal-none { margin: 14px 0 0; font-size: 14px; color: var(--v3-text-2); }
+
+/* An own website picked in the switcher: the calm note on AI visibility pages. */
+.v3 .v3-own-mark {
+  width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--v3-subtle); border: 1px solid var(--v3-line); color: var(--v3-text-2);
+}
+.v3 .v3-own-line { margin: 6px 0 0; font-size: 15px; color: var(--v3-text-2); max-width: 60ch; }
+.v3 .v3-own-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.v3 .v3-own-foot { margin: 0; font-size: 13px; color: var(--v3-text-3); max-width: 60ch; }
+.v3 .v3-ov > .v3-large-title + .v3-empty-state { margin-top: 20px; }

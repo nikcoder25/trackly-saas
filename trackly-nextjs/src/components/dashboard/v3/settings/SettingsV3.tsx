@@ -15,6 +15,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBrands } from '@/contexts/BrandContext';
+import OwnSiteState from '../OwnSiteState';
 import { ClientChip, useClient } from '../pa/common';
 import { V3Icon } from '../icons';
 import ClientDetails from './ClientDetails';
@@ -54,7 +56,10 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
   const isOwner = user?.role === 'admin' || user?.plan === 'owner';
   // Keep ?brand= when moving between sections.
   const brand = sp?.get('brand');
-  const query = brand ? `?brand=${encodeURIComponent(brand)}` : '';
+  // An own website is picked: there is no client, so "This client" has nothing to set.
+  const { selectedSite } = useBrands();
+  const query = selectedSite ? `?site=${encodeURIComponent(selectedSite.id)}` : brand ? `?brand=${encodeURIComponent(brand)}` : '';
+  const noClient = !!selectedSite && CLIENT_SECTIONS.some(s => s.id === section);
 
   return (
     <div className="st" data-testid="settings">
@@ -63,7 +68,7 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
         <nav className="st-nav" aria-label="Settings sections" data-testid="st-nav">
           <div className="st-nav-group">
             <span className="st-nav-label">This client</span>
-            {client.name && <ClientChip name={client.name} />}
+            {!selectedSite && client.name && <ClientChip name={client.name} />}
           </div>
           {CLIENT_SECTIONS.map(s => <NavLink key={s.id} {...s} current={section} query={query} />)}
           <span className="st-nav-label gap">Your account</span>
@@ -77,9 +82,10 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
           )}
         </nav>
         <div className="st-body" data-testid={`st-section-${section}`}>
-          {section === 'client' && <ClientDetails />}
-          {section === 'prompts' && <PromptsSection />}
-          {section === 'alerts' && <AlertsSection />}
+          {noClient && selectedSite && <OwnSiteState site={selectedSite} />}
+          {!noClient && section === 'client' && <ClientDetails />}
+          {!noClient && section === 'prompts' && <PromptsSection />}
+          {!noClient && section === 'alerts' && <AlertsSection />}
           {section === 'profile' && <ProfileSection />}
           {section === 'plan' && <PlanSection />}
           {section === 'apps' && <AppsSection />}

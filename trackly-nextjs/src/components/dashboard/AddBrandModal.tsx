@@ -39,14 +39,18 @@ interface Brand {
   [key: string]: unknown;
 }
 
-export default function AddBrandModal({ onClose, onCreated }: { onClose: () => void; onCreated: (brand: Brand) => void }) {
+export default function AddBrandModal({ onClose, onCreated, initialWebsite }: {
+  onClose: () => void; onCreated: (brand: Brand) => void;
+  /** Start with this website filled in (from "Track AI visibility for this site"). Nothing is created until the user finishes the steps. */
+  initialWebsite?: string;
+}) {
   const { user } = useAuth();
   const draftKey = `${DRAFT_KEY_PREFIX}:${user?.id || 'anon'}`;
 
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [industry, setIndustry] = useState('');
-  const [website, setWebsite] = useState('');
+  const [website, setWebsite] = useState(initialWebsite || '');
   const [city, setCity] = useState('');
   const [nearbyAreas, setNearbyAreas] = useState<string[]>([]);
   const [competitors, setCompetitors] = useState<string[]>([]);
@@ -71,7 +75,8 @@ export default function AddBrandModal({ onClose, onCreated }: { onClose: () => v
   // discarded rather than restored.
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(draftKey);
+      // Opened for a named website: start clean with it, not with an older draft for another client.
+      const raw = initialWebsite ? null : window.localStorage.getItem(draftKey);
       if (raw) {
         const d = JSON.parse(raw) as Partial<BrandDraft>;
         if (d && typeof d.savedAt === 'number' && Date.now() - d.savedAt < DRAFT_TTL_MS) {
@@ -97,7 +102,8 @@ export default function AddBrandModal({ onClose, onCreated }: { onClose: () => v
 
   // Persist the committed wizard fields on every change (after hydration).
   useEffect(() => {
-    if (!hydratedRef.current) return;
+    // Opened for a named website: its fields are not kept as the draft the next plain "Add client" restores.
+    if (!hydratedRef.current || initialWebsite) return;
     const draft: BrandDraft = { step, name, industry, website, city, nearbyAreas, competitors, queries, savedAt: Date.now() };
     try { window.localStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* storage unavailable */ }
   }, [draftKey, step, name, industry, website, city, nearbyAreas, competitors, queries]);

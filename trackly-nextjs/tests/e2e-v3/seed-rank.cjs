@@ -9,7 +9,8 @@
  *                     with the doubled location name.
  *   Aspen Plumbing    aspenplumbing.com, linked. 4 keywords, 3 checks.
  *   Summit Roofing    a brand with no website (the "no site yet" state).
- *   oldagency-site.com  a tracked site no brand matches: stays unlinked.
+ *   oldagency-site.com  a tracked site no brand matches: stays unlinked, so it
+ *                     is one of the owner's own websites (own-sites.cjs).
  *
  * Idempotent: removes the seed rows and inserts them again.
  */

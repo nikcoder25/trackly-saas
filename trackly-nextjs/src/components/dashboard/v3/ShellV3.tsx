@@ -12,8 +12,10 @@ import { useRun, markPendingFirstRun } from '@/contexts/RunContext';
 import AddBrandModal from '@/components/dashboard/AddBrandModal';
 import CommandPalette from '@/components/dashboard/CommandPalette';
 import {
-  V3_SECTIONS, V3_BOTTOM_TABS, v3TabForPath, v3VisibleTabs, v3PageMeta, type V3Section, type V3SectionId,
+  V3_SECTIONS, V3_BOTTOM_TABS, v3TabForPath, v3VisibleTabs, v3PageMeta, v3NeedsClient, v3SectionTitle, type V3Section, type V3SectionId,
 } from '@/lib/dashboard-nav-v3';
+import OwnSiteState, { ADD_CLIENT_EVENT } from './OwnSiteState';
+import { keywordCountLabel } from './client-switcher-model';
 import { V3Icon, type V3IconName } from './icons';
 import { v3FontVars } from './fonts';
 import AccountMenu from './AccountMenu';
@@ -80,9 +82,23 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function ScanCard({ onNavigate }: { onNavigate?: () => void }) {
-  const { selectedBrand, selectedBrandLocked, plan, loading } = useBrands();
+  const { selectedBrand, selectedBrandLocked, plan, loading, selectedSite } = useBrands();
   const { live, startRun, pct } = useRun();
   useMinuteTick();
+  // An own website has no AI scans: say what it does have, with no scan button.
+  if (selectedSite) {
+    return (
+      <div className="v3-scan-card" data-testid="v3-scan-card-own">
+        <div className="v3-scan-top">
+          <span className="v3-scan-ico"><V3Icon name="globe" size={17} /></span>
+          <span className="v3-scan-txt">
+            <span className="v3-scan-k">Your own website</span>
+            <span className="v3-scan-when">Google rank tracking · {keywordCountLabel(selectedSite.keywords)}</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
   const disabled = live.running || selectedBrandLocked || !selectedBrand || loading;
   const next = nextScanMs(selectedBrand as Record<string, unknown> | null, plan);
   return (
@@ -132,7 +148,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
   onMenu: () => void; menuOpen: boolean; onSearch: () => void; onAddBrand: () => void; onClients: () => void; clientsOpen: boolean;
   menuBtnRef?: React.Ref<HTMLButtonElement>;
 }) {
-  const { selectedBrand, loading: brandsLoading } = useBrands();
+  const { selectedBrand, loading: brandsLoading, selectedSite } = useBrands();
   const { live } = useRun();
   useMinuteTick();
   const last = lastRunMs(selectedBrand as Record<string, unknown> | null);
@@ -159,10 +175,12 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
         <kbd>⌘K</kbd>
       </button>
       <div className="v3-top-right">
-        <span className="v3-last-scan v3-hide-phone" title={last ? new Date(last).toLocaleString() : undefined}>
-          <span className={'v3-dot' + (live.running ? ' live' : last ? '' : ' off')} />
-          {live.running ? 'Scanning now' : last ? `Last scan ${agoLabel(last)}` : brandsLoading ? '\u00a0' : 'No scans yet'}
-        </span>
+        {!selectedSite && (
+          <span className="v3-last-scan v3-hide-phone" title={last ? new Date(last).toLocaleString() : undefined}>
+            <span className={'v3-dot' + (live.running ? ' live' : last ? '' : ' off')} />
+            {live.running ? 'Scanning now' : last ? `Last scan ${agoLabel(last)}` : brandsLoading ? '\u00a0' : 'No scans yet'}
+          </span>
+        )}
         <button type="button" className="v3-icon-btn v3-only-phone" onClick={onSearch} aria-label="Search">
           <V3Icon name="search" size={20} />
         </button>
@@ -301,7 +319,9 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
   const [clientSheet, setClientSheet] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [showAddBrand, setShowAddBrand] = React.useState(false);
-  const { setSelectedBrand, refreshBrands, selectedBrand } = useBrands();
+  // The website the Add client flow starts with ("Track AI visibility for this site").
+  const [addWebsite, setAddWebsite] = React.useState('');
+  const { setSelectedBrand, refreshBrands, selectedBrand, selectedSite, siteHint } = useBrands();
   const pathname = usePathname();
   const close = React.useCallback(() => setDrawer(false), []);
   const menuBtnRef = React.useRef<HTMLButtonElement>(null);
@@ -368,7 +388,21 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
 
   usePhoneTables();
 
-  const openAddBrand = React.useCallback(() => { setDrawer(false); setShowAddBrand(true); }, []);
+  const openAddBrand = React.useCallback(() => { setDrawer(false); setAddWebsite(''); setShowAddBrand(true); }, []);
+  React.useEffect(() => {
+    const onAsk = (e: Event) => {
+      const website = (e as CustomEvent<{ website?: string }>).detail?.website;
+      setDrawer(false);
+      setAddWebsite(typeof website === 'string' ? website : '');
+      setShowAddBrand(true);
+    };
+    window.addEventListener(ADD_CLIENT_EVENT, onAsk);
+    return () => window.removeEventListener(ADD_CLIENT_EVENT, onAsk);
+  }, []);
+  // An own website is picked: AI visibility pages show a calm note, never a client's data.
+  const ownNote = selectedSite && v3NeedsClient(pathname) ? selectedSite : null;
+  // The same website is still being restored on load: hold the page, so the last client's data never flashes.
+  const ownPending = !selectedSite && !!siteHint && v3NeedsClient(pathname);
   const openClientSheet = React.useCallback(() => { setClientSheet(true); setDrawer(true); }, []);
 
   return (
@@ -383,8 +417,10 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
             <div className="v3-content">
               <SectionTabs />
               {banners && <div className="v3-banners">{banners}</div>}
-              <LegacyEyebrow />
-              {children}
+              {!ownNote && !ownPending && <LegacyEyebrow />}
+              {ownNote ? <OwnSiteState site={ownNote} title={v3SectionTitle(pathname)} />
+                : ownPending ? <div className="v3-skel" style={{ height: 220 }} aria-busy="true"><span className="v3-sr">Loading</span></div>
+                  : children}
             </div>
           </main>
         </div>
@@ -404,6 +440,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {showAddBrand && (
         <AddBrandModal
+          initialWebsite={addWebsite || undefined}
           onClose={() => setShowAddBrand(false)}
           onCreated={(brand) => {
             setShowAddBrand(false);

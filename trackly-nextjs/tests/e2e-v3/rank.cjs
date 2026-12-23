@@ -16,7 +16,7 @@
  * SAFETY: every POST/PUT/PATCH/DELETE that could check ranks, scan, spend
  * credits or send email is answered with 503 by the browser before it
  * reaches the app (see guard()). The suite changes no rows itself, except
- * the seed and the "Link to" check on a seeded site.
+ * the seed.
  * Env: BASE (default http://localhost:3000), SHOTS (dir for screenshots), DATABASE_URL.
  */
 const fs = require('fs');
@@ -293,7 +293,9 @@ const mainText = (page) => page.locator('.v3-main').innerText();
         const e = page.locator('[data-testid="rk-empty"]');
         expect(await e.count() === 1, 'empty state missing');
         const t = await e.innerText();
-        expect(/No website tracked for this client yet/.test(t) && /Link to Summit Roofing/.test(t) && /oldagency-site\.com/.test(t), t);
+        expect(/No website tracked for this client yet/.test(t), t);
+        // A website with no client is the owner's own website: never offered on an unrelated client (own-sites.cjs).
+        expect(!/Link to |oldagency-site\.com/.test(t), 'unrelated unlinked website shown: ' + t);
         expect(await page.locator('.v3-main .v3-btn-primary:visible').count() === 1, 'one primary');
         const m = await page.evaluate(measure);
         expect(m.sw <= m.vw + 1 && !m.bad.length, m.bad.join(' | '));

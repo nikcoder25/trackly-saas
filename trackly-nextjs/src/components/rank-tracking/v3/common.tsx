@@ -3,6 +3,10 @@
  * Shared pieces of the v3 rank tracking tabs. Every tab works on the client
  * picked in the sidebar only: requests carry ?brand=<id> and the API keeps
  * them to that client's linked website (lib/rank-tracking/brand-scope.ts).
+ *
+ * One of the owner's own websites (no client) can be picked instead. The
+ * tabs then get it as `brand` with `own: true`, its domain as the name, and
+ * requests carry ?site=<website id>: the same tabs, on that website alone.
  */
 import React from 'react';
 import { useBrands } from '@/contexts/BrandContext';
@@ -13,17 +17,28 @@ import './rank-v3.css';
 
 export { rtFetch };
 
-export interface RankBrand { id: string; name: string; website: string }
+export interface RankBrand {
+  /** The client's id, or `site:<website id>` for an own website. */
+  id: string; name: string; website: string;
+  /** One of the owner's own websites: no client behind it. */
+  own?: boolean;
+  /** The own website's id. */
+  siteId?: string;
+}
 
 /** The client picked in the sidebar and a helper that scopes an API path to it. */
 export function useRankBrand(): { ready: boolean; brand: RankBrand | null; api: (path: string) => string } {
-  const { selectedBrand, loading } = useBrands();
-  const brand = React.useMemo<RankBrand | null>(() => (selectedBrand
-    ? { id: selectedBrand.id, name: selectedBrand.name, website: typeof selectedBrand.website === 'string' ? selectedBrand.website.trim() : '' }
-    : null), [selectedBrand]);
+  const { selectedBrand, selectedSite, loading } = useBrands();
+  const siteId = selectedSite?.id, siteDomain = selectedSite?.domain;
+  const brand = React.useMemo<RankBrand | null>(() => (siteId && siteDomain
+    ? { id: `site:${siteId}`, name: siteDomain, website: siteDomain, own: true, siteId }
+    : selectedBrand
+      ? { id: selectedBrand.id, name: selectedBrand.name, website: typeof selectedBrand.website === 'string' ? selectedBrand.website.trim() : '' }
+      : null), [selectedBrand, siteId, siteDomain]);
   const api = React.useCallback((path: string) => {
     if (!brand) return path;
-    return `${path}${path.includes('?') ? '&' : '?'}brand=${encodeURIComponent(brand.id)}`;
+    const q = brand.own ? `site=${encodeURIComponent(brand.siteId || '')}` : `brand=${encodeURIComponent(brand.id)}`;
+    return `${path}${path.includes('?') ? '&' : '?'}${q}`;
   }, [brand]);
   return { ready: !loading, brand, api };
 }
@@ -75,11 +90,11 @@ export function fmtWhen(iso: string | null | undefined): string {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** The client chip under each tab title. */
-export function ClientChip({ name }: { name: string }) {
+export function ClientChip({ name, own }: { name: string; own?: boolean }) {
   return (
-    <span className="rk-chip" data-testid="rk-client-chip">
-      <span className="rk-chip-mark" aria-hidden="true">{initials(name)}</span>
-      <span><span className="v3-sr">Client: </span>{name}</span>
+    <span className={'rk-chip' + (own ? ' own' : '')} data-testid="rk-client-chip">
+      <span className="rk-chip-mark" aria-hidden="true">{own ? <V3Icon name="globe" size={11} /> : initials(name)}</span>
+      <span><span className="v3-sr">{own ? 'Your own website: ' : 'Client: '}</span>{name}</span>
     </span>
   );
 }
@@ -89,7 +104,7 @@ export function RankHeader({ title, brand, lede, actions }: { title: string; bra
     <header className="rk-head v3-rise">
       <div className="rk-head-copy">
         <h1 className="v3-large-title">{title}</h1>
-        {brand && <ClientChip name={brand.name} />}
+        {brand && <ClientChip name={brand.name} own={brand.own} />}
         <p className="rk-lede">{lede}</p>
       </div>
       {actions && <div className="rk-actions">{actions}</div>}

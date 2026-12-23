@@ -311,9 +311,12 @@ describe('client access', () => {
 
 describe('comparison period note', () => {
   const day = 86400000;
+  // One clock read for every row: reading it per row let two rows land a
+  // millisecond apart, so "the newest previous check" was not always rows[0].
+  const now = Date.now();
   const row = (last: number, prev: number | null, first: number) => ({
-    checked_at: new Date(Date.now() - last * day), prev_checked_at: prev == null ? null : new Date(Date.now() - prev * day),
-    first_checked_at: new Date(Date.now() - first * day),
+    checked_at: new Date(now - last * day), prev_checked_at: prev == null ? null : new Date(now - prev * day),
+    first_checked_at: new Date(now - first * day),
   });
 
   it('flags Week/Month/3 months as limited when the keywords are younger than the period', async () => {

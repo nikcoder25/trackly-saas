@@ -83,3 +83,32 @@ export function moveActive(active: number, key: string, count: number): number {
   if (key === 'End') return count - 1;
   return Math.min(Math.max(active, 0), count - 1);
 }
+
+/* ── My own websites: rank tracking websites that belong to no client ── */
+
+export interface SwitcherSite { id: string; domain: string; keywords: number }
+
+/** Own websites A to Z by domain. */
+export function sortSites<T extends SwitcherSite>(sites: T[]): T[] {
+  return [...sites].sort((a, b) => a.domain.localeCompare(b.domain, 'en', { sensitivity: 'base', numeric: true }) || a.id.localeCompare(b.id));
+}
+
+/** Own websites whose domain contains the query, case-insensitive. */
+export function filterSites<T extends SwitcherSite>(sites: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  return q ? sites.filter(s => s.domain.toLowerCase().includes(q)) : sites;
+}
+
+export function keywordCountLabel(n: number): string {
+  return `${n.toLocaleString('en-US')} keyword${n === 1 ? '' : 's'}`;
+}
+
+/** The line under the trigger's name while an own website is picked. */
+export function siteMeta(keywords: number | null | undefined): string {
+  return ['Your own website', keywords == null ? '' : keywordCountLabel(keywords)].filter(Boolean).join(' · ');
+}
+
+/** What the search box looks through: clients, plus own websites when there are any. */
+export function searchLabel(clients: number, sites: number): string {
+  return sites > 0 ? `Search ${clientCountLabel(clients)} and ${sites} website${sites === 1 ? '' : 's'}` : `Search ${clientCountLabel(clients)}`;
+}

@@ -246,3 +246,22 @@ export function v3PageMeta(path: string | null | undefined): { eyebrow: string; 
   const eyebrow = match.section.tabs.length > 1 ? `${match.section.label} · ${match.tab.label}` : match.section.label;
   return { eyebrow, blurb: V3_PAGE_BLURBS[p] ?? V3_PAGE_BLURBS[match.tab.href] ?? null };
 }
+
+/**
+ * Pages that show a client's AI visibility. While one of the owner's own
+ * websites is picked (rank tracking only, no client), v3 shows a calm note
+ * here instead of the page. Rank tracking and Settings draw themselves
+ * (Settings keeps its account sections); account-wide pages are untouched.
+ */
+const V3_NO_CLIENT_NEEDED = [/^\/dashboard\/rank-tracking(\/|$)/, /^\/dashboard\/settings(\/|$)/, /^\/dashboard\/admin(\/|$)/,
+  /^\/dashboard\/billing(\/|$)/, /^\/dashboard\/account$/, /^\/dashboard\/activity$/];
+
+export function v3NeedsClient(path: string | null | undefined): boolean {
+  const p = (path || '').replace(/\/+$/, '') || '/';
+  return p.startsWith('/dashboard') && !V3_NO_CLIENT_NEEDED.some(r => r.test(p));
+}
+
+/** The page title shown above that note: the sidebar section the page sits in. */
+export function v3SectionTitle(path: string | null | undefined): string {
+  return v3TabForPath(path)?.section.label ?? v3PageMeta(path).eyebrow.split(' · ')[0];
+}

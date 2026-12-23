@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { useUiFlag } from '@/contexts/UiFlagContext';
 
 /**
  * Which brand a tab shows, in priority order:
@@ -10,8 +11,18 @@ import { usePathname } from 'next/navigation';
  *   3. localStorage - the last brand picked in any tab (new tabs).
  * Before this, only localStorage was used, so every tab snapped to the same
  * brand on refresh and two brands could not be open side by side.
+ *
+ * One of the owner's own websites (a rank tracking website with no client)
+ * can be picked instead of a client (v3 only). It is carried the same way:
+ *   1. `?site=<website id>` in the URL, which replaces `?brand=`.
+ *   2. sessionStorage - this tab's pick, re-added to the URL after each
+ *      in-app navigation.
+ * It is never written to localStorage, so a new tab opens on the last client.
+ * While a website is picked `selectedBrand` is null: no client's data shows.
  */
 const BRAND_PARAM = 'brand';
+const SITE_PARAM = 'site';
+const SITE_KEY = 'livesov_site';
 const BRAND_KEY = 'livesov_brand';
 /** Name of the last client shown, so the switcher can show it at once on
  * the next load instead of "Loading" while /api/brands is in flight. */
@@ -50,14 +61,50 @@ function readPreferredBrandId(): string | null {
   try { return localStorage.getItem(BRAND_KEY); } catch { return null; }
 }
 
-/** Keep `?brand=<id>` on the current URL without adding a history entry. */
-function writeBrandToUrl(id: string) {
+/** Keep `?brand=<id>` (or `?site=<id>` for an own website) on the current URL without adding a history entry. */
+function writeSelectionToUrl(param: typeof BRAND_PARAM | typeof SITE_PARAM, id: string) {
   if (typeof window === 'undefined') return;
   try {
     const url = new URL(window.location.href);
-    if (url.searchParams.get(BRAND_PARAM) === id) return;
-    url.searchParams.set(BRAND_PARAM, id);
+    const other = param === BRAND_PARAM ? SITE_PARAM : BRAND_PARAM;
+    if (url.searchParams.get(param) === id && !url.searchParams.has(other)) return;
+    url.searchParams.set(param, id);
+    url.searchParams.delete(other);
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  } catch { /* ignore */ }
+}
+const writeBrandToUrl = (id: string) => writeSelectionToUrl(BRAND_PARAM, id);
+
+/** One of the owner's own websites: tracked in rank tracking, linked to no client. */
+export interface OwnSite { id: string; domain: string; keywords: number }
+
+/**
+ * The own website this tab should show, if any: `?site=` first; a `?brand=`
+ * link means a client; else this tab's saved pick (id and the domain to show
+ * while the list loads).
+ */
+export function readPreferredSite(): { id: string; domain?: string; keywords?: number } | null {
+  if (typeof window === 'undefined') return null;
+  let saved: { id: string; domain?: string; keywords?: number } | null = null;
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(SITE_KEY) || 'null') as Partial<OwnSite> | null;
+    if (raw && typeof raw.id === 'string' && ID_RE.test(raw.id)) {
+      saved = { id: raw.id, domain: typeof raw.domain === 'string' ? raw.domain.slice(0, 255) : undefined, keywords: typeof raw.keywords === 'number' ? raw.keywords : undefined };
+    }
+  } catch { /* ignore */ }
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const fromUrl = q.get(SITE_PARAM);
+    if (fromUrl && ID_RE.test(fromUrl)) return saved?.id === fromUrl ? saved : { id: fromUrl };
+    if (q.get(BRAND_PARAM)) return null;
+  } catch { /* ignore */ }
+  return saved;
+}
+
+function saveSite(site: OwnSite | null) {
+  try {
+    if (site) sessionStorage.setItem(SITE_KEY, JSON.stringify({ id: site.id, domain: site.domain, keywords: site.keywords }));
+    else sessionStorage.removeItem(SITE_KEY);
   } catch { /* ignore */ }
 }
 
@@ -74,6 +121,15 @@ interface BrandContextType {
   selectedBrand: Brand | null;
   setSelectedBrand: (brand: Brand | null) => void;
   selectBrandById: (id: string) => void;
+  /** The owner's own websites (rank tracking websites with no client). */
+  ownSites: OwnSite[];
+  /** The own website picked in the switcher; `selectedBrand` is null while it is set. */
+  selectedSite: OwnSite | null;
+  selectSiteById: (id: string) => void;
+  /** Pick an own website that may not be in the loaded list yet (just set as own in its settings). */
+  selectSite: (site: OwnSite) => void;
+  /** While loading: the own website this tab will show, when known. */
+  siteHint: { id: string; domain?: string; keywords?: number } | null;
   loading: boolean;
   /** While loading: the saved client (name, city) to show at once. */
   brandHint: BrandHint | null;
@@ -92,6 +148,11 @@ const BrandContext = createContext<BrandContextType>({
   selectedBrand: null,
   setSelectedBrand: () => {},
   selectBrandById: () => {},
+  ownSites: [],
+  selectedSite: null,
+  selectSiteById: () => {},
+  selectSite: () => {},
+  siteHint: null,
   loading: true,
   brandHint: null,
   error: null,
@@ -105,7 +166,12 @@ const BrandContext = createContext<BrandContextType>({
 export function BrandProvider({ children }: { children: ReactNode }) {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [sharedBrands, setSharedBrands] = useState<Brand[]>([]);
-  const [selectedBrand, setSelectedBrandState] = useState<Brand | null>(null);
+  const [selectedBrandState, setSelectedBrandState] = useState<Brand | null>(null);
+  const { isV3 } = useUiFlag();
+  const [ownSites, setOwnSites] = useState<OwnSite[]>([]);
+  const [selectedSite, setSelectedSiteState] = useState<OwnSite | null>(null);
+  // The own website to show while the lists load (read once on mount).
+  const [siteHint] = useState(() => (isV3 ? readPreferredSite() : null));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState('free');
@@ -122,6 +188,9 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const setSelectedBrand = useCallback((brand: Brand | null) => {
     setSelectedBrandState(brand);
     if (brand?.id) {
+      // Picking a client leaves the own website's view.
+      setSelectedSiteState(null);
+      saveSite(null);
       try { sessionStorage.setItem(BRAND_KEY, brand.id); } catch {}
       try { localStorage.setItem(BRAND_KEY, brand.id); } catch {}
       writeBrandToUrl(brand.id);
@@ -130,12 +199,18 @@ export function BrandProvider({ children }: { children: ReactNode }) {
 
   // In-app links don't carry the param, so re-add it after each navigation.
   // Also pins this tab to its brand in sessionStorage on first load.
+  const selectedBrand = selectedSite ? null : selectedBrandState;
   const selectedId = selectedBrand?.id;
+  const selectedSiteId = selectedSite?.id;
+  // A website is being restored from the URL or this tab's pick: leave the
+  // URL alone until the lists arrive, or `?site=` would be lost on reload.
+  const restoringSite = loading && !!siteHint;
   useEffect(() => {
-    if (!selectedId) return;
+    if (selectedSiteId) { writeSelectionToUrl(SITE_PARAM, selectedSiteId); return; }
+    if (!selectedId || restoringSite) return;
     try { sessionStorage.setItem(BRAND_KEY, selectedId); } catch {}
     writeBrandToUrl(selectedId);
-  }, [selectedId, pathname]);
+  }, [selectedId, selectedSiteId, restoringSite, pathname]);
 
   const selectedName = selectedBrand?.name;
   const selectedCity = typeof selectedBrand?.city === 'string' ? selectedBrand.city : undefined;
@@ -150,6 +225,23 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     // device or after a cold start; without this retry, the selector would
     // render blank and look like the user's brands vanished.
     const fetchBrands = () => fetch('/api/brands', { credentials: 'include' });
+    // Own websites load next to the clients. A failure here (no rank
+    // tracking yet, a burst limit) only means the group is not shown.
+    const fetchOwnSites = async (): Promise<OwnSite[] | null> => {
+      if (!isV3) return [];
+      try {
+        const get = () => fetch('/api/rank-tracking/own-sites', { credentials: 'include', cache: 'no-store' });
+        let r = await get();
+        // A burst limit must not drop a picked website back to a client: wait as asked, once.
+        if (r.status === 429 && readPreferredSite()) {
+          await new Promise(done => setTimeout(done, Math.min(Math.max(Number(r.headers.get('Retry-After')) || 2, 1), 20) * 1000));
+          r = await get();
+        }
+        if (!r.ok) return null;
+        const d = await r.json();
+        return Array.isArray(d?.sites) ? (d.sites as OwnSite[]).filter(s => s && typeof s.id === 'string' && typeof s.domain === 'string') : [];
+      } catch { return null; }
+    };
     try {
       let res = await fetchBrands();
       if (res.status === 401) {
@@ -171,6 +263,20 @@ export function BrandProvider({ children }: { children: ReactNode }) {
         return;
       }
       const data = await res.json();
+      const sites = await fetchOwnSites();
+      if (sites) {
+        setOwnSites(sites);
+        setSelectedSiteState((prev) => {
+          // Keep the picked website (with its fresh keyword count); on first
+          // load restore it from the URL or this tab's pick. A website that
+          // now belongs to a client, or is gone, falls back to the client.
+          const want = prev?.id || (siteRestored.current ? null : readPreferredSite()?.id);
+          siteRestored.current = true;
+          const found = want ? sites.find(s => s.id === want) || null : null;
+          if (want && !found) saveSite(null);
+          return found;
+        });
+      }
       const b = data.brands || [];
       const sb = data.sharedBrands || [];
       setBrands(b);
@@ -195,7 +301,22 @@ export function BrandProvider({ children }: { children: ReactNode }) {
       setError('Network error loading brands.');
     }
     setLoading(false);
+  }, [isV3]);
+
+  const siteRestored = useRef(false);
+  const selectSite = useCallback((site: OwnSite) => {
+    setOwnSites(list => (list.some(s => s.id === site.id) ? list : [...list, site]));
+    setSelectedSiteState(site);
+    saveSite(site);
+    writeSelectionToUrl(SITE_PARAM, site.id);
   }, []);
+  const selectSiteById = useCallback((id: string) => {
+    const found = ownSites.find(s => s.id === id);
+    if (found) selectSite(found);
+  }, [ownSites, selectSite]);
+
+  // Keep this tab's saved pick current (the keyword count shows while loading).
+  useEffect(() => { if (selectedSite) saveSite(selectedSite); }, [selectedSite]);
 
   const selectBrandById = useCallback((id: string) => {
     const found = brands.find(b => b.id === id);
@@ -211,7 +332,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   return (
     <BrandContext.Provider value={{
       brands, sharedBrands, selectedBrand, setSelectedBrand, selectBrandById,
-      loading, brandHint: loading ? brandHint : null, error, refreshBrands,
+      ownSites, selectedSite, selectSiteById, selectSite, siteHint: loading ? siteHint : null,
+      loading, brandHint: loading && !siteHint ? brandHint : null, error, refreshBrands,
       plan, brandLimit, overLimit, selectedBrandLocked,
     }}>
       {children}

@@ -127,3 +127,20 @@ describe('v3 dashboard nav', () => {
     }
   });
 });
+
+describe('own website picked: which pages need a client', () => {
+  it('AI visibility pages need a client; rank tracking, settings and account pages do not', async () => {
+    const { v3NeedsClient, v3SectionTitle } = await import('@/lib/dashboard-nav-v3');
+    for (const p of ['/dashboard', '/dashboard/prompts', '/dashboard/mentions', '/dashboard/competitors/trend', '/dashboard/citations',
+      '/dashboard/recommendations', '/dashboard/accuracy', '/dashboard/reports', '/dashboard/audits', '/dashboard/audits/city', '/dashboard/geo-audits/abc']) {
+      expect(v3NeedsClient(p), p).toBe(true);
+    }
+    for (const p of ['/dashboard/rank-tracking', '/dashboard/rank-tracking/overview', '/dashboard/rank-tracking/clients', '/dashboard/settings/plan',
+      '/dashboard/settings/client', '/dashboard/admin', '/dashboard/admin/runs', '/dashboard/billing/ledger', '/dashboard/activity']) {
+      expect(v3NeedsClient(p), p).toBe(false);
+    }
+    expect(v3SectionTitle('/dashboard')).toBe('Overview');
+    expect(v3SectionTitle('/dashboard/mentions')).toBe('Prompts & answers');
+    expect(v3SectionTitle('/dashboard/audits/city')).toBe('Audits');
+  });
+});

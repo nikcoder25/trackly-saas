@@ -2,11 +2,18 @@
 /**
  * Rank tracking, Websites tab (v3): the picked client's website, its wins,
  * and its keyword list. Everything here is that client's data only.
+ *
+ * A tracked website that belongs to no client is one of the owner's own
+ * websites: it has its own view (picked under "My own websites" in the
+ * switcher) and is never listed on a client's page. The one exception is a
+ * website with this client's own domain, which can be linked here.
+ * "Website settings" (the more menu) sets whose site a website is.
  */
 import React from 'react';
 import Link from 'next/link';
 import type { KeywordDto, RankSiteRow, WebsiteDetail } from '@/lib/rank-tracking/types';
 import { V3Icon } from '@/components/dashboard/v3/icons';
+import { useBrands } from '@/contexts/BrandContext';
 import AddCityInput, { type CityValue } from '@/components/rank-tracking/AddCityInput';
 import { urlPath } from '@/components/rank-tracking/WebsiteKeywordPanel';
 import { keywordTags } from './tags';
@@ -17,6 +24,7 @@ import {
 
 const TITLE = 'Rank tracking';
 const LEDE = "Google rankings checked from each client's city, next to their AI share of voice.";
+const OWN_LEDE = 'Google rankings for one of your own websites, checked from the city you picked.';
 
 type Chip = 'all' | 'top3' | 'top10' | 'moved' | 'none' | 'stale';
 const PAGE = 10;
@@ -169,7 +177,7 @@ function EmptyWebsite({ brand, unlinked, onAdd, onLink, busy }: { brand: RankBra
       <button type="button" className="v3-btn v3-btn-primary" onClick={onAdd}><V3Icon name="plus" size={16} />Add website</button>
       {unlinked.length > 0 && (
         <div style={{ marginTop: 18, width: '100%', maxWidth: 560, textAlign: 'left' }}>
-          <p className="rk-empty-line" style={{ marginBottom: 6 }}>Tracked websites not linked to any client yet. Their rankings are kept; link one to {brand.name} if it is theirs.</p>
+          <p className="rk-empty-line" style={{ marginBottom: 6 }}>You already track this client&apos;s website, with no client set. Link it to keep its keywords and rank history here.</p>
           <ul className="rk-list">
             {unlinked.map((u) => (
               <li key={u.id}>
@@ -184,14 +192,89 @@ function EmptyWebsite({ brand, unlinked, onAdd, onLink, busy }: { brand: RankBra
   );
 }
 
-function SiteCard({ site, onAdd, onShare, onDelete, busy }: { site: RankSiteRow; onAdd: () => void; onShare: () => void; onDelete: () => void; busy: boolean }) {
+/**
+ * Website settings: "Whose site is this?". A client, or the owner's own
+ * website. Only the link changes; keywords, history, alerts, reports and
+ * check schedules stay on the website and keep running.
+ */
+function SiteSettingsDialog({ brand, site, api, onClose, onSaved }: {
+  brand: RankBrand; site: { id: string; domain: string; keywords: number }; api: (p: string) => string; onClose: () => void;
+  onSaved: (msg: string) => void;
+}) {
+  const { brands, selectBrandById, selectSite, refreshBrands } = useBrands();
+  const clients = React.useMemo(() => [...brands].sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { sensitivity: 'base', numeric: true })), [brands]);
+  const startClient = brand.own ? '' : brand.id;
+  const [kind, setKind] = React.useState<'client' | 'own'>(brand.own ? 'own' : 'client');
+  const [clientId, setClientId] = React.useState(startClient || clients[0]?.id || '');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const unchanged = kind === 'own' ? !!brand.own : clientId === startClient;
+  async function save(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (unchanged) { onClose(); return; }
+    if (kind === 'client' && !clientId) { setError('Pick a client, or add one first.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await rtFetch(api(`/api/rank-tracking/websites/${encodeURIComponent(site.id)}`), 'PATCH', kind === 'own' ? { owner: 'own' } : { owner: 'client', brandId: clientId });
+      if (kind === 'own') {
+        selectSite({ id: site.id, domain: site.domain, keywords: site.keywords });
+        onSaved(`${site.domain} is now one of your own websites. Its keywords and rank history are unchanged.`);
+      } else {
+        const name = String(clients.find((c) => c.id === clientId)?.name || 'that client');
+        selectBrandById(clientId);
+        onSaved(`${site.domain} now belongs to ${name}. Its keywords and rank history are unchanged.`);
+      }
+      void refreshBrands();
+    } catch (err) {
+      setError((err as Error).message || 'Could not save that.');
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={`Settings for ${site.domain}`} labelId="rk-site-settings" onClose={onClose} busy={busy}
+      footer={<>
+        <button type="button" className="v3-btn v3-btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="button" className="v3-btn v3-btn-primary" onClick={() => save()} disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+      </>}>
+      <form onSubmit={save} style={{ display: 'contents' }}>
+        <fieldset className="rk-owner" data-testid="rk-owner">
+          <legend>Whose site is this?</legend>
+          <label className={'rk-owner-opt' + (kind === 'client' ? ' on' : '')}>
+            <input type="radio" name="rk-owner" checked={kind === 'client'} onChange={() => setKind('client')} disabled={!clients.length} />
+            <span>
+              A client
+              <small>{clients.length ? 'It shows on that client\'s Rank tracking pages.' : 'You have no clients yet. Add one from the switcher first.'}</small>
+              {kind === 'client' && clients.length > 0 && (
+                <select className="rk-select" aria-label="Pick the client" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{String(c.name)}</option>)}
+                </select>
+              )}
+            </span>
+          </label>
+          <label className={'rk-owner-opt' + (kind === 'own' ? ' on' : '')}>
+            <input type="radio" name="rk-owner" checked={kind === 'own'} onChange={() => setKind('own')} />
+            <span>
+              My own website
+              <small>Kept apart from every client, under My own websites in the switcher. It does not count as a client on your plan.</small>
+            </span>
+          </label>
+        </fieldset>
+        <p className="rk-empty-line">Keywords, rank history, alerts, reports and check schedules stay exactly as they are.</p>
+        {error && <p role="alert" className="rk-msg bad">{error}</p>}
+      </form>
+    </Dialog>
+  );
+}
+
+function SiteCard({ site, onAdd, onShare, onDelete, onSettings, busy }: { site: RankSiteRow; onAdd: () => void; onShare: () => void; onDelete: () => void; onSettings: () => void; busy: boolean }) {
   const [menu, setMenu] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setMenu(false), []);
   useDismiss(menu, close, ref);
   const total = Math.max(1, site.keywords);
   return (
-    <section className="v3-card rk-site v3-rise" aria-label={`Website ${site.domain}`}>
+    <section className={`v3-card rk-site v3-rise${menu ? ' menu-open' : ''}`} aria-label={`Website ${site.domain}`}>
       <div className="rk-site-name">
         <span className="rk-globe"><GlobeIcon /></span>
         <div>
@@ -218,6 +301,8 @@ function SiteCard({ site, onAdd, onShare, onDelete, busy }: { site: RankSiteRow;
         <button type="button" className="v3-icon-btn" onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" title="More actions"><DotsIcon /></button>
         {menu && (
           <div className="v3-menu" role="menu" style={{ top: 'calc(100% + 6px)', right: 0, minWidth: 200 }}>
+            <button type="button" role="menuitem" className="v3-menu-item" onClick={() => { setMenu(false); onSettings(); }}>Website settings</button>
+            <div className="v3-menu-sep" />
             <button type="button" role="menuitem" className="v3-menu-item" style={{ color: 'var(--v3-bad)' }} onClick={() => { setMenu(false); onDelete(); }}>Delete website</button>
           </div>
         )}
@@ -330,7 +415,7 @@ function KeywordSection({ detail, api, chip, setChip, onChanged, onNotice }: {
           </table>
         </div>
       ) : (
-        <p className="rk-empty-line">{kws.length ? 'No keywords match.' : 'No keywords yet. Add the searches this client wants to be found for.'}</p>
+        <p className="rk-empty-line">{kws.length ? 'No keywords match.' : 'No keywords yet. Add the searches this website should be found for.'}</p>
       )}
       {rows.length > 0 && (
         <div className="rk-foot">
@@ -375,6 +460,7 @@ function Wins({ d, onChip }: { d: WebsiteDetail; onChip: (c: Chip) => void }) {
 
 export default function WebsitesV3() {
   const { ready, brand, api } = useRankBrand();
+  const { refreshBrands } = useBrands();
   const sitesQ = useScopedLoad<{ sites: RankSiteRow[] }>(ready && brand ? api('/api/rank/sites') : null, [brand?.id]);
   const linkQ = useScopedLoad<{ unlinked?: Unlinked[] }>(ready && brand ? api('/api/rank-tracking/websites') : null, [brand?.id]);
   const sites = sitesQ.data?.sites ?? null;
@@ -383,13 +469,23 @@ export default function WebsitesV3() {
   const detailQ = useScopedLoad<WebsiteDetail>(site ? api(`/api/rank-tracking/websites/${encodeURIComponent(site.id)}?period=last`) : null, [site?.id]);
   const [chip, setChip] = React.useState<Chip>('all');
   const [notice, setNotice] = React.useState<{ text: string; url?: string; bad?: boolean } | null>(null);
-  const [dialog, setDialog] = React.useState<'keywords' | 'website' | 'delete' | null>(null);
+  const [dialog, setDialog] = React.useState<'keywords' | 'website' | 'delete' | 'settings' | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const kwRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => { setSiteId(null); setChip('all'); setNotice(null); setDialog(null); }, [brand?.id]);
+  // A notice written while the selection changes (website settings) outlives the change.
+  const keepNotice = React.useRef(false);
+  React.useEffect(() => {
+    setSiteId(null); setChip('all'); setDialog(null);
+    if (keepNotice.current) keepNotice.current = false; else setNotice(null);
+  }, [brand?.id]);
 
-  const reloadAll = React.useCallback(() => { sitesQ.reload(); detailQ.reload(); linkQ.reload(); }, [sitesQ, detailQ, linkQ]);
+  const own = !!brand?.own;
+  const reloadAll = React.useCallback(() => {
+    sitesQ.reload(); detailQ.reload(); linkQ.reload();
+    // An own website's keyword count shows in the switcher.
+    if (own) void refreshBrands();
+  }, [sitesQ, detailQ, linkQ, own, refreshBrands]);
 
   if (ready && !brand) return <NoClient title={TITLE} lede={LEDE} />;
   if (sitesQ.error && /client not found/i.test(sitesQ.error)) return <NoClient title={TITLE} lede={LEDE} shared />;
@@ -418,6 +514,8 @@ export default function WebsitesV3() {
     setBusy(site.id);
     try {
       await rtFetch(api(`/api/rank-tracking/websites/${encodeURIComponent(site.id)}`), 'DELETE');
+      // Deleting an own website ends its view: the switcher goes back to the last client.
+      if (own) keepNotice.current = true;
       setNotice({ text: `${site.domain} deleted.` });
       setDialog(null);
       reloadAll();
@@ -445,7 +543,7 @@ export default function WebsitesV3() {
 
   return (
     <div className="v3-page v3-ov" data-testid="rk-websites">
-      <RankHeader title={TITLE} brand={brand} lede={LEDE}
+      <RankHeader title={TITLE} brand={brand} lede={brand?.own ? OWN_LEDE : LEDE}
         actions={site ? <>
           {last && <span className="rk-when"><span className="v3-dot" aria-hidden="true" />Last check {fmtWhen(last)}</span>}
           <button type="button" className="v3-btn v3-btn-secondary" disabled={!detail?.keywords.length} onClick={() => detail && downloadCsv(detail.website.domain, detail.keywords)}>
@@ -465,7 +563,7 @@ export default function WebsitesV3() {
       {sitesQ.error && !/client not found/i.test(sitesQ.error) && <ErrorCard text={sitesQ.error} onRetry={reloadAll} />}
       {!sites && !sitesQ.error && <Skeleton />}
 
-      {sites && !sites.length && brand && (
+      {sites && !sites.length && brand && !brand.own && (
         <EmptyWebsite brand={brand} unlinked={linkQ.data?.unlinked || []} onAdd={() => setDialog('website')} onLink={link} busy={busy} />
       )}
 
@@ -478,7 +576,7 @@ export default function WebsitesV3() {
       )}
 
       {detail && <Wins d={detail} onChip={pickChip} />}
-      {site && <SiteCard site={site} busy={busy === site.id} onAdd={() => setDialog('keywords')} onShare={share} onDelete={() => setDialog('delete')} />}
+      {site && <SiteCard site={site} busy={busy === site.id} onAdd={() => setDialog('keywords')} onShare={share} onDelete={() => setDialog('delete')} onSettings={() => setDialog('settings')} />}
       {site && detailQ.error && <ErrorCard text={detailQ.error} onRetry={detailQ.reload} />}
       {site && !detail && !detailQ.error && <div className="v3-skel" style={{ height: 320 }} aria-busy="true" />}
       <div ref={kwRef} style={{ scrollMarginTop: 120 }}>
@@ -494,6 +592,10 @@ export default function WebsitesV3() {
       )}
       {dialog === 'website' && brand && (
         <AddWebsiteDialog brand={brand} api={api} onClose={() => setDialog(null)} onAdded={() => { setDialog(null); setNotice({ text: 'Website added. Add its keywords next.' }); reloadAll(); }} />
+      )}
+      {dialog === 'settings' && brand && site && (
+        <SiteSettingsDialog brand={brand} site={site} api={api} onClose={() => setDialog(null)}
+          onSaved={(text) => { keepNotice.current = true; setDialog(null); setNotice({ text }); }} />
       )}
       {dialog === 'delete' && site && (
         <ConfirmDialog busy={busy === site.id} onCancel={() => setDialog(null)} onConfirm={removeSite}

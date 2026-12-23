@@ -8,7 +8,7 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getUserEffectivePlan } from '@/lib/helpers';
 import { ensureRankSchema } from './schema';
 import { normalizeDomain } from './domain';
-import { loadBrandScope, type BrandScope, type SiteFilter } from './brand-scope';
+import { loadBrandScope, loadSiteScope, type BrandScope, type SiteFilter } from './brand-scope';
 export type { SiteFilter };
 
 export interface RankCaller { userId: string; accountId: string; email: string; plan: string }
@@ -47,10 +47,19 @@ export function scopeDomain(request: Request): string | undefined {
  * The client picked in the sidebar, from `?brand=<id>`: undefined when the
  * request names none (the whole account, as the classic pages and the MCP
  * tools ask), a 404 when the brand is not on this account.
+ *
+ * `?site=<website id>` instead picks one of the owner's own websites (a
+ * tracked website with no client): the scope is that website alone.
  */
 export async function brandScope(request: Request, c: RankCaller): Promise<BrandScope | undefined | Response> {
-  const id = new URL(request.url).searchParams.get('brand');
-  if (id == null) return undefined;
+  const q = new URL(request.url).searchParams;
+  const id = q.get('brand');
+  if (id == null) {
+    const site = q.get('site');
+    if (site == null) return undefined;
+    const own = site ? await loadSiteScope(c.accountId, site) : null;
+    return own || Response.json({ error: 'Website not found' }, { status: 404 });
+  }
   const s = id ? await loadBrandScope(c.accountId, id) : null;
   return s || Response.json({ error: 'Client not found' }, { status: 404 });
 }
