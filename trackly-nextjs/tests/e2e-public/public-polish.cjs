@@ -326,6 +326,36 @@ async function contactCheck(browser) {
   }
 }
 
+/* /blog belongs to other work and is not compared with main here, but it
+   uses the shared footer: same links as every other page, the rebalanced
+   columns, and exactly one newsletter form on the whole page. */
+async function blogFooterCheck(browser) {
+  const want = BASELINE['/'].footer.map(linkKey).sort();
+  for (const vp of VIEWPORTS) {
+    const ctx = await browser.newContext({ viewport: vp });
+    const page = await ctx.newPage();
+    const res = await page.goto(BASE + '/blog', { waitUntil: 'load' });
+    const id = `/blog @${vp.width}`;
+    check(res && res.status() === 200, `${id} status ${res && res.status()}`);
+    const d = await page.evaluate(measure, { OLD_SHOT, NEW_SHOT });
+    const extra = await page.evaluate(() => ({
+      links: [...document.querySelectorAll('footer a[href]')].map((a) => ({ href: a.getAttribute('href'), text: (a.textContent || '').replace(/\s+/g, ' ').trim() || a.getAttribute('aria-label') || '' })),
+      newsletterForms: [...document.querySelectorAll('form')].filter((f) => f.querySelector('input[type="email"]')).length,
+    }));
+    // The email link is written in by script, so compare everything else.
+    const got = extra.links.filter((l) => !l.href.startsWith('mailto:')).map(linkKey).sort();
+    check(same(got, want.filter((k) => !k.startsWith('mailto:'))), `${id} footer links differ from the shared footer`);
+    check(extra.newsletterForms === 1, `${id} has ${extra.newsletterForms} newsletter forms, expected exactly 1`);
+    check(d.overflow <= 0, `${id} overflows sideways by ${d.overflow}px`);
+    check(d.footer.hidden.length === 0 && d.footer.newsletter, `${id} footer hides links or lost the newsletter box`);
+    if (vp.width === 1440) {
+      const h = d.footer.colHeights;
+      check(h.length === 4 && Math.max(...h) / Math.min(...h) <= FOOTER_RATIO, `${id} footer column heights ${JSON.stringify(h)}`);
+    }
+    await ctx.close();
+  }
+}
+
 async function main() {
   const pages = ONLY.length ? PAGES.filter((p) => ONLY.includes(p)) : PAGES;
   sourceCheck();
@@ -335,6 +365,7 @@ async function main() {
     await layoutCheck(browser, pages);
     if (pages.includes('/solutions/agencies')) await midGridCheck(browser);
     if (pages.includes('/contact')) await contactCheck(browser);
+    if (!ONLY.length) await blogFooterCheck(browser);
   } finally {
     await browser.close();
   }
