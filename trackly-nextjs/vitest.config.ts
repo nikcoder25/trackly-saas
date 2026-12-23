@@ -6,6 +6,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/**/*.test.ts'],
     environment: 'node',
     globals: false,
+    setupFiles: ['tests/setup-email-guard.ts'],
   },
   resolve: {
     alias: {

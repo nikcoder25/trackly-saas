@@ -37,15 +37,21 @@ export const MANAGE_TOOLS: ToolDef<McpContext>[] = [
     annotations: READ,
     async handler(args, ctx) {
       const b = await loadBrand(ctx, args.brand_id);
+      // Engines the brand is really scanned on: the same lib/brand-engines
+      // answer the Settings page shows. b.platforms is empty when the plan
+      // default applies, which used to come back as engines [].
+      const st = await ctx.api('GET', `/api/brands/${encodeURIComponent(String(b.id))}/settings`);
+      const eng = st.status === 200 ? st.data?.engines : null;
+      const engines: string[] = Array.isArray(eng?.on) ? eng.on : (b.platforms || []);
       const out = {
         id: String(b.id), name: b.name, website: b.website || null, industry: b.industry || null, description: b.description || null,
         city: b.city || null, country: b.country || null, questions: b.queries || [], competitors: b.competitors || [],
-        engines: b.platforms || [], aliases: b.aliases || [], locations: b.locations || [], nearbyAreas: b.nearbyAreas || [],
+        engines, enginesFromPlanDefault: !!eng?.usingPlanDefault, aliases: b.aliases || [], locations: b.locations || [], nearbyAreas: b.nearbyAreas || [],
         goal: b.goal ?? null, scheduleHours: b.schedule ?? null, webhookUrl: b.webhookUrl || null,
       };
       return textResult(
         `${out.name} (id ${out.id})${out.website ? `, ${out.website}` : ''}${out.industry ? `, ${out.industry}` : ''}${out.city ? `, ${out.city}` : ''}.\n` +
-          `${out.questions.length} tracked question(s), ${out.competitors.length} competitor(s), engines: ${out.engines.join(', ') || 'default'}.` +
+          `${out.questions.length} tracked question(s), ${out.competitors.length} competitor(s), engines: ${out.engines.join(', ') || 'none'}${out.enginesFromPlanDefault ? ' (plan default)' : ''}.` +
           (out.goal != null ? ` Goal ${out.goal}%.` : '') + (out.scheduleHours ? ` Scans every ${out.scheduleHours}h.` : ''),
         out,
       );
@@ -387,7 +393,7 @@ export const MANAGE_TOOLS: ToolDef<McpContext>[] = [
       });
       if (res.status !== 200) apiError(res, 'Could not create the alert.');
       const a = res.data?.alert || {};
-      return textResult(`Alert "${name}" created (id ${a.id}).`, { alert: a });
+      return textResult(`Alert "${name}" created (id ${a.id}). It is off: turn it on with update_alert (enabled: true) to get messages.`, { alert: a });
     },
   },
   {

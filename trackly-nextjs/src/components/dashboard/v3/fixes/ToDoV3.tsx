@@ -297,7 +297,7 @@ export default function ToDoV3() {
         <FixesHead lede={lede} />
         <div className="v3-card fx-empty" role="status">
           <p>Fixes are part of the Starter plan and above.</p>
-          <Link href="/dashboard/account" className="v3-btn v3-btn-primary">See plans</Link>
+          <Link href="/dashboard/settings/plan" className="v3-btn v3-btn-primary">See plans</Link>
         </div>
       </div>
     );

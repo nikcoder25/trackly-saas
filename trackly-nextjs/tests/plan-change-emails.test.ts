@@ -6,6 +6,10 @@ import {
   sendPlanCancellationEmail,
 } from '../src/lib/email';
 
+// This file tests the email pipeline itself against a mocked provider, so
+// the suite-wide email guard (tests/setup-email-guard.ts) is off here.
+delete process.env.LIVESOV_EMAIL_GUARD;
+
 describe('comparePlans', () => {
   it('classifies free → paid as upgrade', () => {
     expect(comparePlans('free', 'starter')).toBe('upgrade');

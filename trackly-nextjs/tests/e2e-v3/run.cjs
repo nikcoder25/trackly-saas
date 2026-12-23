@@ -32,6 +32,8 @@ const ROUTES = (process.env.ROUTES || [
   '/dashboard/reports', '/dashboard/geo-audit', '/dashboard/geo-audits', '/dashboard/nap-audits',
   '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings', '/dashboard/setup',
   '/dashboard/account', '/dashboard/billing', '/dashboard/billing/ledger', '/dashboard/alerts', '/dashboard/admin',
+  '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts', '/dashboard/settings/profile',
+  '/dashboard/settings/plan', '/dashboard/settings/apps',
   '/dashboard/admin/runs', '/dashboard/activity', '/dashboard/connect', '/dashboard/fixes',
   '/dashboard/prompt-details?q=best%20hvac%20company%20in%20denver', '/dashboard/query-performance',
 ].join(',')).split(',');
@@ -366,6 +368,26 @@ async function actions(browser, width) {
 
   await step(`${tag} Alerts add (and delete when offered)`, async () => {
     await goto(page, '/dashboard/alerts');
+    if (UI === 'v3') {
+      // v3: /dashboard/alerts is Settings > Alerts. One Add alert, the rule
+      // starts off, Delete sits in the row menu and asks first.
+      await page.waitForSelector('[data-testid="st-section-alerts"]', { timeout: 20000 });
+      const before = await page.locator('[data-testid="st-alert-list"] li').count();
+      await page.getByRole('button', { name: 'Add alert' }).first().click();
+      const req = page.waitForResponse(r => r.request().method() === 'POST' && /\/alerts$/.test(r.url()), { timeout: 10000 });
+      await page.locator('.pa-dialog').getByRole('button', { name: 'Add alert' }).click();
+      const res = await req;
+      if (!res.ok()) throw new Error('create failed ' + res.status());
+      const id = ((await res.json()).alert || {}).id;
+      await page.waitForFunction(n => document.querySelectorAll('[data-testid="st-alert-list"] li').length === n + 1, before, { timeout: 10000 });
+      const row = page.locator('[data-testid="st-alert-list"] li').first();
+      await row.getByRole('button', { name: /More for alert/ }).click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      const dreq = page.waitForResponse(r => r.request().method() === 'DELETE' && new RegExp(`/alerts/${id}$`).test(r.url()), { timeout: 10000 });
+      await page.locator('.pa-dialog').getByRole('button', { name: 'Delete alert' }).click();
+      if (!(await dreq).ok()) throw new Error('delete failed');
+      return;
+    }
     const name = `e2e alert ${width}`;
     await page.getByRole('button', { name: /\+ Add Alert/ }).first().click();
     await page.getByPlaceholder('e.g. SOV dropped below 20%').fill(name);
@@ -386,8 +408,20 @@ async function actions(browser, width) {
     }
   }, page);
 
-  await step(`${tag} Prompt add (Brand Setup) and delete (Tracked Prompts)`, async () => {
+  await step(`${tag} Prompt add (Settings or Brand Setup) and delete (Tracked Prompts)`, async () => {
     const prompt = `e2e prompt ${width} ${Date.now() % 100000}`;
+    if (UI === 'v3') {
+      // v3: /dashboard/setup is Settings > Client details; prompts are added
+      // in Settings > Prompts (Add prompts, Type or paste), no scan.
+      await goto(page, '/dashboard/settings/prompts');
+      await page.waitForSelector('[data-testid="st-prompt-count"]', { timeout: 20000 });
+      await page.getByRole('button', { name: 'Add prompts' }).click();
+      await page.getByRole('menuitem', { name: /Type or paste/ }).click();
+      await page.locator('.pa-dialog textarea').fill(prompt);
+      const add = page.waitForResponse(r => r.request().method() === 'POST' && /\/tracked-prompts$/.test(r.url()), { timeout: 15000 });
+      await page.locator('.pa-dialog').getByRole('button', { name: 'Add 1 prompt' }).click();
+      if (!(await add).ok()) throw new Error('add failed');
+    } else {
     await goto(page, '/dashboard/setup');
     await page.getByPlaceholder('Add a query...').fill(prompt);
     await page.getByPlaceholder('Add a query...').press('Enter');
@@ -405,6 +439,7 @@ async function actions(browser, width) {
       saved = await again;
     }
     if (!saved.ok()) throw new Error(`save failed ${saved.status()} ${(await saved.text().catch(() => '')).slice(0, 200)}`);
+    }
     await goto(page, '/dashboard/prompts');
     const row = page.locator(`${MAIN} tr, ${MAIN} li, ${MAIN} [role="row"]`, { hasText: prompt }).first();
     await row.waitFor({ timeout: 15000 });
