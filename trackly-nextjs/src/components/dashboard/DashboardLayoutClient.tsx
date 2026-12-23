@@ -22,13 +22,17 @@ import { ToastProvider } from '@/components/dashboard/Toast';
 import { SkeletonStyles } from '@/components/dashboard/Skeleton';
 import AddBrandModal from '@/components/dashboard/AddBrandModal';
 import Link from 'next/link';
+import { appPagePath, loginPathFor } from '@/lib/session-resume';
 
 function OnboardingModal() {
-  const { brands, loading, setSelectedBrand, refreshBrands } = useBrands();
+  const { brands, loading, error, setSelectedBrand, refreshBrands } = useBrands();
   const { user } = useAuth();
   const [dismissed, setDismissed] = useState(false);
-  // Show the AddBrandModal when user has zero brands (first-time onboarding)
-  if (loading || brands.length > 0 || dismissed) return null;
+  // Show the AddBrandModal when user has zero brands (first-time onboarding).
+  // Not when the brand list failed to load (429, network, expired session):
+  // an empty list then means "unknown", and the modal would cover the page
+  // of a user who has clients.
+  if (loading || error || brands.length > 0 || dismissed) return null;
 
   return (
     <AddBrandModal
@@ -549,8 +553,11 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   // keep showing the spinner (below) until the navigation lands.
   useEffect(() => {
     if (!loading && !user) {
-      const next = pathname && pathname !== '/dashboard' ? `?next=${encodeURIComponent(pathname)}` : '';
-      router.replace(`/login${next}`);
+      // Remember the page and its query (?brand=...) under the name the login
+      // page reads. This used to send a "next" parameter, which login ignored, so a
+      // session that lapsed in the tab always came back to the Overview.
+      const here = typeof window !== 'undefined' ? window.location.pathname + window.location.search : pathname || '';
+      router.replace(loginPathFor(here && here !== '/dashboard' ? appPagePath(here) : null));
     }
   }, [loading, user, pathname, router]);
 

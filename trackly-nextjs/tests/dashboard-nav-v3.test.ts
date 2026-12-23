@@ -1,27 +1,106 @@
 import { describe, it, expect } from 'vitest';
 import { allNavItems } from '@/lib/dashboard-nav';
 import {
-  V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
+  V3_SECTIONS, V3_ALL_HREFS, V3_BOTTOM_TABS, V3_PAGE_BLURBS, V3_REDIRECTS, v3TabForPath, v3SectionForPath, v3VisibleTabs, v3PageMeta,
+  v3RedirectFor, CLASSIC_SETTINGS_FALLBACK,
 } from '@/lib/dashboard-nav-v3';
+import { PA_LEGACY_REDIRECTS } from '@/lib/prompts-answers';
 
 describe('v3 dashboard nav', () => {
   it('covers every visible classic sidebar page exactly once', () => {
-    const classic = allNavItems.filter(i => !i.hidden).map(i => i.href).sort();
-    expect([...V3_ALL_HREFS].sort()).toEqual(classic);
+    // A classic page is either a v3 tab or redirects to one: Competitors
+    // folds (V3_REDIRECTS) and Prompts & answers merges (PA_LEGACY_REDIRECTS).
+    const classic = allNavItems.filter(i => !i.hidden).map(i => i.href);
+    for (const href of classic) {
+      const target = V3_REDIRECTS[href] ?? PA_LEGACY_REDIRECTS[href] ?? href;
+      expect(V3_ALL_HREFS, href).toContain(target);
+    }
+    for (const m of ['/dashboard/query-tracker', '/dashboard/results']) {
+      expect(classic).toContain(m);
+      expect(V3_ALL_HREFS).not.toContain(m);
+    }
+    const v3Only = V3_ALL_HREFS.filter(h => !classic.includes(h)).sort();
+    // Settings sections and the Audits tabs are v3 only: their classic
+    // pages redirect here in v3.
+    expect(v3Only).toEqual([
+      '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
+      '/dashboard/competitors/engines', '/dashboard/competitors/trend',
+      '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
+      '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts',
+    ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(28);
+    expect(V3_ALL_HREFS.length).toBe(27);
+  });
+
+  it('shows Prompts & answers as 4 tabs in order', () => {
+    const s = V3_SECTIONS.find(x => x.id === 'prompts')!;
+    expect(s.tabs.map(t => t.label)).toEqual(['Prompts', 'Answers', 'Proof', 'Hidden searches']);
+    expect(s.tabs.map(t => t.href)).toEqual(['/dashboard/prompts', '/dashboard/mentions', '/dashboard/proof', '/dashboard/fanout']);
+  });
+
+  it('folds Competitors into three tabs and redirects the old URLs with their query', () => {
+    const comp = V3_SECTIONS.find(s => s.id === 'competitors')!;
+    expect(comp.tabs.map(t => t.label)).toEqual(['Rivals', 'Trend', 'Engine health']);
+    expect(v3RedirectFor('/dashboard/trends', '?brand=b1')).toBe('/dashboard/competitors/trend?brand=b1');
+    expect(v3RedirectFor('/dashboard/volatility', 'brand=b2&x=1')).toBe('/dashboard/competitors/trend?brand=b2&x=1');
+    expect(v3RedirectFor('/dashboard/platforms/', '')).toBe('/dashboard/competitors/engines');
+    expect(v3RedirectFor('/dashboard/competitors', '?brand=b1')).toBeNull();
+    expect(v3TabForPath('/dashboard/competitors/trend')?.tab.label).toBe('Trend');
+    expect(v3TabForPath('/dashboard/competitors/engines')?.tab.label).toBe('Engine health');
+    expect(v3TabForPath('/dashboard/competitors')?.tab.label).toBe('Rivals');
+  });
+
+  it('folds the three audit pages into one Audits area and redirects the old URLs with their query', () => {
+    const audits = V3_SECTIONS.find(s => s.id === 'audits')!;
+    expect(audits.label).toBe('Audits');
+    expect(audits.tabs.map(t => t.label)).toEqual(['Page check', 'By city', 'Listings']);
+    expect(v3RedirectFor('/dashboard/geo-audit', '?brand=b1')).toBe('/dashboard/audits?brand=b1');
+    expect(v3RedirectFor('/dashboard/geo-audits', 'brand=b2')).toBe('/dashboard/audits/city?brand=b2');
+    expect(v3RedirectFor('/dashboard/nap-audits/', '')).toBe('/dashboard/audits/listings');
+    // Detail pages keep their own URL.
+    expect(v3RedirectFor('/dashboard/geo-audits/abc', '')).toBeNull();
+    expect(v3RedirectFor('/dashboard/nap-audits/abc', '')).toBeNull();
   });
 
   it('maps routes to their section and tab', () => {
     expect(v3SectionForPath('/dashboard')?.id).toBe('overview');
     expect(v3SectionForPath('/dashboard/mentions')?.id).toBe('prompts');
     expect(v3SectionForPath('/dashboard/geo-audits/abc')?.id).toBe('audits');
-    expect(v3TabForPath('/dashboard/geo-audits/abc')?.tab.href).toBe('/dashboard/geo-audits');
-    expect(v3TabForPath('/dashboard/geo-audit')?.tab.href).toBe('/dashboard/geo-audit');
-    expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/query-tracker');
-    expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/billing');
+    expect(v3TabForPath('/dashboard/geo-audits/abc')?.tab.href).toBe('/dashboard/audits/city');
+    expect(v3TabForPath('/dashboard/nap-audits/abc')?.tab.href).toBe('/dashboard/audits/listings');
+    expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.href).toBe('/dashboard/audits');
+    expect(v3TabForPath('/dashboard/audits/city')?.tab.label).toBe('By city');
+    expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/prompts');
+    expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/settings/plan');
     expect(v3TabForPath('/dashboard/admin/runs')?.section.id).toBe('settings');
     expect(v3TabForPath('/login')).toBeNull();
+  });
+
+  it('splits Settings into This client and Your account, plus the owner link', () => {
+    const settings = V3_SECTIONS.find(s => s.id === 'settings')!;
+    expect(settings.tabs.map(t => t.href)).toEqual([
+      '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts',
+      '/dashboard/settings/profile', '/dashboard/settings/plan', '/dashboard/settings/apps', '/dashboard/admin',
+    ]);
+    expect(settings.tabs.find(t => t.href === '/dashboard/admin')).toMatchObject({ label: 'Owner area', adminOnly: true });
+  });
+
+  it('redirects the old Settings URLs in v3 and keeps the query', () => {
+    expect(v3RedirectFor('/dashboard/setup', '?brand=b1')).toBe('/dashboard/settings/client?brand=b1');
+    expect(v3RedirectFor('/dashboard/account', '')).toBe('/dashboard/settings/profile');
+    expect(v3RedirectFor('/dashboard/billing', '?plan=pro&billing=annual')).toBe('/dashboard/settings/plan?plan=pro&billing=annual');
+    expect(v3RedirectFor('/dashboard/alerts', 'brand=b2')).toBe('/dashboard/settings/alerts?brand=b2');
+    expect(v3RedirectFor('/dashboard/settings', '?brand=b3')).toBe('/dashboard/settings/client?brand=b3');
+    // The ledger and the admin page keep their own URLs.
+    expect(v3RedirectFor('/dashboard/billing/ledger', '')).toBeNull();
+    expect(v3RedirectFor('/dashboard/admin', '')).toBeNull();
+  });
+
+  it('opens the classic page for a Settings section in classic', () => {
+    expect(CLASSIC_SETTINGS_FALLBACK).toEqual({
+      client: '/dashboard/setup', prompts: '/dashboard/setup', alerts: '/dashboard/alerts',
+      profile: '/dashboard/account', plan: '/dashboard/billing', apps: '/dashboard/account',
+    });
   });
 
   it('hides the admin tab from non-admins', () => {
@@ -36,9 +115,11 @@ describe('v3 dashboard nav', () => {
   });
 
   it('gives every page header an eyebrow and a sentence', () => {
-    expect(v3PageMeta('/dashboard/mentions')).toEqual({ eyebrow: 'Prompts & answers · Mentions', blurb: V3_PAGE_BLURBS['/dashboard/mentions'] });
+    expect(v3PageMeta('/dashboard/mentions')).toEqual({ eyebrow: 'Prompts & answers · Answers', blurb: V3_PAGE_BLURBS['/dashboard/mentions'] });
     expect(v3PageMeta('/dashboard/citations').eyebrow).toBe('Sources AI cites');
-    expect(v3PageMeta('/dashboard/geo-audits/abc').eyebrow).toBe('Audits · Regional Audits');
+    expect(v3PageMeta('/dashboard/geo-audits/abc').eyebrow).toBe('Audits · By city');
+    expect(v3PageMeta('/dashboard/nap-audits/abc').eyebrow).toBe('Audits · Listings');
+    expect(v3PageMeta('/dashboard/audits/page/abc').eyebrow).toBe('Audits · Page check');
     expect(v3PageMeta('/dashboard/admin/runs').blurb).toBeTruthy();
     expect(v3PageMeta('/dashboard/activity').eyebrow).toBe('Activity');
     for (const href of [...V3_ALL_HREFS, '/dashboard/connect', '/dashboard/fixes', '/dashboard/billing/ledger', '/dashboard/prompt-details']) {

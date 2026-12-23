@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHead } from '@/app/dashboard-v2/ui';
 import { RT, RankTabs, rtFetch, fmtDay, btnPrimary, btnSecondary, cardStyle, inputStyle, labelStyle } from '@/components/rank-tracking/RankUi';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ClientAccessV3 from '@/components/rank-tracking/v3/ClientAccessV3';
 
 interface ClientDto { id: string; name: string; email: string | null; scope: 'websites' | 'groups' | 'starred'; status: string; lastLoginAt: string | null; createdAt: string; sees: string }
 interface SitesResp { websites: { id: string; domain: string }[]; groups: { id: string; name: string; websiteId: string }[] }
@@ -277,7 +279,7 @@ function BrandingForm({ b, onSaved }: { b: BrandingResp | null; onSaved: () => v
   );
 }
 
-export default function RankClientsPage() {
+function RankClientsPageClassic() {
   const [clients, setClients] = useState<ClientDto[] | null>(null);
   const [sites, setSites] = useState<SitesResp>({ websites: [], groups: [] });
   const [branding, setBranding] = useState<BrandingResp | null>(null);
@@ -401,4 +403,10 @@ export default function RankClientsPage() {
       {adding && <AddClientModal sites={sites} onClose={closeModal} onCreated={() => { loadClients().catch(() => {}); }} />}
     </div>
   );
+}
+
+/** v3 shows the client-scoped redesign; classic stays as it was. */
+export default function RankClientsPage() {
+  const { isV3 } = useUiFlag();
+  return isV3 ? <ClientAccessV3 /> : <RankClientsPageClassic />;
 }

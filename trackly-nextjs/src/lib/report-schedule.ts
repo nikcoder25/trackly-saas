@@ -3,12 +3,35 @@
  * brand whose auto-generate schedule matches the given cadence and saves it to
  * report history. Invoked from the existing /api/cron/reports cron (which fires
  * weekly on Monday and monthly on the 1st), so no new schedule/infra is needed.
+ *
+ * A schedule saved with "Send to" addresses (v3 Reports page) also emails each
+ * of them a signed download link to the saved PDF. A schedule without any
+ * (every row saved before that field existed) is only saved to history, as
+ * before: nothing is emailed for it.
  */
 import { pool } from './db';
+import { scoreRun } from './run-sov';
 import { logger } from './logger';
 import { getEffectivePlan } from './constants';
 import { generateReport, reportFilename } from './pdf-report';
-import { ensureReportSchema, recordReport, markScheduleRun } from './report-builder';
+import { ensureReportSchema, recordReport, markScheduleRun, listHistory } from './report-builder';
+import { enqueueEmail } from './email';
+import { parseSections, pdfFilename, reportTitle, shortDate } from './client-report';
+import { agencyBranding, comparisonFor, fixesDone, logoDataUri, savedQuotes } from './client-report-data';
+import { signHistoryLink } from './report-link';
+import type { ReportOptions } from './report/ai-visibility-data';
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** The email a "Send to" address gets: what it is, and the signed link. No score claims beyond the PDF. */
+export function scheduledEmail(brandName: string, frequency: 'weekly' | 'monthly', link: string, agencyName: string, date = new Date()) {
+  const name = brandName || 'Your client';
+  const from = agencyName ? ` from ${agencyName}` : '';
+  const subject = `${name} AI visibility report, ${shortDate(date, { year: true, timeZone: 'UTC' })}`;
+  const html = `<p>The ${frequency} AI visibility report for <strong>${esc(name)}</strong>${esc(from)} is ready.</p><p><a href="${esc(link)}">Download the report (PDF)</a></p><p style="color:#6b7280;font-size:12px">The link works for 30 days.</p>`;
+  const text = `The ${frequency} AI visibility report for ${name}${from} is ready.\nDownload (PDF, link works for 30 days): ${link}`;
+  return { subject, html, text };
+}
 
 const PRO_PLANS = new Set(['pro', 'agency', 'enterprise', 'owner']);
 // Guard against a manual re-trigger re-generating within the same period.
@@ -24,7 +47,7 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
   let rows: Array<Record<string, unknown>> = [];
   try {
     const res = await pool.query(
-      `SELECT s.brand_id, s.last_run_at, b.user_id, b.data, u.plan, u.trial_ends_at
+      `SELECT s.brand_id, s.last_run_at, s.recipients, s.sections, b.user_id, b.data, u.plan, u.trial_ends_at
          FROM report_schedules s
          JOIN brands b ON b.id = s.brand_id
          JOIN users  u ON u.id = b.user_id
@@ -55,13 +78,41 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
 
       // Full brand blob (city, goal, runs) so the scheduled PDF matches the manual download.
       const brand = { ...data, id: row.brand_id as string, runs };
-      const buffer = await generateReport(brand);
-      const filename = reportFilename(data.name);
-      const lastSov = Math.round(runs[runs.length - 1].sov || 0);
+      const brandId = row.brand_id as string;
+      const recipients = Array.isArray(row.recipients) ? (row.recipients as string[]) : [];
+      const v3 = Array.isArray(row.sections);
+      // Saved from the v3 page: the same sections, quotes, fixes, comparison
+      // and branding as its "Download report". Older rows: the default PDF.
+      const opts: ReportOptions = {};
+      let agencyName = '';
+      if (v3) {
+        const sections = parseSections(row.sections as string[]);
+        const [history, quotes, fixes, branding] = await Promise.all([
+          listHistory(brandId), savedQuotes(brandId), fixesDone(brandId, frequency === 'weekly' ? 7 : 30), agencyBranding(row.user_id as string),
+        ]);
+        Object.assign(opts, {
+          sections, quotes, fixesDone: fixes, rangeDays: frequency === 'weekly' ? 7 : 30,
+          comparison: comparisonFor(brand, history),
+          agency: { name: branding.agencyName, logo: await logoDataUri(branding.logoUrl) },
+        });
+        agencyName = branding.agencyName;
+      }
+      const buffer = await generateReport(brand, opts);
+      const filename = v3 ? pdfFilename(data.name, 'standard') : reportFilename(data.name);
+      // Shared score rule (run-sov); null when no answer came back.
+      const lastSov = scoreRun(runs[runs.length - 1] as Record<string, unknown>).sov;
 
-      await recordReport(row.brand_id as string, row.user_id as string, 'standard',
-        `${data.name || 'Brand'} - AI Visibility Report`, filename, buffer, { sov: lastSov, auto: true });
-      await markScheduleRun(row.brand_id as string);
+      const title = v3 ? reportTitle('standard', String(data.name || '')) : `${data.name || 'Brand'} - AI Visibility Report`;
+      const reportId = await recordReport(brandId, row.user_id as string, 'standard', title, filename, buffer, { sov: lastSov, auto: true });
+      if (reportId && recipients.length) {
+        const base = (process.env.APP_URL || 'https://livesov.com').replace(/\/+$/, '');
+        const link = base + signHistoryLink(brandId, reportId);
+        const mail = scheduledEmail(String(data.name || ''), frequency, link, agencyName);
+        for (const to of recipients) {
+          await enqueueEmail({ to, subject: mail.subject, html: mail.html, text: mail.text, templateKey: 'client_report', idempotencyKey: `client_report:${reportId}:${to}` });
+        }
+      }
+      await markScheduleRun(brandId);
       generated++;
     } catch (e) {
       failed++;

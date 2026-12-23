@@ -17,6 +17,7 @@ import {
 } from '@/lib/prompt-meta';
 import { ensureFanoutSchema } from '@/lib/fanout';
 import { ensureDiscoverySchema } from '@/lib/prompt-discovery';
+import { sanitizeRivalNames, sanitizeHostOverrides } from '@/lib/rivals';
 
 // GET /api/brands/:id
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const access = await getBrandWithAccess(id, user.id);
     if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
-    // Older runs stored a score that left failed answers out of the total.
+    // Scores are rebuilt on read with the shared rule (run-sov): named / answers that came back.
     return Response.json({ brand: normalizeBrandRunScores(access.brand) });
   } catch (e) {
     logError('brands.get_failed', e, { brand_id: id });
@@ -80,7 +81,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       }, { status: 403 });
     }
 
-    const allowedFields = ['name', 'industry', 'website', 'description', 'queries', 'platforms', 'competitors', 'aliases', 'locations', 'schedule', 'city', 'country', 'goal', 'nearbyAreas', 'webhookUrl'];
+    const allowedFields = ['name', 'industry', 'website', 'description', 'queries', 'platforms', 'competitors', 'aliases', 'locations', 'schedule', 'city', 'country', 'goal', 'nearbyAreas', 'webhookUrl', 'competitorNames', 'rivalHostOverrides'];
     const safeBody: Record<string, unknown> = {};
     for (const key of allowedFields) {
       if (body[key] !== undefined) safeBody[key] = body[key];
@@ -198,6 +199,21 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
           trackedPromptsLimit: limits.trackedPromptsPerAccount,
         }, { status: 403 });
       }
+    }
+
+    // Business name per tracked rival: answers are matched on it as well as
+    // on the rival's web address. Only names for rivals the brand tracks
+    // (after this save) are kept, so removing a rival drops its name.
+    if (safeBody.competitorNames !== undefined || safeBody.competitors !== undefined) {
+      const nextComps = (safeBody.competitors as string[] | undefined) ?? (Array.isArray(brand.competitors) ? brand.competitors as string[] : []);
+      const names = sanitizeRivalNames(safeBody.competitorNames !== undefined ? safeBody.competitorNames : (brand as Record<string, unknown>).competitorNames, nextComps);
+      if ('error' in names) return Response.json({ error: names.error }, { status: 400 });
+      if (safeBody.competitorNames !== undefined || (brand as Record<string, unknown>).competitorNames !== undefined) safeBody.competitorNames = names;
+    }
+    if (safeBody.rivalHostOverrides !== undefined) {
+      const ov = sanitizeHostOverrides(safeBody.rivalHostOverrides);
+      if ('error' in ov) return Response.json({ error: ov.error }, { status: 400 });
+      safeBody.rivalHostOverrides = ov;
     }
 
     if (safeBody.competitors && (safeBody.competitors as string[]).length > limits.competitors) {

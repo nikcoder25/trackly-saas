@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BadgeCheck, FileText, Layers, ListChecks, Repeat, Timer } from 'lucide-react';
 import ProductScreenshot from '@/components/seo/ProductScreenshot';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import {
@@ -46,37 +47,37 @@ export const metadata: Metadata = {
 
 const benefits = [
   {
-    icon: '◑',
+    icon: Repeat,
     title: 'A new retainer line',
     description:
       'Add AI search optimization to every client deck without hiring an AI team. LLM visibility is a service clients now ask for by name - and a recurring line you can own.',
   },
   {
-    icon: '⬚',
+    icon: FileText,
     title: 'Client-ready reports',
     description:
       'Export share of voice, sentiment and citations as a polished PDF you can take straight into a client review. One click, no manual deck-building.',
   },
   {
-    icon: '⛶',
+    icon: Layers,
     title: 'Client workspaces',
     description:
       'Keep every client separate - their brands, competitors, prompts and history in isolated workspaces you switch between instantly.',
   },
   {
-    icon: '◎',
+    icon: BadgeCheck,
     title: 'Proof that retains clients',
     description:
       'Show the CMO exactly which AI answers their brand wins and loses each week. Defensible numbers make renewals easy.',
   },
   {
-    icon: '⚙',
+    icon: ListChecks,
     title: 'Bulk audits',
     description:
       'Run GEO audits across a client’s key pages at once to scope a new engagement or prove quick wins in the pitch.',
   },
   {
-    icon: '◷',
+    icon: Timer,
     title: 'Set up in minutes',
     description:
       'No SDK, no script. Add a client’s domain and competitors, approve the seed prompts, and the first AI visibility run starts immediately.',
@@ -152,7 +153,7 @@ export default function AgenciesSolutionPage() {
 
       <ProductScreenshot
         alt="Livesov agency dashboard with one workspace per client"
-        caption="One Livesov dashboard per client: brand health, visibility, sentiment and accuracy."
+        caption="One Livesov dashboard per client: AI visibility, facts right, tone and the next fixes. Example data."
         priority
       />
       <div style={{ height: 48 }} />

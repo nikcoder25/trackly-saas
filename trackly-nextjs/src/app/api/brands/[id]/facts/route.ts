@@ -45,3 +45,26 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     return Response.json({ error: 'Failed to update facts' }, { status: 500 });
   }
 }
+
+/**
+ * Delete facts by key: `DELETE ?key=a&key=b`. Only this brand's rows; no
+ * other fact is touched (the accuracy POST replaces the whole list).
+ */
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const authResult = await requireVerifiedAuth(request, pool);
+  if (authResult instanceof Response) return authResult;
+  const user = authResult;
+  const { id } = await params;
+  const access = await getBrandWithAccess(id, user.id);
+  if (!access) return Response.json({ error: 'Brand not found' }, { status: 404 });
+  if (access.role === 'viewer') return Response.json({ error: 'Viewers cannot edit facts' }, { status: 403 });
+
+  const keys = new URL(request.url).searchParams.getAll('key').map(k => k.trim()).filter(k => k && k.length <= 500).slice(0, 20);
+  if (keys.length === 0) return Response.json({ error: 'Missing key' }, { status: 400 });
+  try {
+    const r = await pool.query('DELETE FROM brand_facts WHERE brand_id = $1 AND fact_key = ANY($2::text[])', [id, keys]);
+    return Response.json({ deleted: r.rowCount || 0 });
+  } catch {
+    return Response.json({ error: 'Failed to delete facts' }, { status: 500 });
+  }
+}

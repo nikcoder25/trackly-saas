@@ -1,11 +1,13 @@
 /** DELETE /api/rank-tracking/alerts/:id - remove an alert rule. */
 import { pool } from '@/lib/db';
-import { rankCaller } from '@/lib/rank-tracking/http';
+import { rankCaller, brandScope } from '@/lib/rank-tracking/http';
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const c = await rankCaller(request);
   if (c instanceof Response) return c;
   const { id } = await params;
-  const r = await pool.query(`DELETE FROM rt_alert_rules WHERE id = $1 AND account_id = $2`, [id, c.accountId]);
+  const scope = await brandScope(request, c);
+  if (scope instanceof Response) return scope;
+  const r = await pool.query(`DELETE FROM rt_alert_rules WHERE id = $1 AND account_id = $2 AND ($3::text[] IS NULL OR website_id = ANY($3::text[]))`, [id, c.accountId, scope ? scope.websiteIds : null]);
   return r.rowCount ? Response.json({ ok: true }) : Response.json({ error: 'Rule not found' }, { status: 404 });
 }

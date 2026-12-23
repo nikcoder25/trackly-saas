@@ -5,6 +5,8 @@ import { useBrandData } from '@/hooks/useBrandData';
 import { useToast } from '@/components/dashboard/Toast';
 import LockedBrandBanner from '@/components/dashboard/LockedBrandBanner';
 import { Card, Badge, PageHead, PlatformTile, PLATFORMS, type Platform } from '@/app/dashboard-v2/ui';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ReportsV3 from '@/components/dashboard/v3/ReportsV3';
 
 interface Brand { id: string; name?: string }
 interface ReportItem { id: string; kind: 'mention' | 'query'; payload: Record<string, unknown>; position: number }
@@ -31,7 +33,14 @@ function platformFor(name: string): Platform {
 }
 const tagTone = (t: string) => t === 'pos' ? 'pos' : t === 'neg' ? 'neg' : t === 'warn' ? 'warn' : 'neu';
 
+// v3 shows the redesigned Reports page; classic keeps this page as it was.
 export default function ReportsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <ReportsV3 />;
+  return <ReportsClassic />;
+}
+
+function ReportsClassic() {
   const { brand: rawBrand, loading } = useBrandData();
   const brand = rawBrand as Brand | null;
   const { toast } = useToast();

@@ -4,14 +4,15 @@ import { join } from 'node:path';
 
 // Topic rules for the homepage:
 //   1. The demo shows a local SEO client, not a SaaS product.
-//   2. No competitor is named.
-//   3. It links only the core pages (10 to 15), so it uses the compact footer.
+//   2. No competitor is named in the page body.
+//   3. The body links only core pages; the footer is the shared site footer,
+//      the same one every other public page renders.
 //   4. It alone targets "AI visibility tracker for agencies".
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
 const home = read('src/app/(public)/home/page.tsx');
 const footer = read('src/components/site/SiteFooter.tsx');
-const compactFooter = footer.slice(footer.indexOf('if (compact) {'), footer.indexOf('<FooterNewsletter'));
+const shell = read('src/components/site/SiteShell.tsx');
 
 const COMPETITORS = /ahrefs|semrush|profound|peec|otterly|scrunch|rankscale|knowatoa|accuranker|serpfox|se ranking/i;
 
@@ -24,22 +25,25 @@ describe('homepage topic', () => {
 
   it('names no competitor', () => {
     expect(home).not.toMatch(COMPETITORS);
-    expect(compactFooter).not.toMatch(COMPETITORS);
   });
 
-  it('renders the compact footer', () => {
-    expect(home).toMatch(/<SiteShell compactFooter>/);
+  it('renders the shared site footer, not a home-only one', () => {
+    expect(home).toMatch(/<SiteShell[ >]/);
+    expect(home).not.toMatch(/compactFooter/);
+    expect(shell).toMatch(/<SiteFooter \/>/);
+    expect(footer).not.toMatch(/compact/);
   });
 
-  it('links at most 15 internal pages (header + body + compact footer)', () => {
-    const hrefs = (src: string) =>
-      [...src.matchAll(/href=["'`{]+(\/[a-z0-9\-/]*)/g)].map((m) => m[1]);
-    const header = ['/', '/features', '/pricing', '/tools', '/blog', '/contact', '/login', '/signup'];
-    const all = new Set([...header, ...hrefs(home), ...hrefs(compactFooter)]);
-    expect(all.size, [...all].join(', ')).toBeLessThanOrEqual(15);
-    expect(all.size).toBeGreaterThanOrEqual(10);
-    // No alternative, vs or blog-post link from the homepage.
-    for (const h of all) {
+  it('the shared footer links Free Tools (/tools) and the Blog (/blog)', () => {
+    expect(footer).toMatch(/href="\/tools"/);
+    expect(footer).toMatch(/href="\/blog"/);
+  });
+
+  it('the page body links only core pages', () => {
+    const hrefs = [...home.matchAll(/href=["'`{]+(\/[a-z0-9\-/]*)/g)].map((m) => m[1]);
+    expect(new Set(hrefs)).toEqual(new Set(['/geo-audit', '/pricing', '/features', '/signup']));
+    // No alternative, vs or blog-post link from the homepage body.
+    for (const h of hrefs) {
       expect(h).not.toMatch(/-alternative$|^\/vs\/|^\/blog\/.+|^\/best/);
     }
   });

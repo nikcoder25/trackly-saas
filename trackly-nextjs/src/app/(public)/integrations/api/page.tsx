@@ -12,14 +12,14 @@ import {
 import EmailOff from '@/components/EmailOff';
 
 export const metadata: Metadata = {
-  title: 'Livesov Data Access: Webhooks, Exports & Integrations',
+  title: 'Livesov API: REST Endpoints, MCP, Webhooks & Exports',
   description:
-    'How to get Livesov data out today - outbound webhooks, JSON and CSV exports, Google Sheets sync, Linear and Jira - and where the public REST API stands.',
+    'The Livesov REST API and MCP server, plus outbound webhooks, JSON and CSV exports, Google Sheets sync, Linear and Jira. Every way to get Livesov data into your own systems.',
   keywords:
     'livesov api, ai visibility api, geo api, llm tracking api, ai visibility webhooks, livesov data export',
   alternates: { canonical: '/integrations/api' },
   openGraph: {
-    title: 'Livesov Data Access: Webhooks, Exports & Integrations',
+    title: 'Livesov API: REST Endpoints, MCP, Webhooks & Exports',
     description: 'Every way to get Livesov data into your own systems today.',
     url: 'https://livesov.com/integrations/api',
     siteName: 'Livesov',
@@ -36,6 +36,21 @@ export const metadata: Metadata = {
 };
 
 const available = [
+  {
+    icon: '🌐',
+    title: 'REST API',
+    description: 'Brands, visibility, mentions, competitors, cited sources, fixes, audits and Google ranks over plain HTTPS with a bearer key. Reads and writes, including starting a scan.',
+  },
+  {
+    icon: '🤖',
+    title: 'MCP server',
+    description: 'The same tools for AI apps. Connect Claude, ChatGPT, Cursor or any MCP client to https://livesov.com/api/mcp with OAuth or an API key.',
+  },
+  {
+    icon: '🔑',
+    title: 'API keys',
+    description: 'Create up to 10 keys per account under Settings → Apps. Each key acts as you, with your plan limits and credits. Delete one and it stops working at once.',
+  },
   {
     icon: '🪝',
     title: 'Outbound webhook',
@@ -69,17 +84,26 @@ const available = [
 ];
 
 const planned = [
-  { icon: '🔑', title: 'API keys', description: 'Per-workspace keys with separate read and write scopes.' },
-  { icon: '🌐', title: 'REST endpoints', description: 'Brands, prompts, runs, metrics, and citations over plain HTTP with bearer auth.' },
+  { icon: '🔐', title: 'Scoped keys', description: 'Read-only and write scopes per key. Today every key has the full access of its owner.' },
   { icon: '✍️', title: 'Signed webhooks', description: 'HMAC-SHA256 signatures and typed event payloads, so you can verify and route by event.' },
-  { icon: '📦', title: 'SDKs', description: 'Thin TypeScript and Python wrappers over the REST surface.' },
+  { icon: '📦', title: 'SDKs', description: 'Thin TypeScript and Python wrappers over the REST API.' },
 ];
 
 const faqs = [
   {
     question: 'Does Livesov have a public REST API today?',
     answer:
-      'No. There are no API keys to issue and no documented /v1 endpoints. Getting data out today means the outbound webhook, the JSON and CSV exports, the Google Sheets connection, or the Linear and Jira integrations - all of which are shipped and covered above. A REST API is in development; we would rather say that plainly than publish an endpoint table you cannot call.',
+      'Yes. Create an API key under Settings → Apps, then POST to https://livesov.com/api/v1/tools/<name> with the key as a bearer token. GET https://livesov.com/api/v1 returns the full list of endpoints with their input schemas. The same tools are also served to AI apps over MCP at https://livesov.com/api/mcp.',
+  },
+  {
+    question: 'What can the API do?',
+    answer:
+      'Everything the Livesov connector for Claude can do: list brands, read share of voice, mentions, competitors and cited sources, manage tracked questions, alerts and report schedules, run the Fix Engine, run regional and listing audits, and read and manage Google rank tracking. Calls that start a scan or an audit spend credits, the same as in the dashboard.',
+  },
+  {
+    question: 'Are there rate limits?',
+    answer:
+      'Yes. Each key can make 120 calls a minute. Past that the API answers 429 with a Retry-After header. Plan limits and credits apply exactly as they do in the dashboard.',
   },
   {
     question: 'How do I get Livesov data into my own systems right now?',
@@ -89,7 +113,7 @@ const faqs = [
   {
     question: 'Are webhook requests signed?',
     answer:
-      'Not today. Livesov POSTs a JSON body to the URL you configured, with no signature header. Treat the webhook URL itself as the secret, and prefer an endpoint that does not act on the payload without its own checks. Signed payloads ship with the public API.',
+      'Not today. Livesov POSTs a JSON body to the URL you configured, with no signature header. Treat the webhook URL itself as the secret, and prefer an endpoint that does not act on the payload without its own checks. Signed payloads are in development.',
   },
   {
     question: 'Can I bring my own LLM API keys?',
@@ -97,14 +121,14 @@ const faqs = [
       'Yes, and this one is shipped. Agency-plan tenants can supply their own OpenAI, Anthropic, Google, Perplexity, and xAI keys, so every measurement call is billed and attributed to their own accounts. Everything else - parsing, scoring, dashboards, reports - works identically.',
   },
   {
-    question: 'When will the API be available?',
+    question: 'Can my clients use the API in their own systems?',
     answer:
-      'No date we are willing to commit to in public. If API access is what decides whether Livesov fits your stack, email us with what you need to call and we will tell you honestly where it stands rather than sell you a roadmap.',
+      'Yes. A key works from any language or tool that can send an HTTPS request: your own backend, n8n, Make, Zapier Webhooks, a Google Apps Script. A key acts as the account that created it, so give each client their own Livesov login or team seat rather than sharing your key.',
   },
   {
     question: 'Can I trigger a measurement run programmatically?',
     answer:
-      'Not through a public endpoint. Runs happen on the schedule you configure per brand, or on demand from the dashboard. Programmatic runs are part of the planned REST surface.',
+      'Yes. POST to /api/v1/tools/start_scan with a brand_id, then poll /api/v1/tools/get_scan_status. A scan spends credits and counts against your daily manual scans, the same as pressing the button in the dashboard.',
   },
 ];
 
@@ -122,25 +146,30 @@ export default function ApiIntegrationPage() {
             </span>
           </>
         }
-        subtitle="Webhooks, JSON and CSV exports, Google Sheets, Linear and Jira - the routes that exist today, and a straight answer on where the public REST API stands."
+        subtitle="A REST API and an MCP server for reads and writes, plus webhooks, JSON and CSV exports, Google Sheets, Linear and Jira."
         ctaText="Start free"
         ctaHref="/signup"
       />
 
       <Section pad="56px 24px 0" width={1000}>
-        <Callout title="Read this first" variant="note">
-          <strong>Livesov has no public REST API yet.</strong> There are no API keys to issue and no{' '}
-          <code>/v1</code> endpoints to call. Everything in the next section is shipped and usable
-          today; everything in the section after it is not. If you found this page looking for API
-          docs, that is the honest answer — and the export and webhook routes below cover more
-          workflows than people expect.
+        <Callout title="Quick start" variant="tip">
+          Create a key under <strong>Settings → Apps</strong>, then call any endpoint with it:
+          <pre style={{ overflowX: 'auto', margin: '12px 0 0' }}>
+            <code>{`curl -X POST https://livesov.com/api/v1/tools/get_visibility \\
+  -H "Authorization: Bearer lsv_your_key" \\
+  -H "Content-Type: application/json" \\
+  -d '{"brand_id": "your_brand_id"}'`}</code>
+          </pre>
+          The answer is <code>{'{ "data": …, "summary": "…" }'}</code> on success and{' '}
+          <code>{'{ "error": "…" }'}</code> on failure. The full list of endpoints, with input
+          schemas, is at <a href="/api/v1">/api/v1</a>.
         </Callout>
       </Section>
 
       <Section background="var(--bg-section, #f7f5f1)" pad="64px 24px">
         <SectionHeader
           label="Available today"
-          title="Six ways to get data out"
+          title="Nine ways to get data in and out"
           subtitle="All shipped, all usable without talking to us first."
         />
         <FeatureGrid items={available} columns={3} />
@@ -149,15 +178,29 @@ export default function ApiIntegrationPage() {
       <Section pad="72px 24px">
         <SectionHeader
           label="In development"
-          title="Not shipped — do not plan against these"
+          title="Not shipped: do not plan against these"
           subtitle="Listed so you know what is coming, and so nobody builds against something that does not exist yet."
         />
-        <FeatureGrid items={planned} columns={4} />
+        <FeatureGrid items={planned} columns={3} />
       </Section>
 
       <Section background="var(--bg-section, #f7f5f1)" pad="64px 24px">
         <LongForm>
           <h2>Picking a route</h2>
+          <p>
+            <strong>Your own code or automation → REST API.</strong> Every endpoint is{' '}
+            <code>POST /api/v1/tools/&lt;name&gt;</code> with a JSON body. Start with{' '}
+            <code>list_brands</code> to get a <code>brand_id</code>, then call{' '}
+            <code>get_visibility</code>, <code>get_mentions</code>, <code>get_competitors</code>,{' '}
+            <code>get_cited_sources</code> or <code>get_rank_positions</code>. Status codes: 401 for
+            a bad key, 404 for an unknown endpoint, 422 when the call cannot be done (wrong brand,
+            plan limit, no credits), 429 when you are over 120 calls a minute.
+          </p>
+          <p>
+            <strong>An AI app → MCP.</strong> Point Claude, ChatGPT, Cursor or any MCP client at{' '}
+            <code>https://livesov.com/api/mcp</code>. See the{' '}
+            <a href="/integrations/claude">Claude connector</a> page for setup.
+          </p>
           <p>
             <strong>Real-time push → webhook.</strong> Set a public HTTPS URL per brand in{' '}
             <strong>Dashboard → Alerts</strong>. Livesov POSTs{' '}
@@ -185,15 +228,14 @@ export default function ApiIntegrationPage() {
           <h2>Bring your own keys</h2>
           <p>
             Enterprise and regulated customers often need every AI API call attributed to their own
-            org account — for compliance, cost transparency, or a negotiated rate limit. Agency-plan
+            org account, for compliance, cost transparency, or a negotiated rate limit. Agency-plan
             tenants can supply their own keys for any combination of OpenAI, Anthropic, Google,
-            Perplexity, and xAI. This is shipped, and unrelated to the REST API work.
+            Perplexity, and xAI. These are your LLM provider keys, separate from Livesov API keys.
           </p>
 
-          <h2>If you need the API</h2>
+          <h2>If something is missing</h2>
           <p>
-            Tell us what you would call and why. It genuinely shapes what gets built first, and you
-            will get a straight answer about timing rather than a roadmap page. Email{' '}
+            Tell us what you would call and why. It shapes what gets built next. Email{' '}
             <EmailOff>
               <a href="mailto:hello@livesov.com">hello@livesov.com</a>
             </EmailOff>

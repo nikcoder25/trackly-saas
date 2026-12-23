@@ -17,8 +17,14 @@ import {
 import { V3Icon, type V3IconName } from './icons';
 import { v3FontVars } from './fonts';
 import AccountMenu from './AccountMenu';
-import { OpenRecsProvider, useOpenRecommendations, lastRunMs, agoLabel, nextScanMs, untilLabel, initials } from './hooks';
+import ClientSwitcher from './ClientSwitcher';
+import { OpenRecsProvider, useOpenRecommendations, lastRunMs, agoLabel, nextScanMs, untilLabel } from './hooks';
 import './v3.css';
+// Page styles load with the shell: a CSS file imported by a page makes React
+// hold that page's first paint until the sheet is in (about 300 ms here).
+import './sources-v3.css';
+import './reports-v3.css';
+import './settings/settings.css';
 
 const SECTION_ICON: Record<V3SectionId, V3IconName> = {
   overview: 'overview', rankings: 'rankings', prompts: 'prompts', competitors: 'competitors', sources: 'sources',
@@ -37,72 +43,6 @@ function useMinuteTick() {
     const id = setInterval(() => set(n => n + 1), 60_000);
     return () => clearInterval(id);
   }, []);
-}
-
-function useOutsideClose(open: boolean, close: () => void) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
-    // stopPropagation: Escape should close this menu only, not the drawer
-    // behind it (the drawer listens on window).
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [open, close]);
-  return ref;
-}
-
-/* ─────────────────────────── brand selector ─────────────────────────── */
-
-function BrandMenu({ onAddBrand, compact = false, onPicked }: { onAddBrand: () => void; compact?: boolean; onPicked?: () => void }) {
-  const { brands, selectedBrand, selectBrandById, brandLimit, loading } = useBrands();
-  const [open, setOpen] = React.useState(false);
-  const close = React.useCallback(() => setOpen(false), []);
-  const ref = useOutsideClose(open, close);
-  const atLimit = brands.length >= brandLimit;
-  const name = selectedBrand?.name || (loading ? 'Loading…' : 'Add your first brand');
-  const city = (selectedBrand as Record<string, unknown> | null)?.city as string | undefined;
-  const countLabel = loading ? '' : `${brands.length} brand${brands.length === 1 ? '' : 's'}`;
-
-  return (
-    <div className={'v3-brand' + (compact ? ' compact' : '')} ref={ref}>
-      <button type="button" className="v3-brand-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <span className="v3-brand-tile">{initials(selectedBrand?.name)}</span>
-        <span className="v3-brand-txt">
-          <span className="v3-brand-name" title={name}>{name}</span>
-          {!compact && <span className="v3-brand-meta">{[city, countLabel].filter(Boolean).join(' · ')}</span>}
-        </span>
-        <V3Icon name="chevron-down" size={16} className="v3-brand-caret" />
-      </button>
-      {open && (
-        <div className="v3-menu v3-brand-menu" role="menu">
-          <div className="v3-menu-label">Your brands</div>
-          {brands.map(b => (
-            <button key={b.id} type="button" role="menuitemradio" aria-checked={b.id === selectedBrand?.id}
-              className={'v3-menu-item' + (b.id === selectedBrand?.id ? ' on' : '')}
-              onClick={() => { selectBrandById(b.id); setOpen(false); onPicked?.(); }}>
-              <span className="v3-brand-tile sm">{initials(b.name)}</span>
-              <span className="v3-menu-grow">{b.name}</span>
-              {b.id === selectedBrand?.id && <V3Icon name="check" size={16} />}
-            </button>
-          ))}
-          <div className="v3-menu-sep" />
-          {atLimit ? (
-            <Link href="/dashboard/account" className="v3-menu-item" role="menuitem" onClick={() => setOpen(false)}>
-              <V3Icon name="plus" size={16} /><span className="v3-menu-grow">Upgrade to add brands</span>
-              <span className="v3-mono v3-dim">{brands.length}/{brandLimit >= 9999 ? '∞' : brandLimit}</span>
-            </Link>
-          ) : (
-            <button type="button" className="v3-menu-item" role="menuitem" onClick={() => { setOpen(false); onAddBrand(); }}>
-              <V3Icon name="plus" size={16} /><span className="v3-menu-grow">Add brand</span>
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /* ─────────────────────────── sidebar ─────────────────────────── */
@@ -168,7 +108,9 @@ function ScanCard({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function Sidebar({ onNavigate, onAddBrand }: { onNavigate?: () => void; onAddBrand: () => void }) {
+function Sidebar({ onNavigate, onAddBrand, clientsOpen = false, onClientsOpenChange }: {
+  onNavigate?: () => void; onAddBrand: () => void; clientsOpen?: boolean; onClientsOpenChange?: (open: boolean) => void;
+}) {
   return (
     <aside className="v3-sidebar">
       <Link href="/dashboard" className="v3-logo" onClick={onNavigate} aria-label="Livesov home">
@@ -177,7 +119,7 @@ function Sidebar({ onNavigate, onAddBrand }: { onNavigate?: () => void; onAddBra
         </span>
         <span>livesov</span>
       </Link>
-      <BrandMenu onAddBrand={onAddBrand} onPicked={onNavigate} />
+      <ClientSwitcher onAddClient={onAddBrand} onPicked={onNavigate} autoOpen={clientsOpen} onOpenChange={onClientsOpenChange} />
       <SidebarNav onNavigate={onNavigate} />
       <ScanCard onNavigate={onNavigate} />
     </aside>
@@ -186,8 +128,9 @@ function Sidebar({ onNavigate, onAddBrand }: { onNavigate?: () => void; onAddBra
 
 /* ─────────────────────────── topbar ─────────────────────────── */
 
-function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, menuBtnRef }: {
-  onMenu: () => void; menuOpen: boolean; onSearch: () => void; onAddBrand: () => void; menuBtnRef?: React.Ref<HTMLButtonElement>;
+function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen, menuBtnRef }: {
+  onMenu: () => void; menuOpen: boolean; onSearch: () => void; onAddBrand: () => void; onClients: () => void; clientsOpen: boolean;
+  menuBtnRef?: React.Ref<HTMLButtonElement>;
 }) {
   const { selectedBrand, loading: brandsLoading } = useBrands();
   const { live } = useRun();
@@ -208,7 +151,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, menuBtnRef }: {
         aria-expanded={menuOpen} aria-controls="v3-drawer">
         <V3Icon name="menu" size={20} />
       </button>
-      <div className="v3-only-phone v3-top-brand"><BrandMenu onAddBrand={onAddBrand} compact /></div>
+      <div className="v3-only-phone v3-top-brand"><ClientSwitcher onAddClient={onAddBrand} compact onOpenSheet={onClients} sheetOpen={clientsOpen} /></div>
       <button type="button" className="v3-search v3-hide-phone" onClick={onSearch} aria-label="Search prompts, mentions and sources"
         aria-keyshortcuts="Meta+K Control+K">
         <V3Icon name="search" size={18} />
@@ -223,7 +166,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, menuBtnRef }: {
         <button type="button" className="v3-icon-btn v3-only-phone" onClick={onSearch} aria-label="Search">
           <V3Icon name="search" size={20} />
         </button>
-        <Link href="/dashboard/alerts" className="v3-icon-btn v3-hide-phone" aria-label="Alerts" title="Alerts">
+        <Link href="/dashboard/settings/alerts" className="v3-icon-btn v3-hide-phone" aria-label="Alerts" title="Alerts">
           <V3Icon name="bell" size={20} />
         </Link>
         <AccountMenu variant="v3" />
@@ -247,11 +190,15 @@ function SectionTabs() {
     const left = on.offsetLeft - (wrap.clientWidth - on.offsetWidth) / 2;
     wrap.scrollLeft = Math.max(0, left);
   }, [pathname]);
-  if (!match) return null;
+  // Settings has its own left nav (SettingsV3), so no tab strip there.
+  if (!match || match.section.id === 'settings') return null;
   const tabs = v3VisibleTabs(match.section, isAdmin);
   if (tabs.length < 2) return null;
   return (
-    <div className="v3-tabs-wrap" ref={wrapRef}>
+    // Rank tracking, Prompts & answers, Competitors, Fixes to make and Audits
+    // keep their tabs in view while long lists scroll (one shared
+    // .v3-tabs-sticky rule).
+    <div className={'v3-tabs-wrap' + (['rankings', 'prompts', 'competitors', 'fixes', 'audits'].includes(match.section.id) ? ' v3-tabs-sticky' : '')} ref={wrapRef}>
       <nav className="v3-tabs" aria-label={match.section.label}>
         {tabs.map(t => (
           <Link key={t.href} href={t.href} className={'v3-tab' + (t.href === match.tab.href ? ' on' : '')}
@@ -350,6 +297,8 @@ function usePhoneTables() {
 
 export default function ShellV3({ banners, children }: { banners?: React.ReactNode; children: React.ReactNode }) {
   const [drawer, setDrawer] = React.useState(false);
+  // Phone: the top-bar client name opens the drawer with the client list up.
+  const [clientSheet, setClientSheet] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [showAddBrand, setShowAddBrand] = React.useState(false);
   const { setSelectedBrand, refreshBrands, selectedBrand } = useBrands();
@@ -378,14 +327,17 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
   // the backdrop.
   React.useEffect(() => {
     if (drawer) {
-      drawerCloseRef.current?.focus();
+      // The client list takes focus itself (its search box) when it opens first.
+      if (!clientSheet) drawerCloseRef.current?.focus();
       wasOpen.current = true;
     } else if (wasOpen.current) {
       wasOpen.current = false;
+      setClientSheet(false);
       // After a tap, Safari paints the focus ring on the programmatically
       // focused menu button; keep focus there but skip the ring.
       menuBtnRef.current?.focus({ preventScroll: true, focusVisible: !pointerInput.current } as FocusOptions);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the drawer opens or closes, not when the list inside it does
   }, [drawer]);
 
   // Toasts and some modals render outside this root; give <body> the font
@@ -417,6 +369,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
   usePhoneTables();
 
   const openAddBrand = React.useCallback(() => { setDrawer(false); setShowAddBrand(true); }, []);
+  const openClientSheet = React.useCallback(() => { setClientSheet(true); setDrawer(true); }, []);
 
   return (
     <OpenRecsProvider brandId={selectedBrand?.id}>
@@ -424,7 +377,8 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
       <div className="v3-shell">
         <div className="v3-side-col"><Sidebar onAddBrand={openAddBrand} /></div>
         <div className="v3-main-col">
-          <Topbar onMenu={() => setDrawer(o => !o)} menuOpen={drawer} onSearch={() => setSearchOpen(true)} onAddBrand={openAddBrand} menuBtnRef={menuBtnRef} />
+          <Topbar onMenu={() => setDrawer(o => !o)} menuOpen={drawer} onSearch={() => setSearchOpen(true)} onAddBrand={openAddBrand}
+            onClients={openClientSheet} clientsOpen={drawer && clientSheet} menuBtnRef={menuBtnRef} />
           <main className="v3-main">
             <div className="v3-content">
               <SectionTabs />
@@ -445,7 +399,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
         {/* Mount the second sidebar only while the drawer is open: on desktop
             it is display:none but would otherwise re-render on every context
             change and run its own minute timers. */}
-        {drawer && <Sidebar onNavigate={close} onAddBrand={openAddBrand} />}
+        {drawer && <Sidebar onNavigate={close} onAddBrand={openAddBrand} clientsOpen={clientSheet} onClientsOpenChange={setClientSheet} />}
       </div>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
       {showAddBrand && (

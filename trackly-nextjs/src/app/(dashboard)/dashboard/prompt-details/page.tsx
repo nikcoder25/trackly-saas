@@ -5,8 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import { PLATFORM_COLORS } from '@/lib/constants';
 import { useBrandData } from '@/hooks/useBrandData';
 import { useRun } from '@/contexts/RunContext';
+import { scoreAnswers, isFailedAnswer, failedAnswersNote } from '@/lib/run-sov';
 
-interface Result { query: string; platform: string; model?: string; mentioned: boolean; sentiment?: string; position?: number; listPosition?: number; recommended?: boolean; response?: string; raw?: string; context?: string; snippet?: string; date?: string; }
+interface Result { error?: unknown; errorMessage?: unknown; query: string; platform: string; model?: string; mentioned: boolean; sentiment?: string; position?: number; listPosition?: number; recommended?: boolean; response?: string; raw?: string; context?: string; snippet?: string; date?: string; }
 interface Run { id?: string; date?: string; time?: string; sov?: number; allResults?: Result[]; results?: Result[]; }
 interface Brand { id: string; name: string; queries?: string[]; runs?: Run[]; }
 
@@ -104,9 +105,11 @@ function PromptDetailsInner() {
   const platforms = useMemo(() => [...new Set(queryResults.map(r => r.platform))], [queryResults]);
 
   // KPIs
-  const totalRuns = queryResults.length;
-  const mentioned = queryResults.filter(r => r.mentioned).length;
-  const visRate = totalRuns > 0 ? (mentioned / totalRuns * 100) : 0;
+  // Shared score rule (run-sov): failed answers are not counted.
+  const queryScore = scoreAnswers(queryResults);
+  const totalRuns = queryScore.answered;
+  const mentioned = queryScore.found;
+  const visRate = totalRuns > 0 ? (mentioned / totalRuns) * 100 : 0;
   const platFound = useMemo(() => {
     const m: Record<string, boolean> = {};
     queryResults.forEach(r => { if (r.mentioned) m[r.platform] = true; });
@@ -134,6 +137,7 @@ function PromptDetailsInner() {
       if (isNaN(t) || t < prevStart || t >= curStart) return;
       (run.allResults || run.results || []).forEach(r => {
         if (r.query === selectedQuery && (!platFilter || r.platform === platFilter)) {
+          if (isFailedAnswer(r)) return;
           total++; if (r.mentioned) found++;
         }
       });
@@ -147,9 +151,9 @@ function PromptDetailsInner() {
   const runVis = useMemo(() => {
     return allRuns.slice(-10).map(run => {
       const items = (run.allResults || run.results || []).filter(r => r.query === selectedQuery);
-      const m = items.filter(r => r.mentioned).length;
-      return { date: run.date || run.time || '', rate: items.length > 0 ? Math.round((m / items.length) * 100) : 0 };
-    }).filter(rv => rv.date);
+      const sc = scoreAnswers(items);
+      return { date: run.date || run.time || '', rate: sc.sov ?? 0, ok: sc.sov != null };
+    }).filter(rv => rv.date && rv.ok);
   }, [allRuns, selectedQuery]);
 
   // Real trend direction from that series, replacing a permanently-"Stable" badge.
@@ -166,6 +170,7 @@ function PromptDetailsInner() {
     const m: Record<string, { total: number; found: number; posSum: number; posCount: number; sentPos: number; sentTotal: number; recommended: number }> = {};
     queryResults.forEach(r => {
       if (!m[r.platform]) m[r.platform] = { total: 0, found: 0, posSum: 0, posCount: 0, sentPos: 0, sentTotal: 0, recommended: 0 };
+      if (isFailedAnswer(r)) return;
       const p = m[r.platform]; p.total++;
       if (r.mentioned) p.found++;
       if (r.position || r.listPosition) { p.posSum += (r.listPosition || r.position || 0); p.posCount++; }
@@ -292,15 +297,16 @@ function PromptDetailsInner() {
       <div className="pd-metrics-grid">
         <div className="pd-metric-card pd-m-vis">
           <div className="pd-metric-top"><div className="pd-metric-label">Visibility Rate</div><div className="pd-metric-icon">◉</div></div>
-          <div className="pd-metric-val" style={{ color: visRate >= 40 ? 'var(--green)' : visRate > 0 ? 'var(--amber)' : 'var(--red)' }}>{visRate.toFixed(1)}%</div>
+          <div className="pd-metric-val" style={{ color: visRate >= 40 ? 'var(--green)' : visRate > 0 ? 'var(--amber)' : 'var(--red)' }}>{queryScore.sov == null && queryScore.asked > 0 ? 'No answers' : `${visRate.toFixed(1)}%`}</div>
           <div className="pd-metric-bar"><div className="pd-metric-bar-fill" style={{ width: `${Math.min(visRate, 100)}%`, background: visRate >= 40 ? 'var(--green)' : visRate > 0 ? 'var(--amber)' : 'var(--red)' }} /></div>
           <div className="pd-metric-sub">{visDelta != null ? `${visDelta >= 0 ? '+' : ''}${visDelta.toFixed(1)}% vs prev period` : 'no prior period to compare'}</div>
+          {queryScore.failed > 0 && <div className="pd-metric-sub">{failedAnswersNote(queryScore)}</div>}
         </div>
         <div className="pd-metric-card pd-m-plat">
           <div className="pd-metric-top"><div className="pd-metric-label">Platforms Found</div><div className="pd-metric-icon">■</div></div>
           <div className="pd-metric-val" style={{ color: 'var(--blue)' }}>{platFound}<span style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 500 }}>/{platforms.length}</span></div>
           <div className="pd-metric-bar"><div className="pd-metric-bar-fill" style={{ width: `${platforms.length ? (platFound / platforms.length * 100) : 0}%`, background: 'var(--blue)' }} /></div>
-          <div className="pd-metric-sub">{totalRuns} total runs across {platforms.length} platforms</div>
+          <div className="pd-metric-sub">{totalRuns} answers across {platforms.length} platforms</div>
         </div>
         <div className="pd-metric-card pd-m-sent">
           <div className="pd-metric-top"><div className="pd-metric-label">Sentiment</div><div className="pd-metric-icon">♥</div></div>

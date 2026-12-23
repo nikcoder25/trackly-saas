@@ -19,6 +19,8 @@ export interface RivalRow {
   sov: number;
   d: number;
   me?: boolean;
+  /** The competitor as configured (often a domain); absent on the brand's row. */
+  raw?: string;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -30,8 +32,9 @@ function lookupCount(counts: Record<string, number> | null | undefined, name: st
 }
 
 /**
- * Mention rate (whole percent) for each competitor over every result, failed
- * answers included, so it shares a total with the brand's own score.
+ * Mention rate (whole percent) for each competitor over the answers that came
+ * back (failed answers are not counted), the same total as the brand's own
+ * score (run-sov).
  * Reads per-result `competitorMentions` when the run has them; older runs
  * that only stored an aggregate count map fall back to `fallbackCounts`.
  */
@@ -48,7 +51,7 @@ export function rivalMentionRates(
       ? ok.filter(r => Array.isArray(r.competitorMentions)
           && (r.competitorMentions as unknown[]).some(m => typeof m === 'string' && norm(m) === norm(comp))).length
       : lookupCount(fallbackCounts, comp);
-    const total = Array.isArray(results) ? results.filter(Boolean).length : 0;
+    const total = ok.length;
     out[comp] = total > 0 ? Math.min(100, Math.round((count / total) * 100)) : 0;
   }
   return out;
@@ -99,6 +102,7 @@ export function buildRivalRows(opts: {
   };
   const rivals: RivalRow[] = comps.map(c => ({
     name: label(c),
+    raw: c,
     sov: rates[c],
     d: hasPrev ? rates[c] - (prevRates[c] ?? 0) : 0,
   }));

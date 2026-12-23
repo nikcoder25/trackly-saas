@@ -36,7 +36,10 @@ export default function ContactPage() {
     <SiteShell>
       <Breadcrumbs items={[{ name: 'Contact', url: '/contact' }]} />
       <section className="ls-wrap" style={{ paddingTop: 80, paddingBottom: 112, display: 'flex', flexWrap: 'wrap', gap: 64 }}>
-        <div className="ls-stack" style={{ flex: '1 1 400px', gap: 28, minWidth: 0 }}>
+        {/* The form is taller than this column (more so once it shows the
+            security check or field errors), so on desktop the column stays in
+            view under the header while the form scrolls: ls-contact-aside. */}
+        <div className="ls-stack ls-contact-aside" style={{ flex: '1 1 400px', gap: 28, minWidth: 0 }}>
           <span className="ls-eyebrow">Contact</span>
           <h1 className="ls-h1">Let&apos;s talk <span className="ls-em">AI visibility.</span></h1>
           <p className="ls-lead" style={{ maxWidth: 460 }}>

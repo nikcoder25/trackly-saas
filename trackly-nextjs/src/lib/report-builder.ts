@@ -8,6 +8,7 @@
  */
 import { randomUUID } from 'crypto';
 import { pool } from './db';
+import { cleanStoredQuote } from './quote';
 
 export type ReportItemKind = 'mention' | 'query';
 export interface ReportItem { id: string; kind: ReportItemKind; payload: Record<string, unknown>; position: number }
@@ -67,25 +68,48 @@ export async function ensureReportSchema(): Promise<void> {
         FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
     )
   `);
+  // "Send to" and the sections of the v3 Reports page. Added columns only:
+  // existing rows keep their values (no recipients: nothing is emailed).
+  await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS recipients TEXT[] NOT NULL DEFAULT '{}'`);
+  await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS sections TEXT[]`);
   schemaEnsured = true;
 }
 
 export type ReportFrequency = 'off' | 'weekly' | 'monthly';
 
-export async function getSchedule(brandId: string): Promise<{ frequency: ReportFrequency; lastRunAt: string | null }> {
-  const res = await pool.query('SELECT frequency, last_run_at FROM report_schedules WHERE brand_id = $1', [brandId]);
+export interface ReportSchedule {
+  frequency: ReportFrequency;
+  lastRunAt: string | null;
+  /** Who gets the emailed download link. Empty: saved to history only. */
+  recipients: string[];
+  /** Sections the scheduled PDF holds; null = the default PDF. */
+  sections: string[] | null;
+}
+
+export async function getSchedule(brandId: string): Promise<ReportSchedule> {
+  const res = await pool.query('SELECT frequency, last_run_at, recipients, sections FROM report_schedules WHERE brand_id = $1', [brandId]);
   const row = res.rows[0];
   return {
     frequency: (row?.frequency as ReportFrequency) || 'off',
     lastRunAt: row?.last_run_at ? new Date(row.last_run_at).toISOString() : null,
+    recipients: Array.isArray(row?.recipients) ? row.recipients : [],
+    sections: Array.isArray(row?.sections) ? row.sections : null,
   };
 }
 
-export async function setSchedule(brandId: string, frequency: ReportFrequency): Promise<void> {
+/**
+ * Save one brand's schedule. `recipients` and `sections` are only changed
+ * when given (the MCP tool and the classic page send the frequency alone).
+ */
+export async function setSchedule(brandId: string, frequency: ReportFrequency, extra: { recipients?: string[]; sections?: string[] } = {}): Promise<void> {
   await pool.query(
-    `INSERT INTO report_schedules (brand_id, frequency, updated_at) VALUES ($1, $2, NOW())
-     ON CONFLICT (brand_id) DO UPDATE SET frequency = EXCLUDED.frequency, updated_at = NOW()`,
-    [brandId, frequency]
+    `INSERT INTO report_schedules (brand_id, frequency, recipients, sections, updated_at)
+     VALUES ($1, $2, COALESCE($3::text[], '{}'), $4::text[], NOW())
+     ON CONFLICT (brand_id) DO UPDATE SET frequency = EXCLUDED.frequency,
+       recipients = COALESCE($3::text[], report_schedules.recipients),
+       sections = CASE WHEN $5::boolean THEN $4::text[] ELSE report_schedules.sections END,
+       updated_at = NOW()`,
+    [brandId, frequency, extra.recipients ?? null, extra.sections ?? null, extra.sections !== undefined]
   );
 }
 
@@ -99,7 +123,7 @@ export interface HistoryEntry { id: string; kind: 'standard' | 'custom'; title: 
 /** Record a generated report's bytes in history (best-effort), keeping the
  *  most recent HISTORY_KEEP per brand. Never throws - a logging failure must
  *  not break the download. */
-export async function recordReport(brandId: string, userId: string, kind: 'standard' | 'custom', title: string, filename: string, pdf: Buffer, meta: Record<string, unknown>): Promise<void> {
+export async function recordReport(brandId: string, userId: string, kind: 'standard' | 'custom', title: string, filename: string, pdf: Buffer, meta: Record<string, unknown>): Promise<string | null> {
   try {
     const id = randomUUID();
     await pool.query(
@@ -112,8 +136,10 @@ export async function recordReport(brandId: string, userId: string, kind: 'stand
        )`,
       [brandId, HISTORY_KEEP]
     );
+    return id;
   } catch (e) {
     console.error('[report-history] record failed:', (e as Error).message);
+    return null;
   }
 }
 
@@ -203,7 +229,13 @@ export async function updateDraftMeta(brandId: string, title: string | undefined
 
 /** Map a stored draft into the shape generateCustomReport() expects. */
 export function draftToSelection(draft: ReportDraft) {
-  const mentions = draft.items.filter(i => i.kind === 'mention').map(i => i.payload);
+  // Items added from Proof carry a quote, not the full answer: show the quote,
+  // repaired at read time (quotes saved before the sentence fix were cut at
+  // "(5." and could repeat the client name). Stored rows are not rewritten.
+  const mentions = draft.items.filter(i => i.kind === 'mention').map(i => {
+    const p = i.payload;
+    return p.answer ? p : { ...p, answer: cleanStoredQuote(p.quote) };
+  });
   const queries = draft.items.filter(i => i.kind === 'query').map(i => i.payload);
   return { title: draft.title || undefined, note: draft.note || undefined, mentions, queries };
 }

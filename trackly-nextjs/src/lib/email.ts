@@ -90,7 +90,19 @@ export interface EnqueueEmailInput {
  * underlying event - e.g. the webhook and the reconcile cron both
  * detecting a plan_cancellation in the same tick.
  */
+/**
+ * Test guard: with LIVESOV_EMAIL_GUARD=fail (set by the local e2e server
+ * and the Settings unit tests) any attempt to send mail throws, so a test
+ * that would email someone fails loudly instead.
+ */
+function assertEmailAllowed(templateKey: string): void {
+  if (process.env.LIVESOV_EMAIL_GUARD === 'fail') {
+    throw new Error(`Email send attempted while LIVESOV_EMAIL_GUARD=fail (template ${templateKey})`);
+  }
+}
+
 export async function enqueueEmail(input: EnqueueEmailInput): Promise<EmailResult> {
+  assertEmailAllowed(input.templateKey);
   if (!EMAIL_API_KEY) {
     console.log(
       `[Email] DEV MODE - would enqueue ${input.templateKey} to ${input.to} `
@@ -142,6 +154,7 @@ export async function deliverEmailViaProvider(
   html: string,
   replyTo?: string | null,
 ): Promise<DeliveryOutcome> {
+  assertEmailAllowed('provider');
   if (!EMAIL_API_KEY) {
     // Outbox shouldn't have rows in DEV-mode (enqueueEmail short-circuits
     // before INSERT), but if a leftover pending row is processed in DEV
@@ -196,6 +209,7 @@ export async function deliverEmailViaProvider(
  * the contact form's awaited callers continue to work unchanged.
  */
 async function sendEmail(to: string, subject: string, html: string, replyTo?: string): Promise<EmailResult> {
+  assertEmailAllowed('direct');
   const outcome = await deliverEmailViaProvider(to, subject, html, replyTo);
   if (outcome.kind === 'sent') return { sent: true };
   console.error(`[Email] Direct send failed to=${to} subject="${subject}" reason=${outcome.reason}`);
@@ -380,8 +394,11 @@ export interface ScheduledReportSummary {
   totalMentions: number;
   averageSov: number;
   sovTrend: number;
-  lastRunSov: number;
-  platformStats: Record<string, { total: number; mentioned: number }>;
+  /** Shared score rule (run-sov); null when no answer of the last scan came back. */
+  lastRunSov: number | null;
+  /** Failed answers in the last scan, not counted in the score. */
+  lastRunFailed?: number;
+  platformStats: Record<string, { total: number; mentioned: number; failed?: number }>;
   period: { from: string | null; to: string | null };
 }
 
@@ -396,8 +413,9 @@ export async function sendReportEmail(
 
   let platformRows = '';
   for (const [platform, stats] of Object.entries(report.platformStats || {})) {
-    const rate = stats.total ? Math.round((stats.mentioned / stats.total) * 100) : 0;
-    platformRows += `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;">${escapeHtml(platform)}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${stats.mentioned}/${stats.total}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${rate}%</td></tr>`;
+    // Same rule as the score: answers that came back only.
+    const rate = stats.total ? `${Math.round((stats.mentioned / stats.total) * 100)}%` : 'No answers';
+    platformRows += `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;">${escapeHtml(platform)}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${stats.mentioned}/${stats.total}</td><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:center;">${rate}</td></tr>`;
   }
 
   const html = `
@@ -407,8 +425,9 @@ export async function sendReportEmail(
 
       <div style="display:flex;gap:16px;margin:20px 0;">
         <div style="flex:1;background:#f8fafc;border-radius:8px;padding:16px;text-align:center;">
-          <div style="font-size:28px;font-weight:700;">${report.lastRunSov}%</div>
+          <div style="font-size:${report.lastRunSov == null ? '16' : '28'}px;font-weight:700;">${report.lastRunSov == null ? 'No answers in this scan' : `${report.lastRunSov}%`}</div>
           <div style="color:#64748b;font-size:13px;">Current SOV</div>
+          ${report.lastRunFailed ? `<div style="color:#64748b;font-size:12px;">${report.lastRunFailed} answer${report.lastRunFailed === 1 ? '' : 's'} failed and ${report.lastRunFailed === 1 ? 'is' : 'are'} not counted</div>` : ''}
           <div style="color:${sovTrendColor};font-size:14px;">${sovTrendIcon} ${report.sovTrend > 0 ? '+' : ''}${report.sovTrend.toFixed(1)}%</div>
         </div>
         <div style="flex:1;background:#f8fafc;border-radius:8px;padding:16px;text-align:center;">

@@ -13,6 +13,8 @@
 import type { PoolClient } from 'pg';
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { cleanLocationName } from './location-name';
+import { linkAllUnlinkedSites } from './brand-scope';
 
 export interface LocationRule {
   /** Keyword match: exact keyword, or a word/phrase it contains. */
@@ -36,9 +38,9 @@ const WASHINGTON_DC = { code: 1014895, name: 'Washington,District of Columbia,Un
 const NEW_YORK = { code: 1023191, name: 'New York,New York,United States' };
 const GB = {
   kettering: { code: 1006837, name: 'Kettering,England,United Kingdom' },
-  bedford: { code: 9198634, name: 'Bedford,Bedford,England,United Kingdom' },
+  bedford: { code: 9198634, name: 'Bedford,England,United Kingdom' },
   luton: { code: 1006897, name: 'Luton,England,United Kingdom' },
-  dunstable: { code: 1006687, name: 'Dunstable,Dunstable,England,United Kingdom' },
+  dunstable: { code: 1006687, name: 'Dunstable,England,United Kingdom' },
   stevenage: { code: 1007113, name: 'Stevenage,England,United Kingdom' },
   watford: { code: 1007204, name: 'Watford,England,United Kingdom' },
   wembley: { code: 1007210, name: 'Wembley,England,United Kingdom' },
@@ -47,10 +49,10 @@ const GB = {
   hatfield: { code: 9072509, name: 'Hatfield,Hertfordshire,England,United Kingdom' },
   amersham: { code: 1006474, name: 'Amersham,England,United Kingdom' },
   aylesbury: { code: 1006490, name: 'Aylesbury,England,United Kingdom' },
-  chesham: { code: 1006624, name: 'Chesham,Chesham,England,United Kingdom' },
-  stAlbans: { code: 1007097, name: 'St Albans,St Albans,England,United Kingdom' },
+  chesham: { code: 1006624, name: 'Chesham,England,United Kingdom' },
+  stAlbans: { code: 1007097, name: 'St Albans,England,United Kingdom' },
   welwyn: { code: 9237185, name: 'Welwyn Garden City,England,United Kingdom' },
-  leighton: { code: 1006868, name: 'Leighton Buzzard,Leighton Buzzard,England,United Kingdom' },
+  leighton: { code: 1006868, name: 'Leighton Buzzard,England,United Kingdom' },
   hertford: { code: 1006793, name: 'Hertford,England,United Kingdom' },
 };
 
@@ -145,9 +147,114 @@ async function retryDfsAuthFailures(): Promise<void> {
   logger.info('rank.data_fix_applied', { id: DFS_AUTH_RETRY_FIX_ID, changed: u.rowCount || 0 });
 }
 
+/**
+ * On 22 Dec 2026, for about an hour, LiteScrape answered pages 2 to 10 by
+ * its next-page token. Those pages did not line up with Google's: a site
+ * really at 40 was stored as 30. Checks that only needed page 1 were right.
+ *
+ * Once per database: remove the checks from that window that read more
+ * than one LiteScrape page, and make their keywords due now, so they are
+ * checked again by start offset (verified against Google and DataForSEO).
+ * Without this the next correct check would show as a 10 place drop.
+ */
+export const LITESCRAPE_TOKEN_FIX_ID = '2026-12-22-litescrape-token-pages';
+const LITESCRAPE_TOKEN_FROM = '2026-12-22T10:00:00Z';
+const LITESCRAPE_TOKEN_TO = '2026-12-23T00:00:00Z';
+
+async function removeLitescrapeTokenChecks(): Promise<void> {
+  const claim = await pool.query(`INSERT INTO rt_data_fixes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING id`, [LITESCRAPE_TOKEN_FIX_ID]);
+  if (!claim.rows.length) return;
+  const d = await pool.query<{ keyword_id: string }>(
+    `DELETE FROM rt_checks
+      WHERE provider LIKE 'litescrape%' AND pages_fetched > 1
+        AND checked_at >= $1::timestamptz AND checked_at < LEAST(NOW(), $2::timestamptz)
+      RETURNING keyword_id`, [LITESCRAPE_TOKEN_FROM, LITESCRAPE_TOKEN_TO]);
+  const ids = [...new Set(d.rows.map((r) => r.keyword_id))];
+  if (ids.length) {
+    await pool.query(
+      `UPDATE rt_keywords SET next_check_at = NOW(), fail_count = 0, last_error = NULL
+        WHERE id = ANY($1::text[]) AND pending_provider IS NULL AND pending_task_id IS NULL`, [ids]);
+  }
+  await pool.query(`UPDATE rt_data_fixes SET changed = $2 WHERE id = $1`, [LITESCRAPE_TOKEN_FIX_ID, d.rowCount || 0]);
+  logger.info('rank.data_fix_applied', { id: LITESCRAPE_TOKEN_FIX_ID, changed: d.rowCount || 0, keywords: ids.length });
+}
+
+/**
+ * The checks removed by LITESCRAPE_TOKEN_FIX_ID had already run the alert
+ * rules and written activity ("... left the top 10 on easypump.co.uk (now
+ * not in the top 30)"). Those lines described ranks that no longer exist,
+ * so the Overview showed drops that never happened.
+ *
+ * Once per database: remove the alert log rows from that window whose
+ * keyword has no stored check in the two minutes before the row (the check
+ * that produced it was deleted). Rows written by checks that are still
+ * stored are kept.
+ */
+export const TOKEN_ALERTS_FIX_ID = '2026-12-22-litescrape-token-alerts';
+
+async function removeTokenCheckAlerts(): Promise<void> {
+  const claim = await pool.query(`INSERT INTO rt_data_fixes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING id`, [TOKEN_ALERTS_FIX_ID]);
+  if (!claim.rows.length) return;
+  // Up to when the bad checks were removed (or the end of the window when that fix has not run here).
+  const until = await pool.query<{ at: Date | null }>(`SELECT applied_at AS at FROM rt_data_fixes WHERE id = $1`, [LITESCRAPE_TOKEN_FIX_ID]);
+  const to = until.rows[0]?.at ? new Date(until.rows[0].at).toISOString() : LITESCRAPE_TOKEN_TO;
+  const d = await pool.query(
+    `DELETE FROM rt_alert_log l
+      WHERE l.keyword_id IS NOT NULL AND l.created_at >= $1::timestamptz AND l.created_at < $2::timestamptz
+        AND NOT EXISTS (SELECT 1 FROM rt_checks c WHERE c.keyword_id = l.keyword_id
+                          AND c.checked_at <= l.created_at AND c.checked_at >= l.created_at - INTERVAL '2 minutes')`,
+    [LITESCRAPE_TOKEN_FROM, to]);
+  await pool.query(`UPDATE rt_data_fixes SET changed = $2 WHERE id = $1`, [TOKEN_ALERTS_FIX_ID, d.rowCount || 0]);
+  logger.info('rank.data_fix_applied', { id: TOKEN_ALERTS_FIX_ID, changed: d.rowCount || 0 });
+}
+
+/**
+ * Keywords stored DataForSEO's doubled place names ("Chesham,Chesham,
+ * England,United Kingdom"). Once per database: store the clean name. The
+ * location_code (the unique key and what DataForSEO is asked with) is kept,
+ * and the keyword is not marked as moved: it is the same place.
+ */
+export const CLEAN_LOCATION_NAMES_FIX_ID = '2026-12-22-clean-location-names';
+
+async function cleanLocationNames(): Promise<void> {
+  const claim = await pool.query(`INSERT INTO rt_data_fixes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING id`, [CLEAN_LOCATION_NAMES_FIX_ID]);
+  if (!claim.rows.length) return;
+  const names = await pool.query<{ name: string }>(`SELECT DISTINCT location_name AS name FROM rt_keywords`);
+  let n = 0;
+  for (const { name } of names.rows) {
+    const clean = cleanLocationName(name);
+    if (clean === name) continue;
+    const u = await pool.query(`UPDATE rt_keywords SET location_name = $2 WHERE location_name = $1`, [name, clean]);
+    n += u.rowCount || 0;
+  }
+  await pool.query(`UPDATE rt_data_fixes SET changed = $2 WHERE id = $1`, [CLEAN_LOCATION_NAMES_FIX_ID, n]);
+  logger.info('rank.data_fix_applied', { id: CLEAN_LOCATION_NAMES_FIX_ID, changed: n });
+}
+
+/**
+ * Link every existing website to its client (brand) by domain, once per
+ * database (brand-scope.ts says how). Unmatched websites stay unlinked and
+ * keep all their data. Later sites link when they are added or first read.
+ */
+export const LINK_SITES_FIX_ID = '2026-12-22-link-sites-to-brands';
+
+async function linkSitesToBrands(): Promise<void> {
+  const claim = await pool.query(`INSERT INTO rt_data_fixes (id) VALUES ($1) ON CONFLICT (id) DO NOTHING RETURNING id`, [LINK_SITES_FIX_ID]);
+  if (!claim.rows.length) return;
+  const n = await linkAllUnlinkedSites();
+  await pool.query(`UPDATE rt_data_fixes SET changed = $2 WHERE id = $1`, [LINK_SITES_FIX_ID, n]);
+  logger.info('rank.data_fix_applied', { id: LINK_SITES_FIX_ID, changed: n });
+}
+
 export async function applyRankDataFixes(fixes: LocationFix[] = RANK_DATA_FIXES): Promise<Record<string, number>> {
   await pool.query(`CREATE TABLE IF NOT EXISTS rt_data_fixes (id TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), changed INTEGER NOT NULL DEFAULT 0)`);
-  if (fixes === RANK_DATA_FIXES) await retryDfsAuthFailures();
+  if (fixes === RANK_DATA_FIXES) {
+    await retryDfsAuthFailures();
+    await removeLitescrapeTokenChecks();
+    await removeTokenCheckAlerts();
+    await cleanLocationNames();
+    await linkSitesToBrands();
+  }
   const done = await pool.query<{ id: string }>(`SELECT id FROM rt_data_fixes WHERE id = ANY($1::text[])`, [fixes.map((f) => f.id)]);
   const have = new Set(done.rows.map((r) => r.id));
   const out: Record<string, number> = {};

@@ -5,6 +5,9 @@
 // component-specific rules live in src/styles/site-sections.css under `.ls`.
 
 import Link from 'next/link';
+import type { LucideIcon } from 'lucide-react';
+import { lineIcon, resolveFeatureIcon } from '@/components/seo/feature-icons';
+import { featureColumns } from '@/lib/feature-columns';
 import '@/styles/site-sections.css';
 
 /* ───────────────────────── Section wrapper ───────────────────────── */
@@ -56,9 +59,16 @@ export function SectionHeader({
 /* ───────────────────────── Feature / Benefit grid ───────────────────────── */
 
 export interface FeatureItem {
-  icon?: React.ReactNode;
+  /** A lucide icon for the card (preferred), an element, or a legacy glyph
+   *  that feature-icons.tsx swaps for a line icon. */
+  icon?: React.ReactNode | LucideIcon;
   title: string;
   description: string;
+}
+
+/* A lucide icon is a component (a forwardRef object), not an element. */
+function isIconComponent(icon: FeatureItem['icon']): icon is LucideIcon {
+  return typeof icon === 'function' || (typeof icon === 'object' && icon !== null && 'render' in icon);
 }
 
 export function FeatureGrid({
@@ -68,11 +78,22 @@ export function FeatureGrid({
   items: FeatureItem[];
   columns?: 2 | 3 | 4;
 }) {
+  // Wide screens use the page's preferred columns fitted to the card count,
+  // mid widths two, phones one (site-sections.css). A last row that is not
+  // full stretches, so the grid never ends in an empty bordered cell.
+  const style = {
+    '--feat-cols': featureColumns(items.length, columns),
+    '--feat-cols-mid': Math.min(items.length, 2),
+  } as React.CSSProperties;
   return (
-    <div className={`ls-s-feats cols-${columns}`}>
+    <div className="ls-s-feats" style={style} data-count={items.length}>
       {items.map((f) => (
         <div key={f.title} className="ls-s-feat">
-          {f.icon && <div className="ls-s-feat-ic" aria-hidden="true">{f.icon}</div>}
+          {f.icon && (
+            <div className="ls-s-feat-ic" aria-hidden="true">
+              {isIconComponent(f.icon) ? lineIcon(f.icon) : resolveFeatureIcon(f.icon)}
+            </div>
+          )}
           <h3>{f.title}</h3>
           <p>{f.description}</p>
         </div>
@@ -270,7 +291,9 @@ export function PillarLinks({
   return (
     <Section pad="64px 24px" width={1080}>
       <h2 className="ls-s-title" style={{ marginBottom: 24 }}>{title}</h2>
-      <div className="ls-s-pillars">
+      {/* Columns fitted to the link count, like FeatureGrid: 6 links are
+          3 x 2 and 9 are 3 x 3, not 4 + 2 and 4 + 4 + 1. */}
+      <div className="ls-s-pillars" style={{ '--pillar-cols': featureColumns(links.length, 3) } as React.CSSProperties}>
         {links.map((l) => (
           <Link key={l.href} href={l.href} className="ls-linkcard pillar-link">
             <span>

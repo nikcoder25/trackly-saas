@@ -8,6 +8,7 @@
  */
 
 import { normalizeBrandRunScores } from '../run-sov';
+import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
 import {
   ENGINES, competitorSummary, engineName, questionSummary, realRuns, sourceSummary, visibilitySummary,
 } from '@/lib/mcp/summarize';
@@ -64,8 +65,9 @@ export function displaySite(website: unknown): string {
   return String(website || '').trim().replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
 }
 
+/** "Dec 22, 2026": short month and day, with the year since a PDF is read later. Never ISO. */
 export function fmtReportDate(t: string | number | Date): string {
-  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return shortDate(new Date(t), { year: true, timeZone: 'UTC' });
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -97,7 +99,12 @@ export interface ReportData {
   scanned: boolean;
   sov: number;
   named: number;
+  /** Answers that came back: the score's total. */
   total: number;
+  /** Failed answers, not counted in the score. */
+  failed: number;
+  /** True when no answer of the scan came back (no score). */
+  noAnswers: boolean;
   goal: number | null;
   target: number;            // goal, or a suggested next target when no goal is set
   dots: { perDot: number; filled: number; count: number };
@@ -118,11 +125,49 @@ export interface ReportData {
   listingCitations: number;
   tone: { positive: number; neutral: number; negative: number };
   steps: Step[];
+  /** Sections the PDF holds (see lib/client-report REPORT_SECTIONS). */
+  sections: SectionKey[];
+  /** Score now and at the last report, both from stored answers (scoreAnswers). */
+  comparison: Comparison | null;
+  quotes: ReportQuote[];
+  fixesDone: { title: string; at: string }[];
+  /** Win rate per prompt over `rangeDays` (Prompts & answers rule), when given. */
+  promptRates: Map<string, { rate: number | null; named: number; answered: number }> | null;
+  rangeDays: number | null;
+  /** Agency branding (Rank tracking, Client access). Empty: Livesov. */
+  agency: { name: string; logo: string };
 }
+
+export interface ReportQuote { engine: string; prompt: string; quote: string; at: string | null }
 
 export interface ReportOptions {
   /** Open recommendations from the recommendations table, used to fill the plan. */
   recommendations?: { title: string; description?: string | null }[];
+  /** Sections to include. Not given: the default PDF (as before sections existed). */
+  sections?: SectionKey[];
+  comparison?: Comparison | null;
+  quotes?: ReportQuote[];
+  fixesDone?: { title: string; at: string }[];
+  /** Only these prompts on the prompts page (custom report). */
+  prompts?: string[] | null;
+  promptRates?: { prompt: string; rate: number | null; named: number; answered: number }[] | null;
+  rangeDays?: number | null;
+  agency?: { name?: string; logo?: string } | null;
+}
+
+const qKey = (q: string) => String(q || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+function extras(opts: ReportOptions) {
+  const rates = opts.promptRates ? new Map(opts.promptRates.map(r => [qKey(r.prompt), { rate: r.rate, named: r.named, answered: r.answered }])) : null;
+  return {
+    sections: opts.sections ? [...opts.sections] : [...DEFAULT_SECTIONS],
+    comparison: opts.comparison ?? null,
+    quotes: opts.quotes || [],
+    fixesDone: opts.fixesDone || [],
+    promptRates: rates,
+    rangeDays: opts.rangeDays ?? null,
+    agency: { name: String(opts.agency?.name || '').trim(), logo: String(opts.agency?.logo || '') },
+  };
 }
 
 function results(run: AnyObj | null | undefined): AnyObj[] {
@@ -139,8 +184,8 @@ function dotField(named: number, total: number) {
 }
 
 export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): ReportData {
-  // Scores on runs saved before the all-answers fix left failed answers out
-  // of the total; rebuild them on a copy so every number here agrees.
+  // Rebuild stored scores on a copy with the shared rule (run-sov), so every
+  // number here agrees with the dashboard. Stored data is not changed.
   const brand: AnyObj = rawBrand && Array.isArray(rawBrand.runs)
     ? normalizeBrandRunScores(structuredClone(rawBrand))
     : rawBrand;
@@ -154,23 +199,27 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
 
   const empty: ReportData = {
     brand: name, site, location, scanDate: fmtReportDate(Date.now()), scanned: false,
-    sov: 0, named: 0, total: 0, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
+    sov: 0, named: 0, total: 0, failed: 0, noAnswers: false, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
     best: null, gap: null, engines: [], engineNotes: [], columns: [], questions: [],
     competitors: [], rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
     citationsOwn: 0, listingCitations: 0, tone: { positive: 0, neutral: 0, negative: 0 }, steps: [],
+    ...extras(opts),
   };
   if (!last || !vis.scanned) return empty;
 
   const ok = results(last).filter(r => !r.error);
-  const sov: number = vis.shareOfVoice;
+  // Shared score rule (run-sov), via the same summary the MCP uses.
+  const noAnswers = vis.shareOfVoice == null;
+  const sov: number = vis.shareOfVoice ?? 0;
   const named: number = vis.answersNamingBrand;
   const total: number = vis.answersTotal;
+  const failed: number = vis.failedAnswers || 0;
 
   // ── engines (page 2): every engine in the scan, high to low ──
   const answeredBy = new Map<string, number>();
   for (const r of ok) { const e = engineName(r.platform); if (e) answeredBy.set(e, (answeredBy.get(e) || 0) + 1); }
   const engines: EngineRow[] = (vis.engines as AnyObj[]).map(e => ({
-    engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: answeredBy.get(e.engine) || 0, band: band(e.sov ?? 0),
+    engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: e.answered ?? answeredBy.get(e.engine) ?? 0, band: band(e.sov ?? 0),
   }));
   // Engines that answered but have no per-platform score stored still count.
   for (const [e, n] of answeredBy) {
@@ -180,7 +229,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
       engines.push({ engine: e, sov: v, change: null, answered: n, band: band(v) });
     }
   }
-  engines.sort((a, b) => b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
+  engines.sort((a, b) => Number(b.answered > 0) - Number(a.answered > 0) || b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
   const answering = engines.filter(e => e.answered > 0);
   const best = (answering[0] || engines[0]) ?? null;
   const gap = (answering[answering.length - 1] || engines[engines.length - 1]) ?? null;
@@ -190,7 +239,9 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
   const columns = ENGINES.filter(e => engines.some(x => x.engine === e));
   const order = new Map<string, number>();
   ok.forEach((r, i) => { if (r.query && !order.has(r.query)) order.set(r.query, i); });
-  const questions: QuestionRow[] = (qs.questions as AnyObj[]).map(q => {
+  // Custom report: only the picked prompts.
+  const pick = opts.prompts ? new Set(opts.prompts.map(qKey)) : null;
+  const questions: QuestionRow[] = (qs.questions as AnyObj[]).filter(q => !pick || pick.has(qKey(q.question))).map(q => {
     const namedE: string[] = q.enginesNamingBrand;
     const answered = [...new Set([...namedE, ...q.enginesNotNamingBrand])];
     const group: QuestionRow['group'] = q.winning ? 'win' : namedE.length > 0 ? 'weak' : 'miss';
@@ -247,10 +298,11 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
 
   const data: ReportData = {
     brand: name, site, location, scanDate: fmtReportDate(vis.lastScanAt), scanned: true,
-    sov, named, total, goal, target, dots: dotField(named, total), best, gap, engines,
+    sov, named, total, failed, noAnswers, goal, target, dots: dotField(named, total), best, gap, engines,
     engineNotes: [], columns, questions,
     competitors, rank, rivals: others.length, leadText, leader, sources,
     citationsTotal: src.totalCitations, citationsOwn: src.ownSiteCitations, listingCitations, tone, steps: [],
+    ...extras(opts),
   };
   data.engineNotes = engineNotes(data, runs.length > 1);
   data.steps = planSteps(data, ok, typed, brand, opts);

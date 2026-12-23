@@ -39,6 +39,8 @@ import { evaluateAlertsForCheck } from './alerts';
 const DISPATCH_PER_TICK = Number(process.env.RANK_DISPATCH_PER_TICK) || 300;
 const SYNC_CONCURRENCY = Number(process.env.RANK_SYNC_CONCURRENCY) || 4;
 const STALE_PENDING_MINUTES = 60;
+/** How often a running batch of synchronous checks renews its claims. */
+const CLAIM_HEARTBEAT_MS = 5 * 60_000;
 /** A queued task with no answer after this long is posted again. */
 const LOST_TASK_HOURS = 24;
 const MAX_POSTS = 3;
@@ -295,7 +297,20 @@ export async function dispatchDue(limit = DISPATCH_PER_TICK, ids?: string[], run
     await postChecks(rows, run);
     return { claimed: rows.length, queued: run.posted - before, sync: 0 };
   }
-  await pool2(rows, SYNC_CONCURRENCY, (k) => runSync(k));
+  // A big batch of deep checks can run past the 30 minutes after which
+  // rescueStale frees a claim. Keep the claims of the checks still waiting
+  // fresh, so another tick does not start the same checks again.
+  const claimed = rows.map((k) => k.id);
+  const beat = setInterval(() => {
+    pool.query(
+      `UPDATE rt_keywords SET pending_since = NOW() WHERE id = ANY($1::text[]) AND pending_provider = 'claim' AND pending_task_id IS NULL`, [claimed])
+      .catch((e) => logger.warn('rank.claim_heartbeat_failed', { err: (e as Error).message }));
+  }, CLAIM_HEARTBEAT_MS);
+  try {
+    await pool2(rows, SYNC_CONCURRENCY, (k) => runSync(k));
+  } finally {
+    clearInterval(beat);
+  }
   return { claimed: rows.length, queued: 0, sync: rows.length };
 }
 

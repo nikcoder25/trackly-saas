@@ -41,60 +41,106 @@ export const V3_SECTIONS: V3Section[] = [
       { href: '/dashboard/rank-tracking/overview', label: 'Overview' },
       { href: '/dashboard/rank-tracking/alerts', label: 'Alerts' },
       { href: '/dashboard/rank-tracking/reports', label: 'Reports' },
-      { href: '/dashboard/rank-tracking/clients', label: 'Clients' },
+      { href: '/dashboard/rank-tracking/clients', label: 'Client access' },
     ],
   },
   {
     id: 'prompts', label: 'Prompts & answers', short: 'Prompts',
     tabs: [
-      { href: '/dashboard/mentions', label: 'Mentions' },
-      { href: '/dashboard/proof', label: 'Evidence & Proof' },
-      { href: '/dashboard/results', label: 'Results' },
-      { href: '/dashboard/query-tracker', label: 'Query Tracker', also: ['/dashboard/prompt-details', '/dashboard/query-performance'] },
-      { href: '/dashboard/prompts', label: 'Tracked Prompts' },
-      { href: '/dashboard/fanout', label: 'Fan-out Queries' },
+      // Four tabs (see lib/prompts-answers). Query Tracker and Results
+      // redirect here: Query Tracker + Tracked Prompts are Prompts, Mentions +
+      // Results are Answers.
+      { href: '/dashboard/prompts', label: 'Prompts', also: ['/dashboard/prompt-details', '/dashboard/query-performance'] },
+      { href: '/dashboard/mentions', label: 'Answers' },
+      { href: '/dashboard/proof', label: 'Proof' },
+      { href: '/dashboard/fanout', label: 'Hidden searches' },
     ],
   },
   {
     id: 'competitors', label: 'Competitors', short: 'Rivals',
     tabs: [
-      { href: '/dashboard/competitors', label: 'Competitors' },
-      { href: '/dashboard/trends', label: 'SOV Trends' },
-      { href: '/dashboard/volatility', label: 'AI Volatility' },
-      { href: '/dashboard/platforms', label: 'Platform Status' },
+      { href: '/dashboard/competitors', label: 'Rivals' },
+      { href: '/dashboard/competitors/trend', label: 'Trend' },
+      { href: '/dashboard/competitors/engines', label: 'Engine health' },
     ],
   },
   { id: 'sources', label: 'Sources AI cites', short: 'Sources', tabs: [{ href: '/dashboard/citations', label: 'Citations' }] },
   {
     id: 'fixes', label: 'Fixes to make', short: 'Fixes',
     tabs: [
-      { href: '/dashboard/recommendations', label: 'Recommendations' },
-      { href: '/dashboard/accuracy', label: 'Accuracy Monitor' },
+      { href: '/dashboard/recommendations', label: 'To do' },
+      { href: '/dashboard/accuracy', label: 'Facts AI gets wrong' },
     ],
   },
   { id: 'reports', label: 'Reports', tabs: [{ href: '/dashboard/reports', label: 'Reports' }] },
   {
     id: 'audits', label: 'Audits',
     tabs: [
-      { href: '/dashboard/geo-audit', label: 'GEO Audit' },
-      { href: '/dashboard/geo-audits', label: 'Regional Audits' },
-      { href: '/dashboard/nap-audits', label: 'NAP Audits' },
+      { href: '/dashboard/audits', label: 'Page check', also: ['/dashboard/audits/page'] },
+      { href: '/dashboard/audits/city', label: 'By city', also: ['/dashboard/geo-audits'] },
+      { href: '/dashboard/audits/listings', label: 'Listings', also: ['/dashboard/nap-audits'] },
     ],
   },
   {
     id: 'settings', label: 'Settings', bottom: true,
     tabs: [
-      { href: '/dashboard/setup', label: 'Brand Setup' },
-      { href: '/dashboard/account', label: 'Account & Plan' },
-      { href: '/dashboard/billing', label: 'Billing & Usage' },
-      { href: '/dashboard/alerts', label: 'Alerts' },
-      { href: '/dashboard/admin', label: 'Admin Panel', adminOnly: true },
+      // Settings draws its own left nav (components/dashboard/v3/settings):
+      // "This client" (the first three, follow the top-left switcher) and
+      // "Your account" (account-wide). The admin page is not a Settings
+      // section: it is the owner-only "Owner area" link under that nav.
+      { href: '/dashboard/settings/client', label: 'Client details' },
+      { href: '/dashboard/settings/prompts', label: 'Prompts' },
+      { href: '/dashboard/settings/alerts', label: 'Alerts' },
+      { href: '/dashboard/settings/profile', label: 'Profile and security' },
+      { href: '/dashboard/settings/plan', label: 'Plan and usage', also: ['/dashboard/billing/ledger'] },
+      { href: '/dashboard/settings/apps', label: 'Connected apps' },
+      { href: '/dashboard/admin', label: 'Owner area', adminOnly: true },
     ],
   },
 ];
 
 /** Phone bottom tab bar, in order. */
 export const V3_BOTTOM_TABS: V3SectionId[] = ['overview', 'prompts', 'competitors', 'fixes'];
+
+/**
+ * Classic pages that v3 folds into another tab. In v3 the old URL redirects
+ * to the new tab and keeps its query string (?brand= and the rest).
+ */
+export const V3_REDIRECTS: Record<string, string> = {
+  '/dashboard/trends': '/dashboard/competitors/trend',
+  '/dashboard/volatility': '/dashboard/competitors/trend',
+  '/dashboard/platforms': '/dashboard/competitors/engines',
+  '/dashboard/geo-audit': '/dashboard/audits',
+  '/dashboard/geo-audits': '/dashboard/audits/city',
+  '/dashboard/nap-audits': '/dashboard/audits/listings',
+  // Settings: the old tabs land on their new section.
+  '/dashboard/setup': '/dashboard/settings/client',
+  '/dashboard/account': '/dashboard/settings/profile',
+  '/dashboard/billing': '/dashboard/settings/plan',
+  '/dashboard/alerts': '/dashboard/settings/alerts',
+  '/dashboard/settings': '/dashboard/settings/client',
+};
+
+/**
+ * Classic has no Settings sections: a new Settings URL opened in classic
+ * goes to the classic page that holds the same things.
+ */
+export const CLASSIC_SETTINGS_FALLBACK: Record<string, string> = {
+  client: '/dashboard/setup',
+  prompts: '/dashboard/setup',
+  alerts: '/dashboard/alerts',
+  profile: '/dashboard/account',
+  plan: '/dashboard/billing',
+  apps: '/dashboard/account',
+};
+
+/** Where an old URL lands in v3, with its query kept; null when it does not move. */
+export function v3RedirectFor(path: string, search = ''): string | null {
+  const to = V3_REDIRECTS[path.replace(/\/+$/, '') || path];
+  if (!to) return null;
+  const q = search ? (search.startsWith('?') ? search : `?${search}`) : '';
+  return q === '?' ? to : to + q;
+}
 
 function tabMatches(tab: V3Tab, path: string): boolean {
   if (tab.href === '/dashboard') return path === '/dashboard';
@@ -138,14 +184,16 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/rank-tracking/alerts': 'Get an email or Slack message when a ranking or AI mention moves the way you care about.',
   '/dashboard/rank-tracking/reports': 'PDF and CSV reports with your logo. One-off, or emailed to clients on a schedule.',
   '/dashboard/rank-tracking/clients': 'Give each client their own read-only login with your branding, showing only their keywords.',
-  '/dashboard/mentions': 'Every AI answer that named your brand, with the exact words it used.',
-  '/dashboard/proof': 'Saved screenshots and quotes you can show a client or your boss.',
+  '/dashboard/mentions': "Every answer the AI engines gave for this client's prompts. Open one to read the exact words.",
+  '/dashboard/proof': 'Saved quotes you can show a client.',
   '/dashboard/results': 'The full answer each AI engine gave for every prompt in your last scans.',
   '/dashboard/query-tracker': 'How each tracked question is doing across the AI engines over time.',
   '/dashboard/prompt-details': 'One question, every engine, and how the answers changed.',
-  '/dashboard/prompts': 'The buyer questions we ask the AI engines for you on every scan.',
-  '/dashboard/fanout': 'The follow-up searches AI engines ran behind the scenes to answer your prompts.',
-  '/dashboard/competitors': 'Who AI engines recommend instead of you, and how often.',
+  '/dashboard/prompts': 'The buyer questions you track for this client, and how often AI engines name the client in the answers.',
+  '/dashboard/fanout': 'The follow-up searches AI engines ran behind the scenes to answer your prompts. These are the searches you are really competing in.',
+  '/dashboard/competitors': 'Who AI names next to this client, and who is worth tracking.',
+  '/dashboard/competitors/trend': 'How often AI names this client, scan by scan.',
+  '/dashboard/competitors/engines': 'Whether each AI engine answered in the last scan.',
   '/dashboard/trends': 'Your share of voice over time, next to your competitors.',
   '/dashboard/volatility': 'How much the AI answers move from one scan to the next.',
   '/dashboard/platforms': 'Whether each AI engine answered on the last scan, and how it sees you.',
@@ -156,10 +204,19 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/geo-audit': 'Check how ready one web page is to be quoted by AI engines.',
   '/dashboard/geo-audits': 'See how AI engines answer in different cities and regions.',
   '/dashboard/nap-audits': 'Check that your name, address and phone match across the web.',
+  '/dashboard/audits': 'See how ready one page is for AI answers.',
+  '/dashboard/audits/city': 'See what AI answers in each city you serve.',
+  '/dashboard/audits/listings': 'Is your name, address and phone the same everywhere?',
   '/dashboard/setup': 'Your brand details, competitors and the engines we scan.',
   '/dashboard/account': 'Your login, plan and security settings.',
   '/dashboard/billing': 'Your plan, scan credits and invoices.',
   '/dashboard/alerts': 'Get an email when something important changes.',
+  '/dashboard/settings/client': 'What Livesov tracks for this client.',
+  '/dashboard/settings/prompts': 'The prompts Livesov asks the AI engines for this client.',
+  '/dashboard/settings/alerts': 'Messages about this client only.',
+  '/dashboard/settings/profile': 'For your whole account, all clients.',
+  '/dashboard/settings/plan': 'For your whole account, all clients.',
+  '/dashboard/settings/apps': 'Apps linked to your Livesov account.',
   '/dashboard/admin': 'Owner tools for users, runs and system health.',
 };
 
@@ -168,12 +225,13 @@ const V3_EXTRA_BLURBS: Record<string, { eyebrow: string; blurb: string }> = {
   '/dashboard/activity': { eyebrow: 'Activity', blurb: 'Everything that happened on your account, newest first.' },
   '/dashboard/connect': { eyebrow: 'Tools', blurb: 'Connect your website so fixes can be applied for you.' },
   '/dashboard/fixes': { eyebrow: 'Tools', blurb: 'Changes we can make to your site to help AI engines quote it.' },
-  '/dashboard/billing/ledger': { eyebrow: 'Settings · Billing & Usage', blurb: 'Every credit added to or taken from your account.' },
+  '/dashboard/billing/ledger': { eyebrow: 'Settings · Plan and usage', blurb: 'Every credit added to or taken from your account.' },
   '/dashboard/rank-tracking/add': { eyebrow: 'Rank tracking · Websites', blurb: 'We check Google from the city you pick, the way a local customer searches.' },
-  '/dashboard/admin/rank-spend': { eyebrow: 'Settings · Admin Panel', blurb: 'What rank tracking data costs per day, per provider.' },
-  '/dashboard/admin/runs': { eyebrow: 'Settings · Admin Panel', blurb: 'Every scan running or recently finished, across all users.' },
-  '/dashboard/geo-audits/': { eyebrow: 'Audits · Regional Audits', blurb: 'One regional audit, question by question.' },
-  '/dashboard/nap-audits/': { eyebrow: 'Audits · NAP Audits', blurb: 'Where your name, address and phone match, and where they do not.' },
+  '/dashboard/admin/rank-spend': { eyebrow: 'Owner area', blurb: 'What rank tracking data costs per day, per provider.' },
+  '/dashboard/admin/runs': { eyebrow: 'Owner area', blurb: 'Every scan running or recently finished, across all users.' },
+  '/dashboard/geo-audits/': { eyebrow: 'Audits · By city', blurb: 'One city check, question by question.' },
+  '/dashboard/nap-audits/': { eyebrow: 'Audits · Listings', blurb: 'Where your name, address and phone match, and where they do not.' },
+  '/dashboard/audits/page/': { eyebrow: 'Audits · Page check', blurb: 'One page check and what to fix on the page.' },
 };
 
 /** Eyebrow (section label) and one-sentence blurb for a page header. */

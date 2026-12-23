@@ -1,5 +1,9 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import ProofTab from '@/components/dashboard/v3/pa/ProofTab';
 
+import { scoreAnswers, scoreRun, isFailedAnswer, failedAnswersNote, formatScore } from '@/lib/run-sov';
 import { useState, useEffect, useMemo } from 'react';
 import { highlightBrand as highlightBrandText, sanitizeHtml } from '@/lib/sanitize';
 import { csvSafe } from '@/lib/csv';
@@ -13,7 +17,7 @@ interface Result { query: string; platform: string; model?: string; mentioned: b
 interface Run { id?: string; date?: string; time?: string; created_at?: string; sov?: number; durationMs?: number; queries?: string[]; allResults?: Result[]; results?: Result[]; }
 interface Brand { id: string; name: string; queries?: string[]; runs?: Run[]; }
 
-export default function ProofPage() {
+function ProofPageClassic() {
   const { brand: rawBrand, loading } = useBrandData({ fullData: true });
   const brand = rawBrand as Brand | null;
   const { live, pct: runPct } = useRun();
@@ -46,16 +50,17 @@ export default function ProofPage() {
 
   // Stats
   const totalResults = allResults.length;
-  const foundCount = allResults.filter(r => r.mentioned).length;
+  // Shared score rule (run-sov): named / answers that came back. Live runs
+  // score their in-progress answers the same way.
+  const score = showLive ? scoreAnswers(allResults) : scoreRun(run);
+  const foundCount = score.found;
   const uniquePlats = [...new Set(allResults.map(r => r.platform))];
-  const foundPct = totalResults > 0 ? Math.round((foundCount / totalResults) * 100) : 0;
-  // During a live run, the stored run.sov refers to the previous run - derive
-  // SOV from in-progress results instead so the banner stays accurate.
-  const sovPct = showLive ? foundPct : (run?.sov || 0);
-  const sentPos = allResults.filter(r => r.sentiment === 'positive').length;
-  const sentNeg = allResults.filter(r => r.sentiment === 'negative').length;
-  const sentNeu = totalResults - sentPos - sentNeg;
-  const posPct = totalResults > 0 ? Math.round((sentPos / totalResults) * 100) : 0;
+  const sovPct = score.sov;
+  const answeredRows = allResults.filter(r => !isFailedAnswer(r));
+  const sentPos = answeredRows.filter(r => r.sentiment === 'positive').length;
+  const sentNeg = answeredRows.filter(r => r.sentiment === 'negative').length;
+  const sentNeu = answeredRows.length - sentPos - sentNeg;
+  const posPct = answeredRows.length > 0 ? Math.round((sentPos / answeredRows.length) * 100) : 0;
 
   // Compare against the previous run (if any) for delta indicators.
   const prevRun = useMemo(() => {
@@ -64,24 +69,22 @@ export default function ProofPage() {
     return idx >= 0 && runs[idx + 1] ? runs[idx + 1] : null;
   }, [run, runs]);
   const prevResults = prevRun?.allResults || prevRun?.results || [];
-  const prevSov = prevRun?.sov ?? null;
-  const prevFoundPct = prevResults.length
-    ? Math.round((prevResults.filter(r => r.mentioned).length / prevResults.length) * 100)
-    : null;
-  const sovDelta = prevSov != null ? sovPct - prevSov : null;
-  const foundDelta = prevFoundPct != null ? foundPct - prevFoundPct : null;
+  const prevScore = prevRun ? scoreRun(prevRun) : null;
+  const prevSov = prevScore?.sov ?? null;
+  const sovDelta = prevSov != null && sovPct != null ? sovPct - prevSov : null;
+  const foundDelta = prevResults.length && prevScore ? foundCount - prevScore.found : null;
 
   // Per-query stats
   const qStats = useMemo(() => {
     const m: Record<string, { found: number; total: number }> = {};
-    allResults.forEach(r => { if (!m[r.query]) m[r.query] = { found: 0, total: 0 }; m[r.query].total++; if (r.mentioned) m[r.query].found++; });
+    allResults.forEach(r => { if (!m[r.query]) m[r.query] = { found: 0, total: 0 }; if (isFailedAnswer(r)) return; m[r.query].total++; if (r.mentioned) m[r.query].found++; });
     return m;
   }, [allResults]);
 
   // Per-platform stats
   const platStats = useMemo(() => {
     const m: Record<string, { found: number; total: number }> = {};
-    allResults.forEach(r => { if (!m[r.platform]) m[r.platform] = { found: 0, total: 0 }; m[r.platform].total++; if (r.mentioned) m[r.platform].found++; });
+    allResults.forEach(r => { if (!m[r.platform]) m[r.platform] = { found: 0, total: 0 }; if (isFailedAnswer(r)) return; m[r.platform].total++; if (r.mentioned) m[r.platform].found++; });
     return m;
   }, [allResults]);
 
@@ -99,8 +102,8 @@ export default function ProofPage() {
     filtered.forEach(r => { if (!map[r.query]) map[r.query] = []; map[r.query].push(r); });
     const order = Object.keys(map).sort((a, b) => {
       const ra = map[a], rb = map[b];
-      const pa = ra.length ? ra.filter(r => r.mentioned).length / ra.length : 0;
-      const pb = rb.length ? rb.filter(r => r.mentioned).length / rb.length : 0;
+      const pa = scoreAnswers(ra).sov ?? -1;
+      const pb = scoreAnswers(rb).sov ?? -1;
       return pb - pa;
     });
     return { order, map };
@@ -178,7 +181,7 @@ export default function ProofPage() {
           <select className="sel" value={selectedRunId} onChange={e => setSelectedRunId(e.target.value)} aria-label="Select run" disabled={showLive} title={showLive ? 'Live run in progress - showing current run' : undefined}>
             {runs.map((r, i) => {
               const d = new Date(r.time || r.date || 0);
-              const label = isNaN(d.getTime()) ? `Run ${i + 1}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} - SOV ${r.sov || 0}%`;
+              const label = isNaN(d.getTime()) ? `Run ${i + 1}` : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} - SOV ${formatScore(scoreRun(r))}`;
               return <option key={r.id || i} value={r.id || ''}>{label}</option>;
             })}
             {runs.length === 0 && <option value="">No runs yet</option>}
@@ -211,8 +214,8 @@ export default function ProofPage() {
         ) : (
           <>
             <KPIRail items={[
-              { k: 'Share of voice', term: 'sov', v: sovPct, suffix: '%', d: sovDelta, info: prevSov != null ? `vs ${prevSov}% prev` : undefined },
-              { k: 'Mentions found', term: 'mention', v: `${foundCount}`, info: `of ${totalResults}`, d: foundDelta, suffix: '' },
+              { k: 'Share of voice', term: 'sov', v: sovPct != null ? sovPct : 'No answers in this scan', suffix: sovPct != null ? '%' : '', d: sovDelta, info: [failedAnswersNote(score), prevSov != null ? `vs ${prevSov}% prev` : ''].filter(Boolean).join(' · ') || undefined },
+              { k: 'Mentions found', term: 'mention', v: `${foundCount}`, info: `of ${score.answered} answers`, d: foundDelta, suffix: '' },
               { k: 'Engines covered', term: 'engine', v: `${uniquePlats.length}`, info: `${queries.length || 0} queries` },
               { k: 'Positive sentiment', term: 'sentiment', v: posPct, suffix: '%', info: `${sentPos}↑ ${sentNeu}· ${sentNeg}↓` },
             ]} />
@@ -292,7 +295,7 @@ export default function ProofPage() {
                   <Card
                     title="Same query across engines"
                     lede="How every engine answered the same question."
-                    right={<Pill>{sameQuery.filter(r => r.mentioned).length}/{sameQuery.length} found</Pill>}
+                    right={<Pill>{sameQuery.filter(r => r.mentioned && !isFailedAnswer(r)).length}/{sameQuery.filter(r => !isFailedAnswer(r)).length} found</Pill>}
                     padding={false}
                   >
                     <ul className="eng-list">
@@ -343,9 +346,10 @@ export default function ProofPage() {
                     >
                       <ul className="eng-cov-list">
                         {Object.entries(platStats)
-                          .sort((a, b) => (b[1].found / b[1].total) - (a[1].found / a[1].total))
+                          .sort((a, b) => (b[1].total ? b[1].found / b[1].total : -1) - (a[1].total ? a[1].found / a[1].total : -1))
                           .map(([p, s]) => {
-                            const pct = s.total > 0 ? Math.round((s.found / s.total) * 100) : 0;
+                            const none = s.total === 0;
+                            const pct = none ? 0 : Math.round((s.found / s.total) * 100);
                             const tone = pct >= 70 ? 'pos' : pct >= 40 ? 'warn' : 'neg';
                             const barColor = pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warn)' : 'var(--danger)';
                             return (
@@ -353,8 +357,8 @@ export default function ProofPage() {
                                 <PlatformTile p={platformFor(p)} size={22} />
                                 <span className="eng-cov-name">{p}</span>
                                 <span className="eng-cov-bar"><i style={{ width: `${pct}%`, background: barColor }} /></span>
-                                <span className="mono eng-cov-pct">{pct}%</span>
-                                <Badge tone={tone}>{s.found}/{s.total}</Badge>
+                                <span className="mono eng-cov-pct">{none ? 'No answers' : `${pct}%`}</span>
+                                <Badge tone={none ? 'warn' : tone}>{s.found}/{s.total}</Badge>
                               </li>
                             );
                           })}
@@ -374,8 +378,8 @@ export default function ProofPage() {
                     <ul className="q-cov-list">
                       {grouped.order.map(q => {
                         const res = grouped.map[q];
-                        const qF = res.filter(r => r.mentioned).length;
-                        const qT = res.length;
+                        const qF = res.filter(r => r.mentioned && !isFailedAnswer(r)).length;
+                        const qT = res.filter(r => !isFailedAnswer(r)).length;
                         const pct = qT > 0 ? Math.round((qF / qT) * 100) : 0;
                         const tone = qF === 0 ? 'neg' : qF === qT ? 'pos' : 'warn';
                         const barColor = pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warn)' : 'var(--danger)';
@@ -386,7 +390,7 @@ export default function ProofPage() {
                             <div className="q-cov-head">
                               <span className="q-cov-q">&ldquo;{q}&rdquo;</span>
                               <Badge tone={tone}>{qF}/{qT} FOUND</Badge>
-                              <span className="mono q-cov-pct">{pct}%</span>
+                              <span className="mono q-cov-pct">{qT === 0 ? 'No answers' : `${pct}%`}</span>
                             </div>
                             <span className="q-cov-bar"><i style={{ width: `${pct}%`, background: barColor }} /></span>
                             <div className="q-cov-engines">
@@ -496,4 +500,11 @@ export default function ProofPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function ProofPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><ProofTab /></Suspense>;
+  return <ProofPageClassic />;
 }

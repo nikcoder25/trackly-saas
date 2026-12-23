@@ -6,6 +6,7 @@
  * the 1st) are emailed as a signed download link covering the last week
  * or the last month.
  */
+import { cleanLocationName } from './location-name';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
 import { pool } from '@/lib/db';
@@ -131,11 +132,11 @@ export async function buildReport(r: ReportRow, now = new Date()): Promise<Built
         ...data.kws.map((k) => {
           const byDay = new Map(k.checks.map((c) => [String(c.at).slice(0, 10), c.rank]));
           const ranked = k.checks.map((c) => c.rank).filter((x): x is number => x != null);
-          return [k.domain, k.keyword, k.location_name, k.device, k.group_name || '', k.starred ? 'yes' : '', rankText(last(k)?.rank), ranked.length ? Math.min(...ranked) : '-', last(k)?.url || '',
+          return [k.domain, k.keyword, cleanLocationName(k.location_name), k.device, k.group_name || '', k.starred ? 'yes' : '', rankText(last(k)?.rank), ranked.length ? Math.min(...ranked) : '-', last(k)?.url || '',
             ...(r.include_ai ? [AI_LABEL[data.ai.get(k.domain)?.get(k.keyword) || ''] || ''] : []), ...dates.map((d) => (byDay.has(d) ? rankText(byDay.get(d)) : ''))];
         })]
       : [['Website', 'Keyword', 'Location', 'Device', `Rank ${range.start}`, `Rank ${range.end}`, 'Change'],
-        ...data.kws.filter((k) => k.checks.length).map((k) => [k.domain, k.keyword, k.location_name, k.device, rankText(first(k)?.rank), rankText(last(k)?.rank), change(k)])];
+        ...data.kws.filter((k) => k.checks.length).map((k) => [k.domain, k.keyword, cleanLocationName(k.location_name), k.device, rankText(first(k)?.rank), rankText(last(k)?.rank), change(k)])];
     return { body: rows.map((x) => x.map(csvCell).join(',')).join('\n') + '\n', contentType: 'text/csv; charset=utf-8', filename: `${slug}.csv` };
   }
 

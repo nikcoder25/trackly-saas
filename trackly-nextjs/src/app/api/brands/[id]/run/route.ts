@@ -13,6 +13,7 @@ import { isSearchEnabled, getRunCacheMaxAgeSeconds } from '@/lib/response-cache'
 import { resolveSearchModelWithBudget } from '@/lib/search-budget';
 import { reconcileStaleRuns } from '@/lib/run-reconciler';
 import { computeSovFromResults } from '@/lib/run-sov';
+import { evaluateAiAlertsAfterScan } from '@/lib/ai-alerts';
 import { reportEngineOutages } from '@/lib/engine-outage';
 import { getAdminModel } from '@/lib/site-config';
 import { parseResponse, buildBrandMatcher, detectCompetitors, aggregateCompetitorCounts } from '@/lib/parser';
@@ -1330,11 +1331,11 @@ async function executeRunBackgroundInner(
       const platTotal = tasks.filter(t => t.plat === plat).length;
       const platMentions = platMentionCount[plat] || 0;
       const platErrors = allResults.filter((r: { platform: string; error?: boolean }) => r.platform === plat && r.error).length;
-      // All-answers SOV: failed answers count as not named, so an engine
-      // outage can never push the score up (see run-sov.computeSovFromResults).
+      // Shared rule (run-sov): named / answers that came back; failed
+      // answers are counted in `errors`, not in the score.
       platformStats[plat] = {
         queries: platTotal, mentions: platMentions,
-        sov: platTotal > 0 ? Math.round((platMentions / platTotal) * 100) : 0,
+        sov: computeSovFromResults(allResults.filter((r: { platform: string }) => r.platform === plat)),
         errors: platErrors,
       };
     }
@@ -1442,7 +1443,7 @@ async function executeRunBackgroundInner(
       brandData.runs.push({
         id: runId, date: new Date().toISOString().split('T')[0],
         time: new Date().toISOString(), durationMs,
-        sov: overallSov, totalQ, totalM,
+        sov: overallSov, totalQ, totalM, errorCount: totalErrors,
         platforms: platformStats, allResults: lightResults,
         queries: [...queries], activePlatforms: [...activePlatforms],
         citations: citationCounts, competitors: competitorCounts,
@@ -1532,6 +1533,9 @@ async function executeRunBackgroundInner(
     // account (credits, spending cap, dead key): say so instead of silently
     // scoring it as zero.
     await reportEngineOutages({ userId: brand.userId || userId, brandId, brandName: brand.name, runId, results: allResults });
+
+    // AI visibility alert rules the user turned on for this client.
+    await evaluateAiAlertsAfterScan({ brandId, runId });
 
     auditLog(userId, 'run_queries', 'brand', brandId, { runId, queries: totalQ, mentions: totalM, sov: overallSov }, '');
 

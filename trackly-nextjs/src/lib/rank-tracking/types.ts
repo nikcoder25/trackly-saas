@@ -1,5 +1,8 @@
 /** Shapes the rank tracking API returns. The pages import these. */
 import type { AiStatus } from './ai';
+import type { RankStats } from './stats';
+
+export type { RankStats };
 
 export type { AiStatus };
 export type ComparePeriod = 'last' | '7' | '30' | '90';
@@ -73,6 +76,8 @@ export interface KeywordDto {
   hasPrev: boolean;
   change: number;
   best: number | null;
+  /** Best rank before the latest check (null = none ranked before). */
+  bestBefore: number | null;
   url: string | null;
   locationName: string;
   locationCode: number | null;
@@ -88,12 +93,14 @@ export interface KeywordDto {
   error: string | null;
   /** Last 8 ranks, oldest first (null = not ranking). */
   spark: (number | null)[];
+  /** Not rechecked in time: `rank` is the last known rank from `checkedAt`, `change` is 0 (see stats.ts). */
+  stale: boolean;
 }
 
 export interface WebsiteDetail {
   website: { id: string; domain: string; createdAt: string };
   groups: { id: string; name: string; count: number }[];
-  stats: { up: number; down: number; top10: number; ranking: number; total: number; nextCheck: string | null };
+  stats: RankStats & { nextCheck: string | null };
   keywords: KeywordDto[];
   sov: number | null;
   comparison: RankComparison;
@@ -106,7 +113,7 @@ export interface MoverDto { keywordId: string; websiteId: string; keyword: strin
 
 export interface RankOverview {
   comparison: RankComparison;
-  stats: { up: number; down: number; upAvg: number; downAvg: number; top10: number; ranking: number; total: number; sov: number | null };
+  stats: { up: number; down: number; upAvg: number; downAvg: number; top10: number; ranking: number; total: number; top3: number; stale: number; notRanking: number; droppedOut: number; sov: number | null };
   gainers: MoverDto[];
   losers: MoverDto[];
   sites: { id: string; domain: string; keywords: number; city: string; change: number }[];
@@ -161,6 +168,8 @@ export interface RankSiteKeyword {
   depth: number;
   pending: boolean;
   error: string | null;
+  /** Not rechecked in time: `current` is the last known rank, `change` is 0. */
+  stale: boolean;
 }
 
 export interface RankSiteKeywords { site: RankSiteRow; groups: { id: string; name: string }[]; keywords: RankSiteKeyword[] }

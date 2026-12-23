@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { paLegacyRedirect } from '@/lib/prompts-answers';
+import { UI_FLAG_KEY } from '@/lib/ui-flag';
+import { appPagePath, RESUME_PATH, RESUME_TRIED_COOKIE } from '@/lib/session-resume';
 
 const authPaths = ['/login', '/signup', '/reset-password'];
 
@@ -9,6 +12,8 @@ const authPaths = ['/login', '/signup', '/reset-password'];
 const PROD = process.env.NODE_ENV === 'production';
 const ACCESS_COOKIE = PROD ? '__Host-livesov_token' : 'livesov_token';
 const LEGACY_ACCESS_COOKIE = 'livesov_token';
+const REFRESH_COOKIE = PROD ? '__Host-livesov_refresh' : 'livesov_refresh';
+const LEGACY_REFRESH_COOKIE = 'livesov_refresh';
 const CSRF_COOKIE = PROD ? '__Host-livesov_csrf' : 'livesov_csrf';
 
 // State-changing methods that need CSRF enforcement.
@@ -40,6 +45,8 @@ const CSRF_EXEMPT_PREFIXES = [
   // Authorization header and never reads cookies, so there is no session
   // for a cross-site request to ride. AI clients send no Origin header.
   '/api/mcp',
+  // REST API: the same key-in-header auth as the MCP server, no cookies.
+  '/api/v1/',
   // OAuth endpoints MCP clients call server-to-server (or from their own
   // origin): registration, token exchange and revocation authenticate with
   // codes/tokens in the body and never read cookies. /api/oauth/authorize
@@ -537,7 +544,10 @@ export async function middleware(request: NextRequest) {
   // there instead of dropping the user on the dashboard.
   if (authPaths.some((p) => pathname.startsWith(p)) && hasValidToken) {
     const back = request.nextUrl.searchParams.get('redirect') || '';
-    let target = back.startsWith('/oauth/authorize?') ? back : '/dashboard';
+    // A signed-in user who lands on /login?redirect=/dashboard/... (an old
+    // tab, a bookmark of the bounce) goes to the page that was asked for,
+    // query included, not to the Overview.
+    let target = back.startsWith('/oauth/authorize?') ? back : (appPagePath(back) || '/dashboard');
     // A /pricing CTA (/signup?plan=pro&billing=annual) from a signed-in user
     // goes straight to billing with the choice preselected.
     const planIntent = request.nextUrl.searchParams.get('plan') || '';
@@ -562,12 +572,43 @@ export async function middleware(request: NextRequest) {
 
   // If user is on any dashboard or onboarding page but not logged in, redirect to login
   if ((pathname.startsWith('/dashboard') || pathname.startsWith('/onboarding')) && !hasValidToken) {
-    const loginUrl = new URL('/login', request.url);
     const search = request.nextUrl.search;
-    loginUrl.searchParams.set('redirect', pathname + (search || ''));
+    const wanted = pathname + (search || '');
+    // The access token lives 15 minutes, the refresh token 7 days. A page
+    // load with no valid access token but a refresh cookie is a session that
+    // only needs a new access token (the user came back after a break, or
+    // opened a deep link in a new tab). Sending it to /login bounced signed-in
+    // users. The edge cannot rotate a refresh token, so hand the request to
+    // /api/auth/resume: it rotates on the server and returns here. A refresh
+    // token the server rejects comes back with RESUME_TRIED_COOKIE set, and
+    // then, like a request with no refresh cookie at all, it goes to /login.
+    const hasRefresh = !!(request.cookies.get(REFRESH_COOKIE)?.value || request.cookies.get(LEGACY_REFRESH_COOKIE)?.value);
+    const resumeTried = !!request.cookies.get(RESUME_TRIED_COOKIE)?.value;
+    if (hasRefresh && !resumeTried && (request.method === 'GET' || request.method === 'HEAD')) {
+      const resume = new URL(RESUME_PATH, request.url);
+      resume.searchParams.set('to', wanted);
+      const redirect = NextResponse.redirect(resume);
+      redirect.headers.set('Cache-Control', 'no-store');
+      applyCspHeaders(redirect, nonce, csp, requestId);
+      return redirect;
+    }
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('redirect', wanted);
     const redirect = NextResponse.redirect(loginUrl);
     applyCspHeaders(redirect, nonce, csp, requestId);
     return redirect;
+  }
+
+  // v3 merged six Prompts & answers tabs into four: old tab URLs go to the
+  // tab that replaced them, keeping ?brand= and every other parameter. The
+  // classic design keeps all six pages.
+  if (request.method === 'GET' && pathname.startsWith('/dashboard/')) {
+    const target = paLegacyRedirect(pathname, request.nextUrl.search, request.cookies.get(UI_FLAG_KEY)?.value);
+    if (target) {
+      const redirect = NextResponse.redirect(new URL(target, request.url), 307);
+      applyCspHeaders(redirect, nonce, csp, requestId);
+      return redirect;
+    }
   }
 
   const next = NextResponse.next({ request: { headers: requestHeaders } });

@@ -20,8 +20,11 @@ import { PRICING_PLANS } from '@/lib/constants';
  * Google rank tracking DID ship branded reports (agency name, logo, colours
  * and custom domain: src/lib/rank-tracking/reports.ts + clients.ts), so the
  * rank tracking surfaces and the exact rank tracking pricing copy below are
- * exempt. The AI visibility PDF (src/lib/pdf-report.ts) still has no branding
- * override, so any other white-label or logo claim still fails.
+ * exempt. The AI visibility PDF (src/lib/pdf-report.ts) still has no
+ * white-label option of its own, so any other white-label or logo claim
+ * still fails. The one exception is the v3 Reports page: its PDF now prints
+ * the agency logo saved in rank tracking branding (getBranding), and the page
+ * says "your logo" only when that logo is set.
  */
 
 /** Files that describe the rank tracking module, which ships branding, plus
@@ -37,6 +40,9 @@ const RANK_TRACKING_COPY = ["'White-label PDF reports'", "t: 'White-label report
 function isRankTrackingClaim(file: string, line: string): boolean {
   return RANK_TRACKING_FILE.test(file) || RANK_TRACKING_COPY.some((c) => line.includes(c));
 }
+
+/** The v3 Reports page: "your logo" only shows when a real logo is saved. */
+const REPORTS_LOGO_FILE = /components\/dashboard\/v3\/ReportsV3\.tsx$/;
 
 const SRC = join(process.cwd(), 'src');
 
@@ -77,7 +83,7 @@ describe('no unbacked white-label claims', () => {
       const body = stripComments(readFileSync(file, 'utf8'));
       for (const [i, line] of body.split('\n').entries()) {
         // "your logo" / "under your own brand" - the same promise, reworded.
-        if (/your (own )?logo|under your (own )?brand\b/i.test(line) && !isRankTrackingClaim(file, line)) {
+        if (/your (own )?logo|under your (own )?brand\b/i.test(line) && !isRankTrackingClaim(file, line) && !REPORTS_LOGO_FILE.test(file)) {
           offenders.push(`${file.replace(process.cwd() + '/', '')}:${i + 1}: ${line.trim().slice(0, 100)}`);
         }
       }

@@ -30,25 +30,28 @@ export const TOOLS: ToolDef<McpContext>[] = [
     annotations: { readOnlyHint: true, openWorldHint: false },
     async handler(_args, ctx) {
       const brands = (await allBrands(ctx)).map(brandBrief);
-      const lines = brands.map(b => `- ${b.name} (id ${b.id})${b.location ? `, ${b.location}` : ''}: ${b.sov == null ? 'not scanned yet' : `SOV ${b.sov}%, last scan ${b.lastScanAt}`}${b.locked ? ' [locked by plan]' : ''}${b.shared ? ' [shared with you]' : ''}`);
+      const lines = brands.map(b => `- ${b.name} (id ${b.id})${b.location ? `, ${b.location}` : ''}: ${!b.lastScanAt ? 'not scanned yet' : b.sov == null ? `no answers in last scan (${b.lastScanAt})` : `SOV ${b.sov}%, last scan ${b.lastScanAt}`}${b.locked ? ' [locked by plan]' : ''}${b.shared ? ' [shared with you]' : ''}`);
       return textResult(brands.length ? `${brands.length} brand(s):\n${lines.join('\n')}` : 'No brands yet.', { brands });
     },
   },
   {
     name: 'get_visibility',
     title: 'Get AI visibility',
-    description: 'Headline AI visibility for a brand from its latest scan: share of voice (percent of AI answers naming the brand), change since the previous scan, per-engine scores, tone, goal progress and recent history.',
+    description: 'Headline AI visibility for a brand from its latest scan: share of voice (percent of the AI answers that came back that name the brand; failed answers are not counted and are reported separately), change since the previous scan, per-engine scores, tone, goal progress and recent history.',
     inputSchema: { type: 'object', properties: { brand_id: BRAND_ID }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
     async handler(args, ctx) {
       const brand = await loadBrand(ctx, args.brand_id);
       const s = visibilitySummary(brand);
       if (!s.scanned) return textResult(NOT_SCANNED(s.brand), s);
-      const eng = s.engines.map(e => `${e.engine} ${pct(e.sov)} (${signed(e.change)})`).join(', ');
+      const eng = s.engines.map(e => e.sov == null ? `${e.engine} no answers in last scan` : `${e.engine} ${pct(e.sov)} (${signed(e.change)})`).join(', ');
+      const head = s.shareOfVoice == null
+        ? `${s.brand}: no answers in this scan (${s.failedAnswers} answers failed and are not counted). `
+        : `${s.brand}: share of voice ${s.shareOfVoice}% (${signed(s.changeSinceLastScan)}), named in ${s.answersNamingBrand} of ${s.answersTotal} answers${s.failedNote ? `; ${s.failedNote}` : ''}. `;
       return textResult(
-        `${s.brand}: share of voice ${s.shareOfVoice}% (${signed(s.changeSinceLastScan)}), named in ${s.answersNamingBrand} of ${s.answersTotal} answers. ` +
+        head +
         `By engine: ${eng || 'none'}. Positive tone: ${pct(s.positiveTonePercent)}.` +
-        (s.goal ? ` Goal ${s.goal}%: ${s.pointsToGoal ? `${pts(s.pointsToGoal)} to go` : 'reached'}.` : '') +
+        (s.goal && s.shareOfVoice != null ? ` Goal ${s.goal}%: ${s.pointsToGoal ? `${pts(s.pointsToGoal)} to go` : 'reached'}.` : '') +
         ` Last scan ${s.lastScanAt}.`,
         s,
       );

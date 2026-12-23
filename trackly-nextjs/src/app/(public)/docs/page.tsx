@@ -68,7 +68,7 @@ const DOC_SECTIONS: DocSection[] = [
       { title: 'WordPress plugin', description: 'Install the Connector and apply approved fixes to your site automatically.', href: '/integrations/wordpress' },
       { title: 'Slack', description: 'Send Fix Engine updates to a channel with an incoming webhook.', href: '/integrations/slack' },
       { title: 'Zapier', description: 'Route the same webhook into a Catch Hook and on to 5,000+ apps.', href: '/integrations/zapier' },
-      { title: 'API & data access', description: 'Webhooks, JSON and CSV exports, Sheets - and where the REST API stands.', href: '/integrations/api' },
+      { title: 'API & data access', description: 'REST API, MCP server, webhooks, JSON and CSV exports, and Sheets.', href: '/integrations/api' },
     ],
   },
   {

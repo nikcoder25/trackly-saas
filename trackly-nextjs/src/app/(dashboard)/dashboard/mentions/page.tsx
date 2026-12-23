@@ -1,5 +1,9 @@
 'use client';
+import { Suspense } from 'react';
+import { useUiFlag } from '@/contexts/UiFlagContext';
+import AnswersTab from '@/components/dashboard/v3/pa/AnswersTab';
 
+import { scoreAnswers, isFailedAnswer, failedAnswersNote, formatScore } from '@/lib/run-sov';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { renderInlineMarkdown, sanitizeHtml } from '@/lib/sanitize';
 import { getPlanPlatforms } from '@/lib/constants';
@@ -28,7 +32,7 @@ function platformFor(name: string): Platform {
     || { id: lc || 'unknown', name: name || 'Unknown', short: (name || '?').slice(0, 3).toUpperCase(), sov: 0, delta: 0, ok: true, ms: 0 };
 }
 
-export default function MentionsPage() {
+function MentionsPageClassic() {
   const { user } = useAuth();
   const planPlatforms = getPlanPlatforms(user?.plan || 'free');
   const { brand: rawBrand, loading } = useBrandData({ fullData: true });
@@ -93,7 +97,7 @@ export default function MentionsPage() {
 
   const platformCounts = useMemo(() => {
     const pc: Record<string, { t: number; f: number }> = {};
-    all.forEach(r => { if (!pc[r.platform]) pc[r.platform] = { t: 0, f: 0 }; pc[r.platform].t++; if (r.mentioned) pc[r.platform].f++; });
+    all.forEach(r => { if (!pc[r.platform]) pc[r.platform] = { t: 0, f: 0 }; if (isFailedAnswer(r)) return; pc[r.platform].t++; if (r.mentioned) pc[r.platform].f++; });
     return pc;
   }, [all]);
 
@@ -131,11 +135,11 @@ export default function MentionsPage() {
 
   // Stats based on filtered results so they update when filters change
   const statsSource = platformFilter !== 'all' || filter !== 'all' || promptType !== 'all' || searchQuery.trim() ? filtered : all;
-  const ok = statsSource.filter(r => !r.error);
-  const found = statsSource.filter(r => r.mentioned);
-  const rec = statsSource.filter(r => r.recommended);
-  // Out of every answer (failed ones count as not named), same as the overall score.
-  const sovPct = statsSource.length ? Math.round(found.length / statsSource.length * 100) : 0;
+  const ok = statsSource.filter(r => !isFailedAnswer(r));
+  const rec = ok.filter(r => r.recommended);
+  // Shared score rule (run-sov): named / answers that came back.
+  const score = scoreAnswers(statsSource);
+  const failedNote = failedAnswersNote(score);
   const recPct = ok.length ? Math.round(rec.length / ok.length * 100) : 0;
 
   const effectivePerPage = perPage === 0 ? filtered.length : perPage;
@@ -296,8 +300,8 @@ export default function MentionsPage() {
         ) : (
           <>
             <KPIRail items={[
-              { k: 'Mention rate', term: 'mention', v: `${sovPct}%`, info: 'excludes errored queries' },
-              { k: 'Found / total', v: `${found.length}/${statsSource.length}` },
+              { k: 'Mention rate', term: 'mention', v: formatScore(score), info: failedNote ? `excludes errored queries: ${failedNote}` : 'excludes errored queries' },
+              { k: 'Found / answered', v: `${score.found}/${score.answered}` },
               { k: 'Platforms', v: Object.keys(platformCounts).length },
               { k: 'Recommended', v: `${recPct}%` },
             ]} />
@@ -467,4 +471,11 @@ export default function MentionsPage() {
       </div>
     </div>
   );
+}
+
+/** v3 shows the redesigned tab; classic keeps the page above unchanged. */
+export default function MentionsPage() {
+  const { isV3 } = useUiFlag();
+  if (isV3) return <Suspense fallback={null}><AnswersTab /></Suspense>;
+  return <MentionsPageClassic />;
 }
