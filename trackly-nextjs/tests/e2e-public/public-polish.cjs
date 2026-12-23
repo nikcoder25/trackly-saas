@@ -188,7 +188,13 @@ function measure({ OLD_SHOT, NEW_SHOT }) {
     }),
     footer: footer ? {
       hidden: [...footer.querySelectorAll('a[href]')].filter((a) => !visible(a)).map((a) => a.getAttribute('href')),
-      colHeights: cols.map((c) => Math.round(c.getBoundingClientRect().height)),
+      // Height of each column's own content (top of the column to the bottom
+      // of its last link). The grid stretches the boxes to one height, so the
+      // box height would always look balanced.
+      colHeights: cols.map((c) => {
+        const links = [...c.querySelectorAll('a[href]')];
+        return Math.round(Math.max(...links.map((a) => a.getBoundingClientRect().bottom)) - c.getBoundingClientRect().top);
+      }),
       colTops: cols.map((c) => Math.round(c.getBoundingClientRect().top + window.scrollY)),
       newsletter: !!footer.querySelector('.ls-ft-news form input[type="email"]'),
       status: text(footer.querySelector('.ls-ft-status') || document.createElement('i')),
