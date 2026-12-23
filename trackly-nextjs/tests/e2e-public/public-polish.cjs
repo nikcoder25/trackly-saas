@@ -68,6 +68,15 @@ let passes = 0;
 const check = (ok, msg) => { if (ok) passes++; else { failures.push(msg); console.log('  FAIL', msg); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const linkKey = (l) => `${l.href} | ${l.text}`;
+// Link text that changed letter case only (sentence case pass, see
+// copy-polish.cjs). Main's text on the left, same words.
+const LINK_TEXT_SWAPS = {
+  '/partners': [['Apply to Partner Program', 'Apply to partner program'], ['Apply Now', 'Apply now']],
+};
+const swapText = (p) => (l) => {
+  const hit = (LINK_TEXT_SWAPS[p] || []).find(([a]) => a === l.text);
+  return hit ? { ...l, text: hit[1] } : l;
+};
 
 /* Source check: no public page, shared public component or public file
    names the old picture. */
@@ -105,7 +114,7 @@ async function seoCheck(browser, pages) {
     const ld = (list) => list.map((s) => JSON.parse(s, (k, v) => (typeof v === 'string' ? decode(v) : v)));
     const wasLd = was.jsonLd.map((s) => LD_SWAPS.reduce((t, [a, b]) => t.split(a).join(b), s));
     check(same(ld(now.jsonLd), ld(wasLd)), `${p} structured data changed`);
-    check(same(now.body.map(linkKey), was.body.map(linkKey).map(decode)), `${p} body links changed (${was.body.length} on main, ${now.body.length} now)`);
+    check(same(now.body.map(linkKey), was.body.map(swapText(p)).map(linkKey).map(decode)), `${p} body links changed (${was.body.length} on main, ${now.body.length} now)`);
     // Footer: same links as main, by count and by href + text. Order may differ.
     check(now.footer.length === was.footer.length, `${p} footer has ${now.footer.length} links, main has ${was.footer.length}`);
     const a = now.footer.map(linkKey).sort();

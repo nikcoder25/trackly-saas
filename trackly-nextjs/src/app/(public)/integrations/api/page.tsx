@@ -178,7 +178,7 @@ export default function ApiIntegrationPage() {
       <Section pad="72px 24px">
         <SectionHeader
           label="In development"
-          title="Not shipped — do not plan against these"
+          title="Not shipped: do not plan against these"
           subtitle="Listed so you know what is coming, and so nobody builds against something that does not exist yet."
         />
         <FeatureGrid items={planned} columns={3} />
@@ -228,7 +228,7 @@ export default function ApiIntegrationPage() {
           <h2>Bring your own keys</h2>
           <p>
             Enterprise and regulated customers often need every AI API call attributed to their own
-            org account — for compliance, cost transparency, or a negotiated rate limit. Agency-plan
+            org account, for compliance, cost transparency, or a negotiated rate limit. Agency-plan
             tenants can supply their own keys for any combination of OpenAI, Anthropic, Google,
             Perplexity, and xAI. These are your LLM provider keys, separate from Livesov API keys.
           </p>
