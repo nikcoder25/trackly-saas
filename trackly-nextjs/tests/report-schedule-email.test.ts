@@ -38,6 +38,7 @@ vi.mock('../src/lib/client-report-data', () => ({
   fixesDone: vi.fn(async () => []),
   agencyBranding: vi.fn(async () => ({ agencyName: 'Growth Atlas', logoUrl: '', logoSrc: '' })),
   logoDataUri: vi.fn(async () => ''),
+  progressFor: vi.fn(async (b: { id: string }) => ({ state: 'pending', forBrand: b.id })),
   comparisonFor: vi.fn(() => ({ now: { sov: 50, at: '2026-12-21T10:00:00Z', answered: 2, named: 1, failed: 0 }, then: null })),
 }));
 
@@ -75,7 +76,9 @@ describe('runDueReportSchedules', () => {
     const a = recorded.find(x => x[0] === 'brand_a')!;
     expect(a[3]).toBe('Platinum HVAC LLC AI visibility report');
     expect(a[6]).toEqual({ sov: 50, auto: true });
-    expect(pdfOpts[0]).toMatchObject({ sections: ['score', 'rivals'], rangeDays: 7, agency: { name: 'Growth Atlas', logo: '' } });
+    // "Progress since the start" is in a scheduled report too, also for a
+    // row saved before it existed, and it holds this client's progress only.
+    expect(pdfOpts[0]).toMatchObject({ sections: ['score', 'progress', 'rivals'], rangeDays: 7, agency: { name: 'Growth Atlas', logo: '' }, progress: { forBrand: 'brand_a' } });
   });
 
   it('the email names the agency and says how long the link works', () => {

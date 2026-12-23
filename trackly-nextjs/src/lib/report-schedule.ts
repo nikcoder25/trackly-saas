@@ -16,8 +16,8 @@ import { getEffectivePlan } from './constants';
 import { generateReport, reportFilename } from './pdf-report';
 import { ensureReportSchema, recordReport, markScheduleRun, listHistory } from './report-builder';
 import { enqueueEmail } from './email';
-import { parseSections, pdfFilename, reportTitle, shortDate } from './client-report';
-import { agencyBranding, comparisonFor, fixesDone, logoDataUri, savedQuotes } from './client-report-data';
+import { pdfFilename, reportTitle, shortDate, storedSections } from './client-report';
+import { agencyBranding, comparisonFor, fixesDone, logoDataUri, progressFor, savedQuotes } from './client-report-data';
 import { signHistoryLink } from './report-link';
 import type { ReportOptions } from './report/ai-visibility-data';
 
@@ -86,7 +86,8 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
       const opts: ReportOptions = {};
       let agencyName = '';
       if (v3) {
-        const sections = parseSections(row.sections as string[]);
+        // Progress is in unless it was turned off (also for rows saved before it existed).
+        const sections = storedSections(row.sections);
         const [history, quotes, fixes, branding] = await Promise.all([
           listHistory(brandId), savedQuotes(brandId), fixesDone(brandId, frequency === 'weekly' ? 7 : 30), agencyBranding(row.user_id as string),
         ]);
@@ -96,6 +97,11 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
           agency: { name: branding.agencyName, logo: await logoDataUri(branding.logoUrl) },
         });
         agencyName = branding.agencyName;
+        if (sections.includes('progress')) {
+          try { opts.progress = await progressFor(brand); } catch (pe) {
+            logger.error('cron.reports.progress_failed', { error: (pe as Error).message, brand_id: brandId });
+          }
+        }
       }
       const buffer = await generateReport(brand, opts);
       const filename = v3 ? pdfFilename(data.name, 'standard') : reportFilename(data.name);
@@ -116,7 +122,7 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
       generated++;
     } catch (e) {
       failed++;
-      logger.error('cron.reports.schedule_generate_failed', { error: (e as Error).message, brand_id: row.brand_id });
+      logger.error('cron.reports.schedule_generate_failed', { error: (e as Error).message, stack: (e as Error).stack, brand_id: row.brand_id });
     }
   }
 

@@ -72,6 +72,10 @@ export async function ensureReportSchema(): Promise<void> {
   // existing rows keep their values (no recipients: nothing is emailed).
   await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS recipients TEXT[] NOT NULL DEFAULT '{}'`);
   await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS sections TEXT[]`);
+  // Progress report: the start date the user set for this client. One new
+  // nullable column with no default: no existing row is rewritten, and NULL
+  // means "count from the first stored scan".
+  await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS progress_start DATE`);
   schemaEnsured = true;
 }
 
@@ -110,6 +114,26 @@ export async function setSchedule(brandId: string, frequency: ReportFrequency, e
        sections = CASE WHEN $5::boolean THEN $4::text[] ELSE report_schedules.sections END,
        updated_at = NOW()`,
     [brandId, frequency, extra.recipients ?? null, extra.sections ?? null, extra.sections !== undefined]
+  );
+}
+
+/** The progress start date saved for this client ('YYYY-MM-DD'), or null: count from the first scan. */
+export async function getProgressStart(brandId: string): Promise<string | null> {
+  const res = await pool.query(`SELECT to_char(progress_start, 'YYYY-MM-DD') AS d FROM report_schedules WHERE brand_id = $1`, [brandId]);
+  return (res.rows[0]?.d as string | null) || null;
+}
+
+/**
+ * Save or clear (null) one client's progress start date. A client with no
+ * schedule row gets one with the schedule off; an existing row keeps its
+ * frequency, recipients and sections.
+ */
+export async function setProgressStart(brandId: string, date: string | null): Promise<void> {
+  await pool.query(
+    `INSERT INTO report_schedules (brand_id, frequency, progress_start, updated_at)
+     VALUES ($1, 'off', $2::date, NOW())
+     ON CONFLICT (brand_id) DO UPDATE SET progress_start = EXCLUDED.progress_start, updated_at = NOW()`,
+    [brandId, date],
   );
 }
 

@@ -110,7 +110,7 @@ export function scoreRun(run: StoredRun | RunSovCandidate | null | undefined): S
 /** Score one engine in one stored scan, same rule. */
 export function scoreEngine(run: StoredRun | null | undefined, engine: string): ScanScore {
   if (!run) return mk(0, 0, 0);
-  const rows = Array.isArray(run.allResults) ? run.allResults.filter(r => (r as { platform?: string }).platform === engine) : [];
+  const rows = Array.isArray(run.allResults) ? run.allResults.filter(r => !!r && (r as { platform?: string }).platform === engine) : [];
   if (rows.length > 0) return scoreAnswers(rows);
   const p = run.platforms && typeof run.platforms === 'object' ? run.platforms[engine] : undefined;
   if (p && typeof p === 'object') {

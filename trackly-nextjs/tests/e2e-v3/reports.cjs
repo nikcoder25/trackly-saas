@@ -15,13 +15,20 @@
  * stored and the nudge from the real dates, Delete asks to confirm, the rank
  * link keeps ?brand=, no em dashes, and switching the client in the sidebar
  * swaps everything. Never a scan: every other write is blocked.
- * It seeds its own report rows into the local DB and removes them at the end.
+ * "Progress since you started": the card under the hero reads the same
+ * numbers as the API for three seeded clients (seed-reports.cjs): scans from
+ * Sep 20 to Dec 22 (baseline 28%, then 28, 31, 35, 46), one scan only (the
+ * calm "Baseline is being set" state, and a real PDF for a name with ' and &),
+ * and no scan (the button is off and says why). The start date is saved for
+ * the seeded client only and put back.
+ * It seeds its own report rows and clients into the local DB and removes them at the end.
  * Env: BASE (default http://localhost:3000), DATABASE_URL (local seed), SHOTS.
  */
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { Client } = require('pg');
+const { seedReportClients, removeReportClients, REPORT_CLIENT_IDS } = require('./seed-reports.cjs');
 
 const BASE = process.env.BASE || 'http://localhost:3000';
 const SHOTS = process.env.SHOTS || '';
@@ -35,6 +42,10 @@ const VIEWPORTS = [
 const A = 'seed_brand_1';
 const ID = (k) => `e2e00000-0000-4000-8000-0000000000${k}`;
 const B = 'seed_brand_2';
+const THIN = 'seed_rep_thin';
+const PROG = 'seed_rep_progress';
+const EMPTY = 'seed_rep_empty';
+const PLAIN_FAIL = 'The report could not be made: the PDF maker did not start on our server. Your data is fine. Try again in a minute.';
 const DAY = 86_400_000;
 const START = new Date();
 const SEED = {
@@ -106,13 +117,14 @@ async function cleanUp() {
   await db(async (c) => {
     await c.query('DELETE FROM report_history WHERE id = ANY($1)', [Object.values(SEED).map(r => r.id)]);
     // The one real PDF this suite makes is recorded to Past reports: remove it.
-    await c.query('DELETE FROM report_history WHERE brand_id = ANY($1) AND created_at >= $2', [[A, B], START]);
+    await c.query('DELETE FROM report_history WHERE brand_id = ANY($1) AND created_at >= $2', [[A, B, ...REPORT_CLIENT_IDS], START]);
     await c.query('DELETE FROM report_items WHERE id = ANY($1)', [[QUOTE.id, QUOTE_CUT.id]]);
   });
+  await removeReportClients();
 }
 
 let storageState = null;
-async function open(browser, vp, brand = A) {
+async function open(browser, vp, brand = A, opts = {}) {
   const ctx = await browser.newContext({ viewport: vp, storageState: storageState || undefined, acceptDownloads: true });
   await ctx.addInitScript(() => { try { localStorage.setItem('cookie-consent', 'accepted'); } catch { /* */ } });
   await ctx.addCookies([{ name: 'lvx_ui', value: 'v3', url: BASE }]);
@@ -125,6 +137,7 @@ async function open(browser, vp, brand = A) {
     if (/\/api\/auth\//.test(url)) return route.continue();
     // The download requests are answered here: the test reads what was asked.
     if (/\/report\/pdf/.test(url)) {
+      if (opts.failPdf) { seen.pdf.push(url); return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: PLAIN_FAIL, reason: 'launch' }) }); }
       if (m === 'POST') seen.posts.push({ url, body: req.postDataJSON() }); else seen.pdf.push(url);
       return route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment; filename="e2e.pdf"' }, body: '%PDF-1.4 e2e' });
     }
@@ -135,6 +148,8 @@ async function open(browser, vp, brand = A) {
       const brandId = url.match(/\/brands\/([^/]+)\//)[1];
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ brandId, frequency: body.frequency, recipients: body.recipients, sections: body.sections, lastRunAt: null }) });
     }
+    // The start date is saved for this suite's own seeded client only.
+    if (m === 'PUT' && url.includes(`/brands/${PROG}/report/progress`)) { seen.puts.push({ url, body: req.postDataJSON() }); return route.continue(); }
     // Deleting is allowed only for this suite's own seeded rows.
     if (m === 'DELETE' && /\/report\/history\?id=e2e00000-/.test(url)) { seen.deletes.push(url); return route.continue(); }
     if (m === 'GET') return route.continue();
@@ -163,6 +178,7 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
   // The page route creates the report tables on first call.
   { const { ctx } = await open(browser, VIEWPORTS[0]); await ctx.close(); }
   await seedRows();
+  await seedReportClients();
 
   for (const vp of VIEWPORTS) {
     const tag = `[${vp.width}]`;
@@ -186,6 +202,28 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       const ys = await page.evaluate(() => ['.v3-rep-hero', '[data-testid="sections"]', '[data-testid="schedule"]', '[data-testid="past"]']
         .map(s => document.querySelector(s).getBoundingClientRect().top));
       expect(ys[0] < ys[1] && ys[1] <= ys[2] && ys[2] < ys[3], `order ${ys}`);
+    });
+
+    await check(`${tag} progress card sits under the hero and reads the API`, async () => {
+      const ys = await page.evaluate(() => ['.v3-rep-hero', '[data-testid="progress"]', '[data-testid="sections"]'].map(s => document.querySelector(s).getBoundingClientRect().top));
+      expect(ys[0] < ys[1] && ys[1] < ys[2], `order ${ys}`);
+      expect((await page.locator('[data-testid="progress"] h2').innerText()).trim() === 'Progress since you started', 'card title');
+      expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === rep.progress.headline, `line vs ${rep.progress.headline}`);
+      expect((await page.locator('[data-testid="progress"]').getAttribute('data-state')) === rep.progress.state, 'state');
+      expect(/ of 7 sections$/.test((await page.locator('[data-testid="preview-count"]').innerText()).trim()), 'not counted in N of 7');
+    });
+
+    await check(`${tag} "Progress since the start" is on by default and its toggle reaches the download`, async () => {
+      const sw = page.locator('[role="switch"][data-section="Progress since the start"]');
+      expect((await sw.getAttribute('aria-checked')) === 'true', 'off by default');
+      await page.locator('.v3-rep-main').click();
+      await page.waitForTimeout(500);
+      expect(sectionsOf(seen.pdf.at(-1)).includes('progress'), `sections ${sectionsOf(seen.pdf.at(-1))}`);
+      await sw.click();
+      await page.locator('.v3-rep-main').click();
+      await page.waitForTimeout(500);
+      expect(!sectionsOf(seen.pdf.at(-1)).includes('progress'), 'still asked for');
+      await sw.click();
     });
 
     await check(`${tag} hero line and preview from stored answers`, async () => {
@@ -385,6 +423,115 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
     await ctx.close();
   }
 
+  // ─── Progress since you started: three seeded clients ───
+  for (const vp of VIEWPORTS) {
+    const tag = `[${vp.width}]`;
+    {
+      const { ctx, page, seen } = await open(browser, vp, PROG);
+      const rep = await api(page, PROG);
+      const p = rep.progress;
+      await shot(page, `reports-progress-${vp.width}.png`);
+      if (SHOTS) await page.locator('[data-testid="progress"]').screenshot({ path: path.join(SHOTS, `progress-card-${vp.width}.png`) });
+      await check(`${tag} progress: the seeded example, baseline 28 then 28, 31, 35, 46`, async () => {
+        expect(p.state === 'ready', `state ${p.state}`);
+        expect(p.headline === 'Named in 46% of answers, up 18 points from the 28% baseline', p.headline);
+        expect(p.baseline.sov === 28 && p.baseline.scans === 3 && /^Sep 20(, \d{4})? to Sep 26(, \d{4})?$/.test(p.baseline.dates), JSON.stringify(p.baseline));
+        expect(JSON.stringify(p.periods.slice(1, 5).map(x => [x.n, x.sov, x.scans, x.change])) === '[[1,28,7,0],[2,31,4,3],[3,35,5,7],[4,46,1,18]]', JSON.stringify(p.periods.map(x => [x.n, x.sov, x.scans, x.change])));
+        expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === p.headline, 'headline on page');
+      });
+      await check(`${tag} progress: one bar and one table row per period, newest last, same numbers`, async () => {
+        const bars = await page.locator('[data-testid="progress-bars"] .v3-rep-pbar').allInnerTexts();
+        expect(bars.length === p.periods.length, `bars ${bars.length} vs ${p.periods.length}`);
+        const heads = await page.locator('[data-testid="progress-table"] thead th').allInnerTexts();
+        expect(JSON.stringify(heads.map(h => h.trim())) === '["Period","Dates","Named in answers","Change vs baseline","Scans"]', `heads ${heads}`);
+        const rows = await page.locator('[data-testid="progress-table"] tbody tr').evaluateAll(trs => trs.map(t => [...t.children].map(c => c.textContent.trim())));
+        expect(rows.length === p.periods.length, 'rows');
+        p.periods.forEach((x, i) => {
+          expect(bars[i].startsWith(x.label) && bars[i].includes(x.sov == null ? 'No scans' : `${x.sov}%`), `bar ${i}: ${bars[i]}`);
+          const r = rows[i];
+          expect(r[0].startsWith(x.label) && r[1] === x.dates && r[2] === (x.sov == null ? 'No scans' : `${x.sov}%`) && r[4] === String(x.scans), `row ${i}: ${r} vs ${JSON.stringify(x)}`);
+          const ch = x.kind === 'baseline' ? 'Baseline' : x.change == null ? (x.sov == null ? 'No scans' : 'No baseline') : x.change === 0 ? 'No change' : `${x.change > 0 ? '+' : '-'}${Math.abs(x.change)} point${Math.abs(x.change) === 1 ? '' : 's'}`;
+          expect(r[3] === ch, `change ${i}: ${r[3]} vs ${ch}`);
+        });
+        expect(rows[0][0].startsWith('Baseline') && /so far/.test(rows.at(-1)[0]) === p.periods.at(-1).open, 'order');
+        expect(rows.every(r => /^[A-Z][a-z]{2} \d{1,2}/.test(r[1])), 'date format');
+      });
+      await check(`${tag} progress: details open, one primary button, no overflow, no em dashes`, async () => {
+        await page.locator('[data-testid="progress"] button', { hasText: 'Show engines, prompts and rivals' }).click();
+        const det = await page.locator('[data-testid="progress-details"]').innerText();
+        const last = p.periods.filter(x => x.sov != null).at(-1);
+        expect(last.engines.every(e => det.includes(`${e.engine} ${e.sov}%`)), 'engines');
+        expect(det.includes(`Prompts won: ${last.promptsWon.won} of ${last.promptsWon.of}`) && det.includes(`Rivals' share of mentions: ${last.rivalShare}%`), `details ${det.slice(-300)}`);
+        await noOverflow(page);
+        expect((await page.locator('.v3-main .v3-btn-primary:visible').count()) === 1, 'primary buttons');
+        expect(!(await page.locator('.v3-main').innerText()).includes('\u2014'), 'em dash');
+      });
+      await check(`${tag} progress: change start date saves one setting for this client, and goes back`, async () => {
+        const before = await db(c => c.query('SELECT md5(data::text) AS h FROM brands WHERE id = $1', [PROG]));
+        const year = p.startDate.slice(0, 4);
+        await page.locator('[data-testid="progress-start"] button', { hasText: 'Change start date' }).click();
+        await noOverflow(page);
+        await page.locator('[data-testid="progress-start"] input[type="date"]').fill(`${year}-10-20`);
+        expect(seen.puts.length === 0, 'saved before Save');
+        await page.locator('[data-testid="progress-start"] button', { hasText: 'Save start date' }).click();
+        await page.waitForFunction(() => /the start date you set/.test(document.querySelector('[data-testid="progress-start"]').textContent), null, { timeout: 15000 });
+        const put = seen.puts.at(-1);
+        expect(put.url.includes(`/brands/${PROG}/report/progress`) && put.body.start === `${year}-10-20`, JSON.stringify(put));
+        const now = (await api(page, PROG)).progress;
+        expect(now.startSource === 'custom' && now.baseline.sov === 30 && now.baseline.scans === 1 && /^Oct 20/.test(now.baseline.dates), JSON.stringify(now.baseline));
+        expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === now.headline, 'headline after save');
+        const row = await db(c => c.query(`SELECT to_char(progress_start, 'YYYY-MM-DD') AS d, frequency FROM report_schedules WHERE brand_id = $1`, [PROG]));
+        expect(row.rows[0].d === `${year}-10-20` && row.rows[0].frequency === 'off', JSON.stringify(row.rows));
+        const other = await db(c => c.query('SELECT brand_id FROM report_schedules WHERE progress_start IS NOT NULL AND brand_id <> $1', [PROG]));
+        expect(other.rows.length === 0, 'another client got a start date');
+        await page.locator('[data-testid="progress-start"] button', { hasText: 'Change start date' }).click();
+        await page.locator('[data-testid="progress-start"] button', { hasText: 'Use the first scan' }).click();
+        await page.waitForFunction(() => /the first stored scan/.test(document.querySelector('[data-testid="progress-start"]').textContent), null, { timeout: 15000 });
+        expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === p.headline, 'headline back');
+        const after = await db(c => c.query('SELECT md5(data::text) AS h FROM brands WHERE id = $1', [PROG]));
+        expect(after.rows[0].h === before.rows[0].h, 'stored scans changed');
+      });
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(browser, vp, THIN);
+      const rep = await api(page, THIN);
+      await shot(page, `reports-thin-${vp.width}.png`);
+      await check(`${tag} one scan: calm "Baseline is being set" with the date, no bars, button on`, async () => {
+        expect((await page.locator('[data-testid="client-chip"]').innerText()).trim().endsWith("John's Plumbing & Rooter"), 'chip');
+        expect(rep.progress.state === 'pending', rep.progress.state);
+        const line = (await page.locator('[data-testid="progress-line"]').innerText()).trim();
+        expect(/^Baseline is being set\. Your first monthly comparison is ready on [A-Z][a-z]{2} \d{1,2}(, \d{4})?\.$/.test(line) && line === rep.progress.headline, line);
+        expect((await page.locator('[data-testid="progress-bars"]').count()) === 0 && (await page.locator('[data-testid="progress-table"]').count()) === 0, 'bars shown without a comparison');
+        expect(!(await page.locator('.v3-rep-main').isDisabled()), 'download off');
+        expect((await page.locator('[data-testid="hero-line"]').innerText()).includes('22%'), 'hero');
+        await noOverflow(page);
+      });
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await open(browser, vp, EMPTY);
+      await check(`${tag} no scan: the button is off and says why`, async () => {
+        expect(await page.locator('.v3-rep-main').isDisabled(), 'download on');
+        expect((await page.locator('[data-testid="download-why"]').innerText()).trim() === 'Download turns on after the first scan. There is nothing to report yet.', 'reason');
+        expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === 'No scans yet. The baseline starts with the first scan.', 'progress line');
+        await noOverflow(page);
+      });
+      await ctx.close();
+    }
+  }
+
+  // A failed PDF says what went wrong in plain words.
+  {
+    const { ctx, page } = await open(browser, VIEWPORTS[0], THIN, { failPdf: true });
+    await check('[1440] a failed download shows the plain-words reason from the server', async () => {
+      await page.locator('.v3-rep-main').click();
+      await page.waitForFunction((t) => document.body.innerText.includes(t), PLAIN_FAIL, { timeout: 10000 });
+      expect(!(await page.locator('body').innerText()).includes('Failed to generate PDF report'), 'old toast');
+    });
+    await ctx.close();
+  }
+
   // One real PDF from the server (local Chrome), to check what the client gets.
   {
     const ctx = await browser.newContext({ storageState });
@@ -398,6 +545,32 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       const rep = await api(page, A);
       expect(rep.history[0].title === 'Cool Breeze HVAC AI visibility report' && !rep.history[0].title.includes('\u2014'), rep.history[0].title);
       if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'report.pdf'), buf);
+    });
+    await check("[pdf] the client that failed live: one scan, ' and & in the name, 4 sections", async () => {
+      const r = await page.request.get(`${BASE}/api/brands/${THIN}/report/pdf?sections=score,engines,prompts,rivals`, { timeout: 120000 });
+      expect(r.status() === 200 && r.headers()['content-type'].includes('application/pdf'), `status ${r.status()} ${(await r.text()).slice(0, 300)}`);
+      const buf = await r.body();
+      expect(buf.slice(0, 5).toString() === '%PDF-' && buf.length > 20000, `bytes ${buf.length}`);
+      expect(/filename="Johns_Plumbing_+Rooter_AI_Visibility_Report_\d{4}-\d{2}-\d{2}\.pdf"/.test(r.headers()['content-disposition']), r.headers()['content-disposition']);
+    });
+    for (const [id, name] of [[THIN, 'thin'], [PROG, 'progress']]) {
+      await check(`[pdf] every section on, with "Progress since the start": ${name}`, async () => {
+        const r = await page.request.get(`${BASE}/api/brands/${id}/report/pdf?sections=score,progress,engines,prompts,quotes,rivals,fixes`, { timeout: 120000 });
+        expect(r.status() === 200, `status ${r.status()} ${(await r.text()).slice(0, 300)}`);
+        const buf = await r.body();
+        expect(buf.slice(0, 5).toString() === '%PDF-' && buf.length > 20000, `bytes ${buf.length}`);
+        if (SHOTS) fs.writeFileSync(path.join(SHOTS, `report-${name}.pdf`), buf);
+      });
+    }
+    await check('[pdf] no scan: still a PDF, never an error', async () => {
+      const r = await page.request.get(`${BASE}/api/brands/${EMPTY}/report/pdf?sections=score,progress`, { timeout: 120000 });
+      expect(r.status() === 200 && (await r.body()).slice(0, 5).toString() === '%PDF-', `status ${r.status()}`);
+    });
+    await check('[progress] another account\'s client cannot be read or changed', async () => {
+      const g = await page.request.get(`${BASE}/api/brands/no_such_brand/report/progress`);
+      expect(g.status() === 404, `get ${g.status()}`);
+      const bad = await page.request.put(`${BASE}/api/brands/${PROG}/report/progress`, { data: { start: '2999-01-01' }, headers: { Origin: BASE } });
+      expect(bad.status() === 400 || bad.status() === 403, `future date ${bad.status()}`);
     });
     await check('[pdf] client B cannot be fetched through client A', async () => {
       const r = await page.request.get(`${BASE}/api/brands/${A}/report/history/${SEED.b1.id}`);

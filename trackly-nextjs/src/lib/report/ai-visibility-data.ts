@@ -7,7 +7,8 @@
  * renderer (ai-visibility-render.ts) only formats it.
  */
 
-import { normalizeBrandRunScores } from '../run-sov';
+import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
+import type { Progress } from '../progress-report';
 import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
 import {
   ENGINES, competitorSummary, engineName, questionSummary, realRuns, sourceSummary, visibilitySummary,
@@ -136,7 +137,14 @@ export interface ReportData {
   rangeDays: number | null;
   /** Agency branding (Rank tracking, Client access). Empty: Livesov. */
   agency: { name: string; logo: string };
+  /** Baseline against month 1, 2, 3... (lib/progress-report). Null: not given. */
+  progress: Progress | null;
+  /** Parts that could not be built from this client's data, with the real error. Their pages say "Not enough data yet". */
+  thin: Partial<Record<PartKey, string>>;
 }
+
+/** A part of the PDF that is built on its own, so one cannot break another. */
+export type PartKey = SectionKey | 'sources' | 'plan';
 
 export interface ReportQuote { engine: string; prompt: string; quote: string; at: string | null }
 
@@ -153,6 +161,8 @@ export interface ReportOptions {
   promptRates?: { prompt: string; rate: number | null; named: number; answered: number }[] | null;
   rangeDays?: number | null;
   agency?: { name?: string; logo?: string } | null;
+  /** The progress report of this client, for the "Progress since the start" section. */
+  progress?: Progress | null;
 }
 
 const qKey = (q: string) => String(q || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -167,6 +177,7 @@ function extras(opts: ReportOptions) {
     promptRates: rates,
     rangeDays: opts.rangeDays ?? null,
     agency: { name: String(opts.agency?.name || '').trim(), logo: String(opts.agency?.logo || '') },
+    progress: opts.progress ?? null,
   };
 }
 
@@ -186,9 +197,22 @@ function dotField(named: number, total: number) {
 export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): ReportData {
   // Rebuild stored scores on a copy with the shared rule (run-sov), so every
   // number here agrees with the dashboard. Stored data is not changed.
-  const brand: AnyObj = rawBrand && Array.isArray(rawBrand.runs)
-    ? normalizeBrandRunScores(structuredClone(rawBrand))
-    : rawBrand;
+  // On the copy, entries that are not a scan or not an answer (a null left
+  // by a broken write) are dropped first: they are not data, and one of
+  // them must not stop the report.
+  const isObj = (x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x);
+  let brand: AnyObj = isObj(rawBrand) ? rawBrand : {};
+  if (Array.isArray(brand.runs)) {
+    const copy: AnyObj = structuredClone(brand);
+    copy.runs = (copy.runs as unknown[]).filter(isObj).map(r => {
+      const run = r as AnyObj;
+      if (Array.isArray(run.allResults)) run.allResults = run.allResults.filter(isObj);
+      return run;
+    });
+    brand = normalizeBrandRunScores(copy);
+  } else if (brand.runs != null) {
+    brand = { ...brand, runs: [] };
+  }
   const name = String(brand?.name || 'Your brand');
   const site = displaySite(brand?.website);
   const location = String(brand?.city || '').trim();
@@ -204,10 +228,12 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     competitors: [], rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
     citationsOwn: 0, listingCitations: 0, tone: { positive: 0, neutral: 0, negative: 0 }, steps: [],
     ...extras(opts),
+    thin: {},
   };
   if (!last || !vis.scanned) return empty;
 
-  const ok = results(last).filter(r => !r.error);
+  // Null, text or number entries can sit in an old scan's answers: skip them.
+  const ok = results(last).filter(r => r && typeof r === 'object' && !isFailedAnswer(r));
   // Shared score rule (run-sov), via the same summary the MCP uses.
   const noAnswers = vis.shareOfVoice == null;
   const sov: number = vis.shareOfVoice ?? 0;
@@ -215,77 +241,111 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
   const total: number = vis.answersTotal;
   const failed: number = vis.failedAnswers || 0;
 
-  // ── engines (page 2): every engine in the scan, high to low ──
-  const answeredBy = new Map<string, number>();
-  for (const r of ok) { const e = engineName(r.platform); if (e) answeredBy.set(e, (answeredBy.get(e) || 0) + 1); }
-  const engines: EngineRow[] = (vis.engines as AnyObj[]).map(e => ({
-    engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: e.answered ?? answeredBy.get(e.engine) ?? 0, band: band(e.sov ?? 0),
-  }));
-  // Engines that answered but have no per-platform score stored still count.
-  for (const [e, n] of answeredBy) {
-    if (!engines.some(x => x.engine === e)) {
-      const m = ok.filter(r => engineName(r.platform) === e && r.mentioned).length;
-      const v = Math.round((m / n) * 100);
-      engines.push({ engine: e, sov: v, change: null, answered: n, band: band(v) });
+  // Each part is built on its own. Thin or odd data in one part (a new
+  // client, one scan, an engine that failed, no rivals) must never stop the
+  // PDF: that part falls back to empty and its page says "Not enough data
+  // yet", and the real error goes to the server log.
+  const thin: Partial<Record<PartKey, string>> = {};
+  const part = <T>(key: PartKey, fn: () => T, fallback: T): T => {
+    try { return fn(); } catch (err) {
+      thin[key] = (err as Error)?.message || String(err);
+      console.error(`[PDF Report] The "${key}" part could not be built for brand ${String(brand?.id || name)}:`, (err as Error)?.stack || err);
+      return fallback;
     }
-  }
-  engines.sort((a, b) => Number(b.answered > 0) - Number(a.answered > 0) || b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
-  const answering = engines.filter(e => e.answered > 0);
-  const best = (answering[0] || engines[0]) ?? null;
-  const gap = (answering[answering.length - 1] || engines[engines.length - 1]) ?? null;
+  };
+
+  // ── engines (page 2): every engine in the scan, high to low ──
+  const eng = part('engines', () => {
+    const answeredBy = new Map<string, number>();
+    for (const r of ok) { const e = engineName(r.platform); if (e) answeredBy.set(e, (answeredBy.get(e) || 0) + 1); }
+    const engines: EngineRow[] = ((vis.engines || []) as AnyObj[]).map(e => ({
+      engine: e.engine, sov: e.sov ?? 0, change: e.change, answered: e.answered ?? answeredBy.get(e.engine) ?? 0, band: band(e.sov ?? 0),
+    }));
+    // Engines that answered but have no per-platform score stored still count.
+    for (const [e, n] of answeredBy) {
+      if (!engines.some(x => x.engine === e)) {
+        const m = ok.filter(r => engineName(r.platform) === e && r.mentioned).length;
+        const v = Math.round((m / n) * 100);
+        engines.push({ engine: e, sov: v, change: null, answered: n, band: band(v) });
+      }
+    }
+    engines.sort((a, b) => Number(b.answered > 0) - Number(a.answered > 0) || b.sov - a.sov || ENGINES.indexOf(a.engine as any) - ENGINES.indexOf(b.engine as any));
+    const answering = engines.filter(e => e.answered > 0);
+    return {
+      engines,
+      best: ((answering[0] || engines[0]) ?? null) as EngineRow | null,
+      gap: ((answering[answering.length - 1] || engines[engines.length - 1]) ?? null) as EngineRow | null,
+    };
+  }, { engines: [] as EngineRow[], best: null as EngineRow | null, gap: null as EngineRow | null });
+  const { engines, best, gap } = eng;
 
   // ── questions (page 3) ──
-  const qs: AnyObj = questionSummary(brand, 'all');
   const columns = ENGINES.filter(e => engines.some(x => x.engine === e));
-  const order = new Map<string, number>();
-  ok.forEach((r, i) => { if (r.query && !order.has(r.query)) order.set(r.query, i); });
-  // Custom report: only the picked prompts.
-  const pick = opts.prompts ? new Set(opts.prompts.map(qKey)) : null;
-  const questions: QuestionRow[] = (qs.questions as AnyObj[]).filter(q => !pick || pick.has(qKey(q.question))).map(q => {
-    const namedE: string[] = q.enginesNamingBrand;
-    const answered = [...new Set([...namedE, ...q.enginesNotNamingBrand])];
-    const group: QuestionRow['group'] = q.winning ? 'win' : namedE.length > 0 ? 'weak' : 'miss';
-    return { question: q.question, named: namedE, answered, rivals: q.rivalsNamedInstead, group };
-  });
-  const gOrder = { win: 0, weak: 1, miss: 2 } as const;
-  questions.sort((a, b) => gOrder[a.group] - gOrder[b.group] || b.named.length - a.named.length
-    || (order.get(a.question) ?? 0) - (order.get(b.question) ?? 0));
+  const questions = part('prompts', () => {
+    const qs: AnyObj = questionSummary(brand, 'all');
+    const order = new Map<string, number>();
+    ok.forEach((r, i) => { if (r.query && !order.has(r.query)) order.set(r.query, i); });
+    // Custom report: only the picked prompts.
+    const pick = opts.prompts ? new Set(opts.prompts.map(qKey)) : null;
+    const list: QuestionRow[] = ((qs.questions || []) as AnyObj[]).filter(q => typeof q.question === 'string' && (!pick || pick.has(qKey(q.question)))).map(q => {
+      const namedE: string[] = q.enginesNamingBrand || [];
+      const answered = [...new Set([...namedE, ...(q.enginesNotNamingBrand || [])])];
+      const group: QuestionRow['group'] = q.winning ? 'win' : namedE.length > 0 ? 'weak' : 'miss';
+      return { question: q.question, named: namedE, answered, rivals: (q.rivalsNamedInstead || []).map(String), group };
+    });
+    const gOrder = { win: 0, weak: 1, miss: 2 } as const;
+    return list.sort((a, b) => gOrder[a.group] - gOrder[b.group] || b.named.length - a.named.length
+      || (order.get(a.question) ?? 0) - (order.get(b.question) ?? 0));
+  }, [] as QuestionRow[]);
 
   // ── competitors (page 4) ──
-  const comp: AnyObj = competitorSummary(brand);
-  const rowsAll: CompetitorRow[] = (comp.rows as AnyObj[]).map(r => ({ name: r.name, you: r.you, share: r.share, mentions: r.mentions, change: r.change }));
-  const me = rowsAll.find(r => r.you)!;
-  const others = rowsAll.filter(r => !r.you);
-  const shown = others.slice(0, 4);
-  const rest = others.slice(4);
-  const competitors: CompetitorRow[] = [me, ...shown];
-  if (rest.length) {
-    competitors.push({ name: `${rest.length} other${rest.length > 1 ? 's' : ''}`, you: false, other: true,
-      share: rest.reduce((s, r) => s + r.share, 0), mentions: rest.reduce((s, r) => s + r.mentions, 0), change: null });
-  }
-  const rank: number = comp.rank || 1;
-  const leader = rank === 1;
-  let leadText = 'Share of brand mentions across all AI answers in this scan. ';
-  if (!others.length) leadText += `No rivals were named in this scan.`;
-  else if (leader) {
-    const next = others[0];
-    const ratio = next.mentions > 0 ? me.mentions / next.mentions : Infinity;
-    leadText += ratio >= 3 ? `${name} is named more than three times as often as ${next.name}.`
-      : ratio >= 2 ? `${name} is named more than twice as often as ${next.name}.`
-        : ratio > 1 ? `${name} is named more often than ${next.name}.`
-          : `${name} and ${next.name} are named equally often.`;
-  } else {
-    const ahead = rowsAll[rank - 2];
-    leadText += `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${Math.max(1, ahead.share - me.share)} points behind ${ahead.name}.`;
-  }
+  const meOnly: CompetitorRow = { name, you: true, share: named > 0 ? 100 : 0, mentions: named, change: null };
+  const market = part('rivals', () => {
+    const comp: AnyObj = competitorSummary(brand);
+    const rowsAll: CompetitorRow[] = ((comp.rows || []) as AnyObj[]).map(r => ({
+      name: String(r.name), you: !!r.you, share: Number(r.share) || 0, mentions: Number(r.mentions) || 0, change: typeof r.change === 'number' ? r.change : null,
+    }));
+    const me = rowsAll.find(r => r.you) || meOnly;
+    const others = rowsAll.filter(r => !r.you);
+    const shown = others.slice(0, 4);
+    const rest = others.slice(4);
+    const competitors: CompetitorRow[] = [me, ...shown];
+    if (rest.length) {
+      competitors.push({ name: `${rest.length} other${rest.length > 1 ? 's' : ''}`, you: false, other: true,
+        share: rest.reduce((s, r) => s + r.share, 0), mentions: rest.reduce((s, r) => s + r.mentions, 0), change: null });
+    }
+    const rank: number = comp.rank || 1;
+    const leader = rank === 1;
+    let leadText = 'Share of brand mentions across all AI answers in this scan. ';
+    if (!others.length) leadText += `No rivals were named in this scan.`;
+    else if (leader) {
+      const next = others[0];
+      const ratio = next.mentions > 0 ? me.mentions / next.mentions : Infinity;
+      leadText += ratio >= 3 ? `${name} is named more than three times as often as ${next.name}.`
+        : ratio >= 2 ? `${name} is named more than twice as often as ${next.name}.`
+          : ratio > 1 ? `${name} is named more often than ${next.name}.`
+            : `${name} and ${next.name} are named equally often.`;
+    } else {
+      const ahead = rowsAll[rank - 2] || others[0];
+      leadText += `${rowsAll[0].name} is named most. ${name} ranks #${rank} of ${rowsAll.length}, ${Math.max(1, ahead.share - me.share)} points behind ${ahead.name}.`;
+    }
+    return { competitors, others, rank, leader, leadText };
+  }, { competitors: [meOnly], others: [] as CompetitorRow[], rank: 1, leader: true, leadText: 'Share of brand mentions across all AI answers in this scan. ' });
+  const { competitors, others, rank, leader, leadText } = market;
 
   // ── sources (page 4) ──
-  const src: AnyObj = sourceSummary(brand, 50);
-  const rivalHosts = new Set(others.map(r => hostOf(r.name)).filter(Boolean));
-  const typed = (src.sources as AnyObj[]).map(s => ({
-    domain: s.domain as string, citations: s.citations as number,
-    type: (s.isYourSite ? 'own' : !rivalHosts.has(s.domain) && isListingHost(s.domain) ? 'list' : '') as SourceRow['type'],
-  }));
+  const cited = part('sources', () => {
+    const src: AnyObj = sourceSummary(brand, 50);
+    const rivalHosts = new Set(others.map(r => hostOf(r.name)).filter(Boolean));
+    const typed = ((src.sources || []) as AnyObj[])
+      .filter(s => typeof s.domain === 'string' && s.domain && Number.isFinite(Number(s.citations)))
+      .map(s => ({
+        domain: s.domain as string, citations: Number(s.citations),
+        type: (s.isYourSite ? 'own' : !rivalHosts.has(s.domain) && isListingHost(s.domain) ? 'list' : '') as SourceRow['type'],
+      }));
+    return { typed, total: Number(src.totalCitations) || 0, own: Number(src.ownSiteCitations) || 0 };
+  }, { typed: [] as SourceRow[], total: 0, own: 0 });
+  const typed = cited.typed;
   const sources = typed.slice(0, 10);
   const listingCitations = sources.filter(s => s.type === 'list').reduce((s, r) => s + r.citations, 0);
 
@@ -301,11 +361,12 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     sov, named, total, failed, noAnswers, goal, target, dots: dotField(named, total), best, gap, engines,
     engineNotes: [], columns, questions,
     competitors, rank, rivals: others.length, leadText, leader, sources,
-    citationsTotal: src.totalCitations, citationsOwn: src.ownSiteCitations, listingCitations, tone, steps: [],
+    citationsTotal: cited.total, citationsOwn: cited.own, listingCitations, tone, steps: [],
     ...extras(opts),
+    thin,
   };
-  data.engineNotes = engineNotes(data, runs.length > 1);
-  data.steps = planSteps(data, ok, typed, brand, opts);
+  data.engineNotes = part('engines', () => engineNotes(data, runs.length > 1), []);
+  data.steps = part('plan', () => planSteps(data, ok, typed, brand, opts), []);
   return data;
 }
 
@@ -316,6 +377,11 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
   const S = (e: string) => SHORT_ENGINE[e] || e;
   const list = d.engines.filter(e => e.answered > 0).length ? d.engines.filter(e => e.answered > 0) : d.engines;
   const best = list[0];
+
+  // No engine answered: say that, never "no engine names you".
+  if (!d.engines.some(e => e.answered > 0)) {
+    return [{ title: 'No engine answered in this scan', text: `Every answer failed, so there is no score for ${d.brand} yet. The next scan fills this page.` }];
+  }
 
   // 1. Best engine
   if (!best || best.sov === 0) {
@@ -376,6 +442,8 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
 /* ─── Page 5 plan ─── */
 
 function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: AnyObj, opts: ReportOptions): Step[] {
+  // No answer came back: there is nothing real to plan from.
+  if (d.noAnswers) return [];
   const steps: Step[] = [];
   const S = (e: string) => SHORT_ENGINE[e] || e;
 

@@ -3,7 +3,7 @@ import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
 import { getEffectivePlan } from '@/lib/constants';
 import { ensureReportSchema, getSchedule, setSchedule, type ReportFrequency } from '@/lib/report-builder';
-import { MAX_RECIPIENTS, parseRecipients, parseSections } from '@/lib/client-report';
+import { MAX_RECIPIENTS, parseRecipients, parseSections, sectionsToStore } from '@/lib/client-report';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,7 +44,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (r.ok.length > MAX_RECIPIENTS) return Response.json({ error: `Up to ${MAX_RECIPIENTS} email addresses.` }, { status: 400 });
     recipients = r.ok;
   }
-  const sections = body.sections !== undefined ? parseSections(body.sections) : undefined;
+  // "Progress since the start" turned off is stored as its own token, so
+  // schedules saved before it existed keep it on without being rewritten.
+  const sections = body.sections !== undefined ? sectionsToStore(parseSections(body.sections)) : undefined;
 
   // Enabling a schedule is a Pro+ feature (matches the manual PDF download).
   if (frequency !== 'off') {
