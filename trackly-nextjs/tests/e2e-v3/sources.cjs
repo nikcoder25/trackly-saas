@@ -303,7 +303,7 @@ const rowSites = (page) => page.locator('.v3-src-table tbody tr:not(.v3-src-pane
       const btn = page.locator('.v3-brand-btn:visible').first();
       await btn.click();
       apiCalls.length = 0;
-      await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Aspen Plumbing Co' }).click();
+      await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing Co' }).click();
       await page.waitForSelector(`.v3-src[data-brand="${B}"] .v3-src-table tbody tr`, { timeout: 20000 });
       await page.keyboard.press('Escape').catch(() => {});
       expect((await page.locator('[data-testid="client-chip"]').innerText()).trim().endsWith('Aspen Plumbing Co'), 'chip');

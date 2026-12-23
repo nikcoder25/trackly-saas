@@ -1,0 +1,79 @@
+/* Client switcher panel (v3 only). Rendered in a portal: fixed under the
+   trigger on desktop, a full-width sheet inside the nav drawer on phones.
+   Header and footer stay put; only the list scrolls. Nothing here uses
+   text-overflow: names wrap instead of being cut. */
+
+.v3 .v3-cs {
+  --v3-cs-mute: #5F5F68; /* 4.5:1 on white and on the current-row tint */
+  position: fixed; z-index: 200; display: flex; flex-direction: column; box-sizing: border-box;
+  width: 360px; max-width: calc(100vw - 16px);
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(17, 17, 26, .12), 0 2px 6px rgba(17, 17, 26, .05);
+  color: var(--v3-ink); font-family: var(--v3-sans); overflow: hidden;
+  animation: v3-pop .16s var(--v3-ease);
+}
+.v3 .v3-cs.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-width: none; z-index: 5;
+  border-width: 1px 0 0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgba(17, 17, 26, .08);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.v3 .v3-cs-head { flex: none; padding: 10px 10px 0; }
+.v3 .v3-cs-search {
+  display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; box-sizing: border-box;
+  background: var(--v3-subtle); border: 1px solid var(--v3-line); border-radius: 10px; color: var(--v3-cs-mute); cursor: text;
+}
+.v3 .v3-cs-search:focus-within { border-color: var(--v3-accent); box-shadow: 0 0 0 3px var(--v3-accent-ring); background: #fff; }
+.v3 .v3-cs-search svg { flex: none; }
+.v3 .v3-cs-search input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent;
+  color: var(--v3-ink); font: 400 14px/1.2 var(--v3-sans);
+}
+/* 16px on touch screens, so iOS does not zoom the page on focus. */
+@media (pointer: coarse) { .v3 .v3-cs-search input { font-size: 16px; } }
+.v3 .v3-cs-search input::placeholder { color: var(--v3-cs-mute); opacity: 1; }
+.v3 .v3-cs-caps {
+  display: flex; justify-content: space-between; gap: 12px; padding: 12px 8px 8px;
+  font: 600 11px/1.3 var(--v3-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--v3-cs-mute);
+}
+.v3 .v3-cs-caps > :last-child { flex: none; }
+
+.v3 .v3-cs-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; outline: 0; }
+.v3 .v3-cs-list[hidden] { display: none; }
+.v3 .v3-cs-list:focus-visible { box-shadow: inset 0 0 0 2px var(--v3-accent); border-radius: 10px; }
+.v3 .v3-cs-row {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px; box-sizing: border-box;
+  border-radius: 10px; cursor: pointer; scroll-margin: 6px;
+}
+.v3 .v3-cs-row + .v3-cs-row { margin-top: 2px; }
+.v3 .v3-cs-row.active { background: #f3f4f6; }
+.v3 .v3-cs-row.on { background: #eef0ff; }
+.v3 .v3-cs.kbd .v3-cs-row.active { outline: 2px solid var(--v3-accent); outline-offset: -2px; }
+.v3 .v3-brand-tile.md { width: 32px; height: 32px; border-radius: 9px; font-size: 12px; }
+.v3 .v3-cs-txt { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.v3 .v3-cs-name { font: 500 14px/1.3 var(--v3-sans); letter-spacing: -0.01em; white-space: normal; overflow-wrap: anywhere; }
+.v3 .v3-cs-row.on .v3-cs-name { font-weight: 600; }
+.v3 .v3-cs-loc { font: 400 12px/1.3 var(--v3-sans); color: var(--v3-cs-mute); white-space: normal; overflow-wrap: anywhere; }
+.v3 .v3-cs-score { flex: none; min-width: 44px; text-align: right; font: 600 14px/1 var(--v3-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.v3 .v3-cs-score.none { font-weight: 400; font-size: 12px; color: var(--v3-cs-mute); }
+.v3 .v3-cs-tick { flex: none; width: 18px; height: 18px; display: inline-flex; color: var(--v3-accent); }
+
+.v3 .v3-cs-empty { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 18px 16px 22px; text-align: center; }
+.v3 .v3-cs-empty b { font: 600 14px/1.35 var(--v3-sans); overflow-wrap: anywhere; }
+.v3 .v3-cs-empty span { font: 400 13px/1.4 var(--v3-sans); color: var(--v3-cs-mute); }
+
+.v3 .v3-cs-foot { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-top: 1px solid #e5e7eb; background: #fff; }
+.v3 .v3-cs-add {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; box-sizing: border-box;
+  border: 0; border-radius: 10px; background: transparent; color: var(--v3-accent); cursor: pointer;
+  font: 600 14px/1.2 var(--v3-sans); text-align: left; text-decoration: none;
+}
+.v3 .v3-cs-add:hover { background: var(--v3-accent-50); color: var(--v3-accent-hover); }
+.v3 .v3-cs-add:focus-visible { outline: 2px solid var(--v3-accent); outline-offset: -2px; }
+.v3 .v3-cs-add svg { flex: none; }
+.v3 .v3-cs-limit { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--v3-cs-mute); }
+.v3 .v3-cs-hint { padding: 2px 10px 6px; font: 400 11.5px/1.3 var(--v3-sans); color: var(--v3-cs-mute); }
+/* Touch screens have no arrow keys to explain. */
+@media (hover: none), (pointer: coarse) { .v3 .v3-cs-hint { display: none; } }
+
+@media (prefers-reduced-motion: reduce) { .v3 .v3-cs { animation: none; } }

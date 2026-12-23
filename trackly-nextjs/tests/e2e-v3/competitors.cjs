@@ -263,7 +263,7 @@ async function api(page, method, url, data) {
         const seen = [];
         page.on('request', r => { const m = r.url().match(/\/api\/brands\/([^/?]+)\/(rivals|sov-trend|engine-health)/); if (m) seen.push(m[1]); });
         await page.locator('.v3-side-col .v3-brand-btn').click();
-        await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Cool Breeze HVAC' }).click();
+        await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Cool Breeze HVAC' }).click();
         await page.waitForFunction(() => /Cool Breeze/.test(document.querySelector('[data-testid="client-chip"]')?.textContent || ''), null, { timeout: 15000 });
         await page.waitForSelector('[data-testid="leaderboard"]', { timeout: 15000 });
         const after = await page.locator('.cv3-page').innerText();

@@ -261,7 +261,7 @@ async function actions(browser, width) {
     if (UI === 'v3') {
       const btn = phone ? page.locator('.v3-top-brand .v3-brand-btn') : page.locator('.v3-side-col .v3-brand-btn');
       await btn.click();
-      await page.locator('.v3-brand-menu').getByText('Add brand', { exact: true }).click();
+      await page.locator('.v3-brand-menu').getByText('Add client', { exact: true }).click();
     } else if (phone) {
       await page.locator('.lvx-hamburger').click();
       await page.locator('#lvx-drawer').getByText('Add brand', { exact: true }).click();

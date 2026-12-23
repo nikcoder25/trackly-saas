@@ -212,7 +212,7 @@ async function common(page, tag, section, vp) {
       });
       await check('[client] top-left switcher swaps the client sections', async () => {
         await page.locator('.v3-side-col .v3-brand-btn').click();
-        await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Aspen Plumbing Co' }).click();
+        await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing Co' }).click();
         await page.waitForFunction(() => document.querySelector('input[aria-label="Client name"], .st-field input')?.value === 'Aspen Plumbing Co', null, { timeout: 15000 });
         expect(/Aspen Plumbing Co/.test(await page.locator('[data-testid="st-section-client"] [data-testid="pa-client-chip"]').first().innerText()), 'chip');
         await page.getByRole('link', { name: 'Prompts', exact: true }).first().click();
@@ -221,7 +221,7 @@ async function common(page, tag, section, vp) {
         const want = (await api(page, 'GET', '/api/brands/seed_brand_2/tracked-prompts')).body.prompts.length;
         expect(n === want, `prompt count ${n} vs Aspen ${want}`);
         await page.locator('.v3-side-col .v3-brand-btn').click();
-        await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Cool Breeze HVAC' }).click();
+        await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Cool Breeze HVAC' }).click();
         const want1 = (await api(page, 'GET', '/api/brands/seed_brand_1/tracked-prompts')).body.prompts.length;
         await page.waitForFunction(w => (document.querySelector('[data-testid="st-prompt-count"]')?.textContent || '').startsWith(`${w} `), want1, { timeout: 15000 });
       });
