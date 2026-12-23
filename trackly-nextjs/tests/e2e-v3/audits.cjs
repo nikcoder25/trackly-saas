@@ -243,7 +243,7 @@ async function main() {
       await ready(page, 'page', A);
       calls.length = 0;
       await page.locator('.v3-brand-btn:visible').first().click();
-      await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Aspen Plumbing Co' }).click();
+      await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing Co' }).click();
       await ready(page, 'page', B);
       await page.keyboard.press('Escape').catch(() => {});
       expect((await page.locator('[data-testid="client-chip"]').innerText()).trim().endsWith('Aspen Plumbing Co'), 'chip');

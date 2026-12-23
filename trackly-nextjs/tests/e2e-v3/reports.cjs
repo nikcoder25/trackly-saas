@@ -358,7 +358,7 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       const repB = await api(page, B);
       await page.locator('.v3-brand-btn:visible').first().click();
       seen.page.length = 0;
-      await page.locator('.v3-brand-menu [role="menuitemradio"]', { hasText: 'Aspen Plumbing Co' }).click();
+      await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing Co' }).click();
       await page.waitForSelector(`.v3-rep[data-brand="${B}"] [data-testid="past"]`, { timeout: 20000 });
       await page.keyboard.press('Escape').catch(() => {});
       await page.waitForTimeout(300);

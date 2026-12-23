@@ -408,7 +408,7 @@ async function common(page, tag) {
         await open(page, p, 'seed_brand_1');
         await check(`switcher swaps data on ${p}`, async () => {
           await page.locator('.v3-brand-btn:visible').first().click();
-          await page.locator('.v3-brand-menu [role^="menuitem"]', { hasText: 'Aspen Plumbing' }).first().click();
+          await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing' }).first().click();
           await page.waitForFunction(() => /Aspen Plumbing/.test(document.querySelector('[data-testid="fx-client"]')?.textContent || ''), null, { timeout: 15000 });
           await settle(page);
           await page.waitForTimeout(800);

@@ -346,7 +346,7 @@ const mainText = (page) => page.locator('.v3-main').innerText();
         await open(page, tab, 'seed_brand_1');
         await check(`switcher swaps data on ${tab.title}`, async () => {
           await page.locator('.v3-brand-btn:visible').first().click();
-          await page.locator('.v3-brand-menu [role^="menuitem"]', { hasText: 'Aspen Plumbing' }).first().click();
+          await page.locator('.v3-brand-menu [role="option"]', { hasText: 'Aspen Plumbing' }).first().click();
           await page.waitForFunction(() => /Aspen Plumbing/.test(document.querySelector('[data-testid="rk-client-chip"]')?.textContent || ''), null, { timeout: 15000 });
           await settle(page, tab.id);
           await page.waitForTimeout(800);

@@ -114,7 +114,7 @@ async function csrf(page) {
 
 async function pickClient(page, phone, name) {
   await page.locator(phone ? '.v3-top-brand .v3-brand-btn' : '.v3-side-col .v3-brand-btn').click();
-  await page.locator('.v3-brand-menu').getByRole('menuitemradio', { name }).click();
+  await page.locator('.v3-brand-menu').getByRole('option', { name }).click();
 }
 
 async function shot(page, name) {

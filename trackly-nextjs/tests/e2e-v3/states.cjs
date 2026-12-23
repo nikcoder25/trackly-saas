@@ -56,7 +56,7 @@ async function shot(page, name, check) {
     if (phone) await page.locator('.v3-top-brand .v3-brand-btn').click();
     else await page.locator('.v3-side-col .v3-brand-btn').click();
     await shot(page, `state-brand-menu-${tag}`, () => page.locator('.v3-brand-menu').first().waitFor());
-    await page.locator('.v3-brand-menu:visible').getByText('Add brand', { exact: true }).click();
+    await page.locator('.v3-brand-menu:visible').getByText('Add client', { exact: true }).click();
     await shot(page, `modal-add-brand-${tag}`, () => page.getByText('Add New Brand').waitFor());
     await page.locator('.add-brand-box button', { hasText: '×' }).first().click();
 
