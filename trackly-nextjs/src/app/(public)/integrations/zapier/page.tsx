@@ -54,7 +54,7 @@ const features = [
   {
     icon: '⚡',
     title: 'Fires on the event',
-    description: 'This is a push, not a poll — Zapier receives the POST as Livesov sends it, with no polling interval to wait out.',
+    description: 'This is a push, not a poll: Zapier receives the POST as Livesov sends it, with no polling interval to wait out.',
   },
 ];
 
@@ -76,7 +76,7 @@ const faqs = [
   {
     question: 'Is there a Livesov app in the Zapier directory?',
     answer:
-      'No. Searching Zapier for "Livesov" will not find anything. The integration is Zapier\'s generic Catch Hook receiving Livesov\'s outbound webhook — which works today with no waiting, but does mean you build the field mapping yourself rather than picking from a list of pre-built triggers. A published Zapier app with named triggers and actions is on the roadmap.',
+      'No. Searching Zapier for "Livesov" will not find anything. The integration is Zapier\'s generic Catch Hook receiving Livesov\'s outbound webhook, which works today with no waiting, but does mean you build the field mapping yourself rather than picking from a list of pre-built triggers. A published Zapier app with named triggers and actions is on the roadmap.',
   },
   {
     question: 'What does the payload look like?',
@@ -101,7 +101,7 @@ const faqs = [
   {
     question: 'What does it cost?',
     answer:
-      'Nothing on the Livesov side — the webhook field is on every plan including the trial. Zapier bills you for task runs; a Catch Hook plus one action fits comfortably in Zapier\'s free tier for most teams.',
+      'Nothing on the Livesov side: the webhook field is on every plan including the trial. Zapier bills you for task runs; a Catch Hook plus one action fits comfortably in Zapier\'s free tier for most teams.',
   },
 ];
 
@@ -151,7 +151,7 @@ export default function ZapierIntegrationPage() {
         <LongForm>
           <Callout title="What this is, precisely" variant="note">
             Zapier&rsquo;s generic <strong>Catch Hook</strong> receiving Livesov&rsquo;s outbound
-            webhook — not a published Livesov app in the Zapier directory. Searching Zapier for
+            webhook, not a published Livesov app in the Zapier directory. Searching Zapier for
             &quot;Livesov&quot; will not find anything, and there is no API key step. To pull
             data into a Zap, call the <a href="/integrations/api">REST API</a> from Webhooks by
             Zapier. The upside is that it works today. The cost is that you
@@ -160,12 +160,12 @@ export default function ZapierIntegrationPage() {
 
           <h2>Parsing the payload</h2>
           <p>
-            The body is <code>{'{ "text": "…" }'}</code> — one formatted message, the same shape
+            The body is <code>{'{ "text": "…" }'}</code>: one formatted message, the same shape
             Slack&rsquo;s incoming webhooks accept. For most Zaps that is enough: pass{' '}
             <code>text</code> straight into a Sheets row, a Notion page, or a Slack message.
           </p>
           <p>
-            If you need structured values — a brand name, a URL, a fix type — add a{' '}
+            If you need structured values - a brand name, a URL, a fix type - add a{' '}
             <strong>Formatter by Zapier</strong> step between the trigger and the action and split
             on the message&rsquo;s line breaks. It is a workaround, and a real app with typed
             trigger fields would be better; that is the roadmap item.
@@ -174,7 +174,7 @@ export default function ZapierIntegrationPage() {
           <h2>When to use Zapier instead of a direct webhook</h2>
           <p>
             If Slack is your only destination, point Livesov at{' '}
-            <a href="/integrations/slack">Slack&rsquo;s incoming webhook</a> directly — one fewer
+            <a href="/integrations/slack">Slack&rsquo;s incoming webhook</a> directly: one fewer
             moving part and no task quota. Reach for Zapier when you need fan-out (one event, three
             destinations), transformation before delivery, or a destination Livesov has no direct
             path to.

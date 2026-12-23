@@ -39,7 +39,7 @@ const features = [
   {
     icon: '🔧',
     title: 'Fix Engine updates',
-    description: 'Status summaries from the Fix Engine post straight into the channel — what was found, what shipped, what failed and why.',
+    description: 'Status summaries from the Fix Engine post straight into the channel: what was found, what shipped, what failed and why.',
   },
   {
     icon: '🎫',
@@ -54,7 +54,7 @@ const features = [
   {
     icon: '🔗',
     title: 'Works with any catch-hook',
-    description: 'The same webhook URL can point at Zapier, Make, n8n, or your own endpoint — nothing about it is Slack-specific.',
+    description: 'The same webhook URL can point at Zapier, Make, n8n, or your own endpoint. Nothing about it is Slack-specific.',
   },
   {
     icon: '🛡',
@@ -92,7 +92,7 @@ const faqs = [
   {
     question: 'What actually gets posted today?',
     answer:
-      'Fix Engine notifications: status summaries, and individual fix hand-offs when a brand has no Linear or Jira tracker connected. Mention-rate and competitor alerts are delivered by email today, not through the webhook — if you want those in Slack, route Livesov\'s alert emails into a channel with Slack\'s email-to-channel address, or watch this page.',
+      'Fix Engine notifications: status summaries, and individual fix hand-offs when a brand has no Linear or Jira tracker connected. Mention-rate and competitor alerts are delivered by email today, not through the webhook. If you want those in Slack, route Livesov\'s alert emails into a channel with Slack\'s email-to-channel address, or watch this page.',
   },
   {
     question: 'Does it cost anything?',
@@ -107,7 +107,7 @@ const faqs = [
   {
     question: 'Are the requests signed?',
     answer:
-      'Not today. Livesov POSTs a JSON body to the URL you configured, with no HMAC signature. Treat the webhook URL itself as the secret — anyone holding it can post to your channel, which is true of Slack incoming webhooks generally. Signed payloads are part of the planned public API work.',
+      'Not today. Livesov POSTs a JSON body to the URL you configured, with no HMAC signature. Treat the webhook URL itself as the secret: anyone holding it can post to your channel, which is true of Slack incoming webhooks generally. Signed payloads are part of the planned public API work.',
   },
   {
     question: 'Can I trigger Livesov from Slack?',
@@ -152,7 +152,7 @@ export default function SlackIntegrationPage() {
       <Section background="var(--bg-section, #f7f5f1)" pad="64px 24px">
         <LongForm>
           <Callout title="What this is, precisely" variant="note">
-            A Slack <strong>incoming webhook</strong> — not a Livesov app in the Slack directory.
+            A Slack <strong>incoming webhook</strong>, not a Livesov app in the Slack directory.
             You create the webhook in Slack, paste the URL into Livesov, and Livesov POSTs a
             Slack-formatted message to it. A native app with OAuth, a channel picker, per-event
             routing, and slash commands is on the roadmap and is not shipped. We would rather tell
@@ -175,26 +175,26 @@ export default function SlackIntegrationPage() {
           </p>
           <ul>
             <li>
-              <strong>Fix Engine status summaries and fix hand-offs</strong> — the webhook. This is
+              <strong>Fix Engine status summaries and fix hand-offs</strong>: the webhook. This is
               what the setup above configures.
             </li>
             <li>
-              <strong>Linear and Jira</strong> — native. When a brand has a tracker connected,
+              <strong>Linear and Jira</strong>: native. When a brand has a tracker connected,
               individual fixes become real issues there instead of webhook messages.
             </li>
             <li>
-              <strong>Mention-rate drops, competitor moves, sentiment shifts</strong> — email today.
+              <strong>Mention-rate drops, competitor moves, sentiment shifts</strong>: email today.
               If you want them in a channel now, Slack&rsquo;s per-channel email address works well
               as a stopgap.
             </li>
             <li>
-              <strong>Weekly and monthly reports</strong> — email, as scheduled PDFs.
+              <strong>Weekly and monthly reports</strong>: email, as scheduled PDFs.
             </li>
           </ul>
 
           <h2>The same webhook, pointed elsewhere</h2>
           <p>
-            Nothing about the payload is Slack-specific — it is a JSON body with a{' '}
+            Nothing about the payload is Slack-specific: it is a JSON body with a{' '}
             <code>text</code> field, which is exactly what a{' '}
             <a href="/integrations/zapier">Zapier</a> or Make catch-hook expects too. If you want
             Livesov output in Teams, Discord, or your own service, point the same field at that

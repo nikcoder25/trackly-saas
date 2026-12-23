@@ -74,6 +74,10 @@
 .blog-post .blog-link:hover, .blog-post .blog-post-body a:hover { color: #312E81; }
 .blog-post .blog-ul, .blog-post .blog-ol { margin: 0 0 22px; padding-left: 22px; }
 .blog-post .blog-ul li, .blog-post .blog-ol li { margin-bottom: 8px; padding-left: 4px; }
+/* The Tailwind reset takes list markers off; the rules below style them, so put them back.
+   The contents box stays as it was: many posts number their own headings. */
+.blog-post .blog-ul { list-style: disc outside; }
+.blog-post .blog-ol { list-style: decimal outside; }
 .blog-post .blog-ul li::marker { color: var(--bp-accent); }
 .blog-post .blog-ol li::marker { color: var(--bp-accent); font-family: var(--bp-mono); font-size: 0.9em; }
 .blog-post .blog-quote {

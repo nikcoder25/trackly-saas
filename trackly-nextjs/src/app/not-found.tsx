@@ -23,14 +23,14 @@ export default function NotFound() {
             className="land-btn land-btn-ghost"
             style={{ padding: '12px 28px', fontSize: 15, fontWeight: 600 }}
           >
-            Go Home
+            Go home
           </Link>
           <Link
             href="/signup"
             className="land-btn land-btn-primary"
             style={{ padding: '12px 28px', fontSize: 15, fontWeight: 600 }}
           >
-            Start Tracking
+            Start tracking
           </Link>
         </div>
       </section>

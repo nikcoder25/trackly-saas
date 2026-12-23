@@ -73,19 +73,19 @@ const capabilities = [
     icon: '🧱',
     title: 'Works with page builders',
     description:
-      'Elementor, Divi, WPBakery, Beaver Builder, Bricks, Oxygen, Gutenberg, Classic. Each one stores content somewhere different — the plugin detects which is in charge and writes where that builder actually renders from.',
+      'Elementor, Divi, WPBakery, Beaver Builder, Bricks, Oxygen, Gutenberg, Classic. Each one stores content somewhere different. The plugin detects which is in charge and writes where that builder actually renders from.',
   },
   {
     icon: '✎',
     title: 'Ships page edits as drafts',
     description:
-      'Content fixes are parked behind a preview link that works on any builder — and without a wp-admin login. Nothing on the live page changes until you publish from Livesov.',
+      'Content fixes are parked behind a preview link that works on any builder, and without a wp-admin login. Nothing on the live page changes until you publish from Livesov.',
   },
   {
     icon: '↺',
     title: 'Reversible by design',
     description:
-      'Every publish snapshots the previous state first — post content and builder data alike — so one click in Settings → Livesov Connector puts the page back.',
+      'Every publish snapshots the previous state first, post content and builder data alike, so one click in Settings → Livesov Connector puts the page back.',
   },
   {
     icon: '🔒',
@@ -362,7 +362,7 @@ export default function WordPressIntegrationPage() {
           <p>
             This is the failure mode that makes most &quot;auto-apply SEO&quot; tools useless on
             real sites: they write the fix into <code>post_content</code>, the database update
-            genuinely succeeds, the tool reports success — and the live page looks exactly the same,
+            genuinely succeeds, the tool reports success, and the live page looks exactly the same,
             because the builder never reads that field. The Connector routes every content edit
             through an adapter that knows where each builder actually keeps its content.
           </p>
@@ -370,25 +370,25 @@ export default function WordPressIntegrationPage() {
           <h3>What is supported where</h3>
           <ul>
             <li>
-              <strong>Rewrite a passage</strong> — supported on all eight: Gutenberg, Classic,
+              <strong>Rewrite a passage</strong>: supported on all eight: Gutenberg, Classic,
               Elementor, Divi, WPBakery, Beaver Builder, Bricks, and Oxygen.
             </li>
             <li>
-              <strong>Add a block</strong> (FAQ, TL;DR, schema section) — added as a native builder
+              <strong>Add a block</strong> (FAQ, TL;DR, schema section): added as a native builder
               element on Gutenberg, Classic, Elementor, Divi, WPBakery, and Bricks. On Beaver
               Builder the block renders through a <code>the_content</code> filter instead, so it
               appears after the builder&rsquo;s output rather than inside it. On <strong>Oxygen</strong>{' '}
               it is refused outright: Oxygen renders its own template and never runs{' '}
               <code>the_content</code>, so a block placed there would be accepted and then never
-              appear — and a fix that reports success while changing nothing is worse than one that
+              appear, and a fix that reports success while changing nothing is worse than one that
               fails. Add those in the builder. Livesov reports which path was used.
             </li>
             <li>
-              <strong>Title, meta description, canonical, robots</strong> — builder-independent,
+              <strong>Title, meta description, canonical, robots</strong>: builder-independent,
               written into whichever of Yoast and Rank Math you run.
             </li>
             <li>
-              <strong>Replace the whole page body</strong> — deliberately refused on builders that
+              <strong>Replace the whole page body</strong>: deliberately refused on builders that
               store their layout outside the post body. Overwriting there would erase the layout, so
               the plugin declines and says so rather than doing it.
             </li>
@@ -396,7 +396,7 @@ export default function WordPressIntegrationPage() {
 
           <Callout title="It refuses more than it forces" variant="note">
             A passage is only replaced when it can be located unambiguously and the replacement
-            would not cross a structural boundary — a shortcode, a block delimiter, a section
+            would not cross a structural boundary: a shortcode, a block delimiter, a section
             wrapper. If the passage appears twice, or has been edited since Livesov crawled it, or
             can only be matched by swallowing layout markup, the fix fails with the reason instead
             of guessing. A failed fix is a retry; a corrupted layout is a rebuild.
@@ -410,27 +410,27 @@ export default function WordPressIntegrationPage() {
           </p>
           <ul>
             <li>
-              <code>write_file</code> — writes root files, restricted to an allow-list of{' '}
+              <code>write_file</code>: writes root files, restricted to an allow-list of{' '}
               <code>/llms.txt</code>, <code>/robots.txt</code>, and <code>/.well-known/*</code>.
               Traversal and every other path are rejected outright.
             </li>
             <li>
-              <code>patch_robots</code> — appends AI-crawler rules through WordPress&rsquo;s{' '}
+              <code>patch_robots</code>: appends AI-crawler rules through WordPress&rsquo;s{' '}
               <code>robots_txt</code> filter, so it works with the virtual robots.txt and survives
               theme and core updates.
             </li>
             <li>
-              <code>set_header_block</code> — stores schema and meta markup that prints on{' '}
+              <code>set_header_block</code>: stores schema and meta markup that prints on{' '}
               <code>wp_head</code>. No theme file is ever written.
             </li>
             <li>
-              <code>stage_content</code> — computes the edit and parks it behind a{' '}
+              <code>stage_content</code>: computes the edit and parks it behind a{' '}
               <strong>tokenised preview URL</strong>. The published page is untouched, and the
               preview works on any builder without a wp-admin login, so whoever is reviewing the fix
               in Livesov can just open the link.
             </li>
             <li>
-              <code>publish_content</code> — promotes the staged change to live, after snapshotting
+              <code>publish_content</code>: promotes the staged change to live, after snapshotting
               the previous state (post content <em>and</em> builder data) so it can be undone.
             </li>
           </ul>
@@ -446,7 +446,7 @@ export default function WordPressIntegrationPage() {
           <p>
             WordPress revisions only carry <code>post_content</code>, which means they are no help
             at all on a builder-driven page. So every publish also writes its own snapshot of the
-            previous state — including the builder&rsquo;s data — before touching anything.
+            previous state, including the builder&rsquo;s data, before touching anything.
           </p>
           <p>
             Go to <strong>Settings → Livesov Connector</strong> and you will find a{' '}
@@ -500,7 +500,7 @@ export default function WordPressIntegrationPage() {
           </p>
           <p>
             <strong>&quot;would break the page structure&quot;.</strong> The passage spans a
-            structural boundary — two Divi modules, two Gutenberg blocks, a section wrapper — so
+            structural boundary - two Divi modules, two Gutenberg blocks, a section wrapper - so
             replacing it would take the layout with it. Split the fix into per-block edits, or apply
             it in the builder.
           </p>
@@ -508,7 +508,7 @@ export default function WordPressIntegrationPage() {
             <strong>&quot;renders its own template, so a new block can only be added in the
             builder&quot;.</strong> An Oxygen page. Oxygen bypasses <code>the_content</code>{' '}
             entirely, so there is no safe place for the plugin to put a new block. Paste it into
-            Oxygen yourself — rewrites of existing passages still apply automatically.
+            Oxygen yourself. Rewrites of existing passages still apply automatically.
           </p>
 
           <h2 id="updating">Updating the plugin</h2>
