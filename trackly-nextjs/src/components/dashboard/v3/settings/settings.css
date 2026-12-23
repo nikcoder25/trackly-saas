@@ -90,9 +90,13 @@
 /* Goal */
 .v3 .st-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .v3 .st-goal label { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--v3-text-2); }
-.v3 .st-bar { flex: 1 1 200px; height: 8px; border-radius: 4px; background: var(--v3-track); overflow: hidden; }
-.v3 .st-bar > i { display: block; height: 8px; border-radius: 4px; background: var(--v3-accent); }
-.v3 .st-bar.warn > i { background: var(--v3-warn-vivid); }
+/* Thin bars. Each place has its own class: one shared .st-bar with a row
+   flex-basis turned into a 200px height inside the column meter. */
+.v3 .st-goal-bar, .v3 .st-meter-bar { height: 8px; min-height: 8px; max-height: 8px; border-radius: 4px; background: var(--v3-track); overflow: hidden; }
+.v3 .st-goal .st-goal-bar { flex: 1 1 200px; }
+.v3 .st-meter .st-meter-bar { flex: 0 0 8px; width: 100%; }
+.v3 .st-goal-bar > i, .v3 .st-meter-bar > i { display: block; height: 100%; border-radius: 4px; background: var(--v3-accent); }
+.v3 .st-goal-bar.warn > i, .v3 .st-meter-bar.warn > i { background: var(--v3-warn-vivid); }
 
 /* Save bar: only while something changed. */
 .v3 .st-save {

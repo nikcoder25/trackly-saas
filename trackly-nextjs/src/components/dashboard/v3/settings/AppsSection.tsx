@@ -13,7 +13,7 @@ import { useBrands } from '@/contexts/BrandContext';
 import { sendJson, Confirm, Seg, useNote, useClient } from '../pa/common';
 import { SectionHead, MoreMenu, SkeletonCards, fmtDay, copyText } from './ui';
 
-interface App { clientId: string; name: string; connectedAt: string; lastUsedAt: string | null; redirectHost?: string | null }
+interface App { clientId: string; name: string; connectedAt: string; lastUsedAt: string | null; redirectHost?: string | null; registeredAt?: string }
 interface Key { id: string; name: string; hint: string; createdAt: string; lastUsedAt: string | null }
 type Tool = 'claude-code' | 'cursor' | 'vscode' | 'other';
 
@@ -112,6 +112,20 @@ export default function AppsSection() {
 
   // Same name twice (two Claude sign-ins): say where each signs in from.
   const dupNames = new Set((apps || []).map(a => a.name).filter((n, i, all) => all.indexOf(n) !== i));
+  // Same name and same sign-in host too: add when each registered and the end
+  // of its stored client id, so the rows still differ.
+  const sameKey = (a: App) => `${a.name}\u0000${a.redirectHost || ''}`;
+  const dupKeys = new Set((apps || []).map(sameKey).filter((k, i, all) => all.indexOf(k) !== i));
+  const subLine = (a: App) => {
+    const parts: string[] = [];
+    if (a.redirectHost) parts.push(`Signs in through ${a.redirectHost}`);
+    if (dupKeys.has(sameKey(a))) {
+      if (a.registeredAt) parts.push(`registered ${fmtDay(a.registeredAt)}`);
+      parts.push(`ID ending ${a.clientId.slice(-4)}`);
+    }
+    const line = parts.join(', ');
+    return line.charAt(0).toUpperCase() + line.slice(1);
+  };
 
   return (
     <>
@@ -129,7 +143,7 @@ export default function AppsSection() {
                   <tr key={a.clientId}>
                     <td>
                       <div className="st-list-main"><b>{a.name}</b>
-                        {dupNames.has(a.name) && a.redirectHost && <span className="st-list-sub">Signs in through {a.redirectHost}</span>}
+                        {dupNames.has(a.name) && subLine(a) && <span className="st-list-sub" data-testid="st-app-sub">{subLine(a)}</span>}
                       </div>
                     </td>
                     <td>{fmtDay(a.connectedAt)}</td>
