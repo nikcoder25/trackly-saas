@@ -2649,7 +2649,7 @@
   "description": "Partner with Livesov. Offer AI visibility tracking to clients, earn recurring commission, plus affiliate and reseller options.",
   "canonical": "https://livesov.com/partners",
   "h1": [
-   "Grow Your Agency with AI Visibility Tracking"
+   "Grow your agency with AI visibility tracking"
   ],
   "jsonLd": [
    "{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"https://livesov.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Partners\",\"item\":\"https://livesov.com/partners\"}]}"
