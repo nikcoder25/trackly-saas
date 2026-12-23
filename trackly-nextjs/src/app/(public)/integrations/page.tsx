@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Download, KeyRound, Mail, Webhook } from 'lucide-react';
+import { lineIcon } from '@/components/seo/feature-icons';
 import Link from 'next/link';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import {
@@ -88,7 +90,7 @@ const platforms = [
 
 const channels = [
   {
-    icon: '✉',
+    icon: lineIcon(Mail, 18),
     title: 'Email alerts',
     items: [
       'Visibility-change alerts (configurable thresholds)',
@@ -98,7 +100,7 @@ const channels = [
     ],
   },
   {
-    icon: '⟁',
+    icon: lineIcon(Webhook, 18),
     title: 'Outbound webhook',
     items: [
       'One HTTPS endpoint per brand, set in Dashboard → Alerts',
@@ -108,7 +110,7 @@ const channels = [
     ],
   },
   {
-    icon: '⇩',
+    icon: lineIcon(Download, 18),
     title: 'Data exports',
     items: [
       'JSON brand export with the full run history',
@@ -118,7 +120,7 @@ const channels = [
     ],
   },
   {
-    icon: '⚙',
+    icon: lineIcon(KeyRound, 18),
     title: 'Bring your own keys',
     items: [
       'OpenAI key for ChatGPT tracking',
@@ -364,6 +366,7 @@ export default function IntegrationsPage() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: 18,
+                    color: 'var(--ls-accent-ink)',
                   }}
                   aria-hidden="true"
                 >

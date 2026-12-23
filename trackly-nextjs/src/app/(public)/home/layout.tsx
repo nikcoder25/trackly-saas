@@ -87,7 +87,7 @@ const jsonLd = {
       name: 'Livesov',
       url: 'https://livesov.com',
       description: 'AI visibility tracker for agencies. Tracks brand mentions, rank and citations in ChatGPT, Gemini, Perplexity, Claude and Grok.',
-      image: 'https://livesov.com/dashboard-shot.png',
+      image: 'https://livesov.com/product-overview-shot.webp',
       publisher: { '@id': 'https://livesov.com/#organization' },
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',

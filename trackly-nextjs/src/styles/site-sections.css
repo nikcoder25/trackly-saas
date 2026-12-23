@@ -13,17 +13,27 @@
 }
 .ls .ls-s-sub { font-size: 17px; line-height: 1.6; color: var(--ls-muted); margin: 0; }
 
-/* Feature grid: 1px-gap bordered grid of white cells */
+/* Feature grid: bordered white cells with hairlines between them.
+   The column count comes from the card count (FeatureGrid sets --feat-cols
+   for wide screens and --feat-cols-mid for mid widths) so rows come out
+   full: 6 cards are 3 x 2, then 2 x 3, then 1 x 6. It is a wrapping flex row,
+   so when a count cannot fill its last row (5, 7) those cards stretch across
+   it. Either way there is never an empty bordered cell. */
 .ls .ls-s-feats {
-  /* Cells draw their own right/bottom rules so a short last row leaves
-     white space, not a grey block. */
-  display: grid; gap: 0; background: #fff; border: 1px solid var(--ls-line);
+  display: flex; flex-wrap: wrap; background: #fff; border: 1px solid var(--ls-line);
   border-radius: 20px; overflow: hidden;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
-.ls .ls-s-feats.cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
-.ls .ls-s-feats.cols-4 { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
-.ls .ls-s-feat { background: #fff; box-shadow: 1px 0 0 var(--ls-line), 0 1px 0 var(--ls-line); padding: 28px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* Cells draw their own right/bottom rules; the frame clips the outer ones. */
+.ls .ls-s-feat {
+  flex: 1 1 100%; background: #fff; box-shadow: 1px 0 0 var(--ls-line), 0 1px 0 var(--ls-line); padding: 28px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+@media (min-width: 640px) {
+  .ls .ls-s-feat { flex-basis: calc(100% / var(--feat-cols-mid, 2) - 1px); }
+}
+@media (min-width: 1024px) {
+  .ls .ls-s-feat { flex-basis: calc(100% / var(--feat-cols, 3) - 1px); }
+}
 .ls .ls-s-feat-ic {
   width: 40px; height: 40px; border-radius: 10px; background: var(--ls-accent-tint); color: var(--ls-accent-ink);
   display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 4px;
@@ -31,13 +41,20 @@
 .ls .ls-s-feat h3 { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: var(--ls-ink); margin: 0; }
 .ls .ls-s-feat p { font-size: 15px; line-height: 1.6; color: var(--ls-muted); margin: 0; }
 
-/* Stats */
+/* Stats.
+   A value is one unit ("Unlimited", "2 min", "$19/mo") and must never break
+   inside a word. Two things used to make it break: the type was sized from
+   the viewport (5vw) while the columns are sized from the strip, which is
+   narrower on some pages, and `overflow-wrap: anywhere` then split the word
+   to fit. Now the type scales with the strip itself (container units), the
+   value stays on one line, and a column can never be narrower than its own
+   value: the row gives it the room, or wraps to a new row. */
 .ls .ls-s-stats {
-  display: grid; gap: 24px; border-top: 1px solid var(--ls-line); padding-top: 32px;
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  display: flex; flex-wrap: wrap; gap: 24px; border-top: 1px solid var(--ls-line); padding-top: 32px;
+  container-type: inline-size;
 }
-.ls .ls-s-stat { min-width: 0; }
-.ls .ls-s-stat .v { overflow-wrap: anywhere; font-size: clamp(36px, 5vw, 64px); font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; color: var(--ls-ink); }
+.ls .ls-s-stat { flex: 1 1 140px; min-width: min-content; }
+.ls .ls-s-stat .v { white-space: nowrap; font-size: clamp(34px, 5cqi, 64px); font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; color: var(--ls-ink); }
 .ls .ls-s-stat .l { font-size: 15px; line-height: 1.5; color: var(--ls-muted); margin-top: 8px; }
 
 /* Steps */
@@ -105,7 +122,9 @@
 .ls .ls-s-prose th, .ls .ls-s-prose td { padding: 10px 14px; border-bottom: 1px solid var(--ls-row); text-align: left; }
 
 /* Pillar links */
-.ls .ls-s-pillars { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+.ls .ls-s-pillars { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .ls .ls-s-pillars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .ls .ls-s-pillars { grid-template-columns: repeat(var(--pillar-cols, 3), minmax(0, 1fr)); } }
 .ls .ls-s-pillars .ls-linkcard strong { font-size: 17px; }
 .ls .ls-s-pillars .ls-linkcard small { margin-top: 4px; line-height: 1.5; }
 .ls .ls-s-pillars .ls-linkcard svg { flex: none; color: var(--ls-accent); }

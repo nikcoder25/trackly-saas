@@ -96,7 +96,7 @@ export default function AiVisibilityReportForAgenciesPage() {
 
       <Section pad="0 24px 56px" width={1000}>
         <Image
-          src="/dashboard-shot.png"
+          src="/product-overview-shot.webp"
           alt="AI visibility report for agencies dashboard"
           width={924}
           height={540}

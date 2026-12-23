@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { FileSearch, Layers, Link2, Tag, TriangleAlert, Wrench } from 'lucide-react';
 import ProductScreenshot from '@/components/seo/ProductScreenshot';
 import SeoLayout, { Breadcrumbs } from '@/components/seo/SeoLayout';
 import {
@@ -23,37 +24,37 @@ import '@/styles/site-templates.css';
 // live here once rather than being duplicated across nine data entries.
 const LIVESOV_STRENGTHS = [
   {
-    icon: '⚙',
+    icon: Layers,
     title: 'All 5 LLMs, no add-ons',
     description:
       'ChatGPT, Claude, Gemini, Perplexity, and Grok are all supported with no per-platform add-ons: 2 engines on Starter, 3 on Pro, all five on Agency, and the 7-day trial covers all five.',
   },
   {
-    icon: '$',
+    icon: Tag,
     title: 'Honest entry pricing',
     description:
       'Plans from $19/mo with a 7-day trial and no credit card. Built for SMBs, startups, and agencies, not just enterprise budgets.',
   },
   {
-    icon: '⚠',
+    icon: TriangleAlert,
     title: 'Hallucination detection',
     description:
       'A canonical facts store flags AI answers that contradict your verified brand facts - with the exact quote attached as evidence.',
   },
   {
-    icon: '⟁',
+    icon: Link2,
     title: 'Citation capture',
     description:
       'Full ranked source lists on Perplexity and ChatGPT Search show exactly which pages - yours and competitors\' - feed the answer.',
   },
   {
-    icon: '◎',
+    icon: FileSearch,
     title: 'Evidence-first reporting',
     description:
       'Every run stores the full AI response, so each metric traces back to the actual answer a buyer would have seen. Export to CSV or PDF.',
   },
   {
-    icon: '🛠',
+    icon: Wrench,
     title: 'Free GEO audit + 10 free tools',
     description:
       'A URL-level GEO audit with prioritized recommendations, plus ten free tools, let you act on findings without buying anything.',
@@ -137,7 +138,7 @@ export default function AlternativePage({ data }: { data: Alternative }) {
       <div className="ls-wrap ls-tpl-shot">
         <ProductScreenshot
           alt={`${data.name} alternative: Livesov AI visibility dashboard`}
-          caption="The Livesov dashboard: brand health, visibility, sentiment and accuracy across five AI engines."
+          caption="The Livesov dashboard: AI visibility, facts right and tone across five AI engines, with the next fixes. Example data."
           priority
         />
       </div>

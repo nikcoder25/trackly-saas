@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Gauge, Link2, Plug, Repeat, TriangleAlert, Users } from 'lucide-react';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import {
   Section,
@@ -44,37 +45,37 @@ export const metadata: Metadata = {
 
 const values = [
   {
-    icon: '◎',
+    icon: Gauge,
     title: 'Measurement over vibes',
     description:
       'Every metric in Livesov links to a raw, billable API response. No screenshots, no simulated data, no hand-waving - just defensible numbers.',
   },
   {
-    icon: '⚙',
+    icon: Plug,
     title: 'Direct API access',
     description:
       'We call the official OpenAI, Anthropic, Google, Perplexity, and xAI APIs. No scraping, no proxies, no fragile UI automation.',
   },
   {
-    icon: '⌁',
+    icon: Repeat,
     title: 'Multi-run, not single-shot',
     description:
-      'LLMs are non-deterministic. We run every prompt multiple times per cycle and aggregate - so one noisy run can&rsquo;t move your dashboard.',
+      'LLMs are non-deterministic. We run every prompt multiple times per cycle and aggregate - so one noisy run can’t move your dashboard.',
   },
   {
-    icon: '⟁',
+    icon: Link2,
     title: 'Citation transparency',
     description:
       'Every Perplexity, ChatGPT Search, and Gemini grounded answer comes with the full citation list - captured and surfaced for you.',
   },
   {
-    icon: '⚠',
+    icon: TriangleAlert,
     title: 'Hallucination accountability',
     description:
       'AI invents brand facts confidently. We give you the tools to catch and correct that drift before it reaches a buyer.',
   },
   {
-    icon: '⬢',
+    icon: Users,
     title: 'Built for teams of all sizes',
     description:
       'Solo founders, in-house marketing teams, multi-brand agencies - Livesov scales from a few brands on Starter to dozens on Agency.',

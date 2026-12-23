@@ -98,7 +98,7 @@ export default function AiOverviewTrackerPage() {
 
       <Section pad="0 24px 56px" width={1000}>
         <Image
-          src="/dashboard-shot.png"
+          src="/product-overview-shot.webp"
           alt="AI Overview tracker"
           width={924}
           height={540}

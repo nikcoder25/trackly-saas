@@ -182,11 +182,30 @@
 /* ── Footer ─────────────────────────────────────────────────────────────── */
 .ls-ft { background: var(--ls-ink); color: var(--ls-ft-text); }
 .ls-ft-full { padding-top: 72px; padding-bottom: 32px; display: flex; flex-direction: column; gap: 48px; }
-.ls-ft-top { display: flex; flex-wrap: wrap; gap: 48px; justify-content: space-between; }
-.ls-ft-brand { flex: 1 1 280px; max-width: 340px; display: flex; flex-direction: column; gap: 16px; font-size: 15px; line-height: 1.6; }
+/* Footer links. The brand line runs across the top, then four link columns
+   of close height, then the Alternatives strip (17 links) across the full
+   width. Before, the brand sat in its own tall column with empty space under
+   it and Alternatives ran three times longer than any other column. */
+.ls-ft-top { display: flex; flex-direction: column; gap: 40px; }
+.ls-ft-brand { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 48px; font-size: 15px; line-height: 1.6; }
+.ls-ft-brand-id { display: flex; flex-direction: column; gap: 16px; max-width: 440px; }
+.ls-ft-brand-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
 .ls-ft-status { display: flex; align-items: center; gap: 8px; font-size: 13px; font-family: var(--ls-mono-f); }
-.ls-ft-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 32px; flex: 2 1 560px; font-size: 14px; }
-.ls-ft-col { display: flex; flex-direction: column; gap: 10px; }
+.ls-ft-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 32px; font-size: 14px; }
+.ls-ft-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ls-ft-col-t2 { margin-top: 14px; }
+.ls-ft-split { display: flex; flex-direction: column; gap: 10px; }
+.ls-ft-alts { display: flex; flex-direction: column; gap: 14px; font-size: 14px; border-top: 1px solid var(--ls-ft-line); padding-top: 32px; }
+.ls-ft-alts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 32px; }
+@media (min-width: 640px) {
+  .ls-ft-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+  .ls-ft-cols { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ls-ft-col-wide { grid-column: span 2; }
+  .ls-ft-split { display: block; columns: 2; column-gap: 32px; }
+  .ls .ls-ft-split a { display: block; break-inside: avoid; margin-bottom: 10px; }
+}
 .ls-ft-col-t { color: #fff; font-weight: 600; }
 .ls .ls-ft a { color: var(--ls-ft-text); }
 .ls .ls-ft a:hover { color: #fff; }
@@ -395,6 +414,11 @@
 .ls .ls-linkcard:hover { color: var(--ls-ink); border-color: var(--ls-line-2); }
 .ls-linkcard small { font-size: 13px; color: var(--ls-subtle); display: block; }
 .ls-linkcard strong { font-size: 18px; font-weight: 600; display: block; }
+/* Contact: left column sticks under the sticky header (about 78px tall) while
+   the two columns sit side by side; below 1024px they stack and it scrolls. */
+@media (min-width: 1024px) {
+  .ls-contact-aside { align-self: flex-start; position: sticky; top: 110px; }
+}
 .ls-frame { background: var(--ls-ink); border-radius: 28px; padding: 12px; }
 .ls-frame-in { background: #fff; border-radius: 20px; padding: 36px; }
 /* ContactForm renders Tailwind-styled controls; restyle them to the design. */
@@ -608,9 +632,6 @@
 /* Accent words in long-tail hero titles get the home page's serif italic. */
 .ls-seo-hero h1 span, .ls-seo main h1 .bg-clip-text {
   font-family: var(--ls-serif); font-style: italic; font-weight: 400; letter-spacing: 0; color: var(--ls-accent);
-}
-@media (min-width: 1100px) {
-  .ls-ft-cols { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 /* ── Home page (redesign, "Livesov home page redesign" canvas) ─────────────
