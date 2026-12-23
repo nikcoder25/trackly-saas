@@ -31,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { PAGES, snapshot } = require('./public-pages.cjs');
+const { decode } = require('./html-entities.cjs');
 
 const BASE = process.env.BASE || 'http://localhost:3000';
 const SHOTS = process.env.SHOTS || '';
@@ -99,9 +100,12 @@ async function seoCheck(browser, pages) {
     check(now.description === was.description, `${p} meta description changed`);
     check(now.canonical === was.canonical, `${p} canonical changed: ${now.canonical}`);
     check(same(now.h1, was.h1), `${p} H1 changed: ${JSON.stringify(now.h1)}`);
+    // Main's copy held literal HTML entities (corrected since, see
+    // entities.cjs), so both sides are compared with them decoded.
+    const ld = (list) => list.map((s) => JSON.parse(s, (k, v) => (typeof v === 'string' ? decode(v) : v)));
     const wasLd = was.jsonLd.map((s) => LD_SWAPS.reduce((t, [a, b]) => t.split(a).join(b), s));
-    check(same(now.jsonLd, wasLd), `${p} structured data changed`);
-    check(same(now.body.map(linkKey), was.body.map(linkKey)), `${p} body links changed (${was.body.length} on main, ${now.body.length} now)`);
+    check(same(ld(now.jsonLd), ld(wasLd)), `${p} structured data changed`);
+    check(same(now.body.map(linkKey), was.body.map(linkKey).map(decode)), `${p} body links changed (${was.body.length} on main, ${now.body.length} now)`);
     // Footer: same links as main, by count and by href + text. Order may differ.
     check(now.footer.length === was.footer.length, `${p} footer has ${now.footer.length} links, main has ${was.footer.length}`);
     const a = now.footer.map(linkKey).sort();

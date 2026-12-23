@@ -93,7 +93,7 @@ const faqs = [
   {
     question: 'When was Livesov founded?',
     answer:
-      'Livesov was founded in 2024 to build the analytics layer for AI brand visibility - a market segment that essentially didn&apos;t exist as a standalone discipline until ChatGPT, Perplexity, and Claude crossed mass-market scale.',
+      'Livesov was founded in 2024 to build the analytics layer for AI brand visibility - a market segment that essentially didn\'t exist as a standalone discipline until ChatGPT, Perplexity, and Claude crossed mass-market scale.',
   },
   {
     question: 'Who is Livesov for?',
@@ -108,7 +108,7 @@ const faqs = [
   {
     question: 'How is Livesov different from a ChatGPT mention checker?',
     answer:
-      'Mention checkers run a single prompt once. Livesov runs hundreds of prompts on a recurring schedule, multi-run aggregates them, tracks rank and sentiment, monitors competitors, and detects hallucinations. It&apos;s a continuous brand monitoring system, not a spot-check tool.',
+      'Mention checkers run a single prompt once. Livesov runs hundreds of prompts on a recurring schedule, multi-run aggregates them, tracks rank and sentiment, monitors competitors, and detects hallucinations. It\'s a continuous brand monitoring system, not a spot-check tool.',
   },
   {
     question: 'Is my data secure?',

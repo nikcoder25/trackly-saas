@@ -74,7 +74,7 @@ const factors = [
     icon: '⑤',
     title: 'E-E-A-T cues',
     description:
-      'Named author, credentials, organization page, and explicit data sources. Google&apos;s Helpful Content / E-E-A-T machinery feeds directly into AI Overview citation choices.',
+      'Named author, credentials, organization page, and explicit data sources. Google\'s Helpful Content / E-E-A-T machinery feeds directly into AI Overview citation choices.',
   },
   {
     icon: '⑥',
@@ -125,7 +125,7 @@ const faqs = [
   {
     question: 'What is Google AI Overviews?',
     answer:
-      'AI Overviews is the AI-generated summary that appears at the top of many Google search results. It paraphrases an answer to the user&apos;s query and cites 3–6 source URLs. It is the production successor to Search Generative Experience (SGE) and is now the dominant AI surface inside Google.',
+      'AI Overviews is the AI-generated summary that appears at the top of many Google search results. It paraphrases an answer to the user\'s query and cites 3–6 source URLs. It is the production successor to Search Generative Experience (SGE) and is now the dominant AI surface inside Google.',
   },
   {
     question: 'How do I rank in AI Overviews?',

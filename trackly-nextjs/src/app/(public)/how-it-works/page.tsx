@@ -353,7 +353,7 @@ export default function HowItWorksPage() {
           {
             href: '/chatgpt-rank-tracker',
             label: 'ChatGPT tracking',
-            description: 'Methodology applied to OpenAI&rsquo;s ChatGPT specifically.',
+            description: 'Methodology applied to OpenAI’s ChatGPT specifically.',
           },
           {
             href: '/perplexity-rank-tracker',

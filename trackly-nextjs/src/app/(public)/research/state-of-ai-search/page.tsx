@@ -69,12 +69,12 @@ const faqs = [
   {
     question: 'Is customer data exposed in this report?',
     answer:
-      'No. Only aggregates are published. A platform&apos;s numbers appear only when enough distinct brands contribute to the window that no single brand is identifiable, and domains owned by tracked brands are excluded from the citation table entirely.',
+      'No. Only aggregates are published. A platform\'s numbers appear only when enough distinct brands contribute to the window that no single brand is identifiable, and domains owned by tracked brands are excluded from the citation table entirely.',
   },
   {
     question: 'Can I republish these numbers?',
     answer:
-      'Yes - every figure on this page is free to republish with attribution and a link to Livesov State of AI Search (livesov.com/research/state-of-ai-search). If you cite us in a study or article, tell us via the contact page and we&apos;ll link back to your work.',
+      'Yes - every figure on this page is free to republish with attribution and a link to Livesov State of AI Search (livesov.com/research/state-of-ai-search). If you cite us in a study or article, tell us via the contact page and we\'ll link back to your work.',
   },
   {
     question: 'How often is this page updated?',
@@ -260,7 +260,7 @@ export default async function StateOfAiSearchPage() {
         links={[
           { href: '/ai-search-statistics-2026', label: 'AI search statistics 2026', description: '120+ curated third-party data points on AI search.' },
           { href: '/geo-audit', label: 'Free GEO audit', description: 'Score any URL for AI citation-readiness.' },
-          { href: '/tools/chatgpt-mention-checker', label: 'ChatGPT mention checker', description: 'Check any brand&apos;s ChatGPT presence in seconds.' },
+          { href: '/tools/chatgpt-mention-checker', label: 'ChatGPT mention checker', description: 'Check any brand\'s ChatGPT presence in seconds.' },
           { href: '/learn/llm-seo', label: 'LLM SEO guide', description: 'The operating model behind these benchmarks.' },
           { href: '/pricing', label: 'Track your own brand', description: 'All 5 platforms, 7-day free trial, no credit card.' },
         ]}

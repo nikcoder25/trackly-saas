@@ -86,7 +86,7 @@ export const CASE_STUDIES: CaseStudy[] = [
     summary:
       'A 14-person agency added a GEO retainer to every existing SEO client and grew MRR by 41% in two quarters.',
     challenge:
-      'Oakline\'s SEO retainers were under pricing pressure. Clients increasingly asked &quot;what about ChatGPT?&quot; and Oakline did not have a defensible answer or a measurement story.',
+      'Oakline\'s SEO retainers were under pricing pressure. Clients increasingly asked "what about ChatGPT?" and Oakline did not have a defensible answer or a measurement story.',
     approach: [
       'Standardised on Livesov for all 32 client accounts to baseline LLM mention rate per brand and per competitor',
       'Built a templated 90-day GEO program: audit, third-party placement push, on-page extractability, monthly client report',
@@ -113,7 +113,7 @@ export const CASE_STUDIES: CaseStudy[] = [
     industry: 'Fintech - small business banking',
     segment: 'B2B SaaS',
     summary:
-      'How a fintech became the default ChatGPT recommendation for &quot;best business bank account for startups&quot; in 16 weeks.',
+      'How a fintech became the default ChatGPT recommendation for "best business bank account for startups" in 16 weeks.',
     challenge:
       'Lumen was a credible top-5 contender by every objective measure - yet ChatGPT consistently recommended two competitors and an incumbent bank. Cross-source consensus was the blocker.',
     approach: [
@@ -141,9 +141,9 @@ export const CASE_STUDIES: CaseStudy[] = [
     challenge:
       'Voyageur\'s organic traffic plateaued in 2024 as Perplexity and ChatGPT Search became the new starting point for trip planning. The company was not cited in either.',
     approach: [
-      'Used Livesov to identify the 200 highest-volume Perplexity prompts in travel - &quot;best 7-day Italy itinerary&quot;, &quot;Tokyo with kids&quot;, etc.',
+      'Used Livesov to identify the 200 highest-volume Perplexity prompts in travel - "best 7-day Italy itinerary", "Tokyo with kids", etc.',
       'Found that Perplexity cited blog posts and Reddit threads but not their destination pages',
-      'Restructured 1,200 destination pages around the extractable Q&amp;A pattern (TripAdvisor + Perplexity-style)',
+      'Restructured 1,200 destination pages around the extractable Q&A pattern (TripAdvisor + Perplexity-style)',
       'Ensured PerplexityBot, OAI-SearchBot, and Google-Extended were explicitly allowed',
       'Added FAQ schema and itinerary microdata across the catalogue',
     ],
