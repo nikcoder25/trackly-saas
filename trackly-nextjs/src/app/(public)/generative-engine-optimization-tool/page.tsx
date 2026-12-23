@@ -119,7 +119,7 @@ const faqs = [
   {
     question: 'How does Livesov actually query the LLMs?',
     answer:
-      'We hit each platform&apos;s production API with your tracked prompts on a daily schedule. ChatGPT (including ChatGPT Search), Claude, Gemini (with Google grounding), Perplexity (live retrieval), and Grok (with live X search). Each answer is parsed for brand mentions, competitor mentions, sentiment, citations, and rank within the response. The methodology is documented end-to-end on /how-it-works.',
+      'We hit each platform\'s production API with your tracked prompts on a daily schedule. ChatGPT (including ChatGPT Search), Claude, Gemini (with Google grounding), Perplexity (live retrieval), and Grok (with live X search). Each answer is parsed for brand mentions, competitor mentions, sentiment, citations, and rank within the response. The methodology is documented end-to-end on /how-it-works.',
   },
   {
     question: 'Which use cases is Livesov best for?',

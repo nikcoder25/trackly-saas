@@ -74,7 +74,7 @@ const surfaces = [
     icon: '◈',
     title: 'Bing Copilot',
     description:
-      'Reuses Bing&apos;s organic index plus its own re-ranker. Schema, BingBot crawlability, and Microsoft-graph signals (LinkedIn, Edge browsing) all feed in.',
+      'Reuses Bing\'s organic index plus its own re-ranker. Schema, BingBot crawlability, and Microsoft-graph signals (LinkedIn, Edge browsing) all feed in.',
   },
   {
     icon: '◊',
@@ -145,7 +145,7 @@ const faqs = [
   {
     question: 'How fast does AI search optimization work?',
     answer:
-      'Faster than you would expect. Perplexity re-indexes citations within days of a content change. ChatGPT Search updates within days to weeks. Google AI Overviews updates roughly in line with Google&apos;s organic crawl - fast for established sites, slower for new ones. We typically see clear mention-rate shifts within 2–4 weeks of a focused intervention.',
+      'Faster than you would expect. Perplexity re-indexes citations within days of a content change. ChatGPT Search updates within days to weeks. Google AI Overviews updates roughly in line with Google\'s organic crawl - fast for established sites, slower for new ones. We typically see clear mention-rate shifts within 2–4 weeks of a focused intervention.',
   },
   {
     question: 'Is AI search going to kill classic search traffic?',

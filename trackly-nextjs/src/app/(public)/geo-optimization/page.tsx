@@ -88,12 +88,12 @@ const steps = [
   {
     title: 'Audit current AI visibility',
     description:
-      'Run a baseline measurement across ChatGPT, Claude, Gemini, Perplexity, and Grok. You can&rsquo;t optimize what you don&rsquo;t measure.',
+      'Run a baseline measurement across ChatGPT, Claude, Gemini, Perplexity, and Grok. You can’t optimize what you don’t measure.',
   },
   {
     title: 'Identify highest-impact prompts',
     description:
-      'Cluster the prompts that drive your category (comparison, &quot;best for,&quot; alternatives). Prioritize the prompts with highest commercial intent and lowest current rank.',
+      'Cluster the prompts that drive your category (comparison, "best for," alternatives). Prioritize the prompts with highest commercial intent and lowest current rank.',
   },
   {
     title: 'Reverse-engineer winning citations',
@@ -126,12 +126,12 @@ const faqs = [
   {
     question: 'What is Generative Engine Optimization (GEO)?',
     answer:
-      'GEO is the practice of optimizing your brand&rsquo;s digital footprint so that AI platforms - ChatGPT, Claude, Gemini, Perplexity, and Grok - accurately mention, recommend, and cite your brand in their generated answers. Where SEO targets the 10 blue links, GEO targets the AI answer above them.',
+      'GEO is the practice of optimizing your brand’s digital footprint so that AI platforms - ChatGPT, Claude, Gemini, Perplexity, and Grok - accurately mention, recommend, and cite your brand in their generated answers. Where SEO targets the 10 blue links, GEO targets the AI answer above them.',
   },
   {
     question: 'Is GEO replacing SEO?',
     answer:
-      'No - it&rsquo;s additive. AI Overviews, ChatGPT Search, and Perplexity all draw on the same authoritative web that SEO helps you build. The fastest brands treat GEO and SEO as one motion: SEO earns the search visibility AI grounds on; GEO measures whether AI actually quotes you.',
+      'No - it’s additive. AI Overviews, ChatGPT Search, and Perplexity all draw on the same authoritative web that SEO helps you build. The fastest brands treat GEO and SEO as one motion: SEO earns the search visibility AI grounds on; GEO measures whether AI actually quotes you.',
   },
   {
     question: 'What is llms.txt?',
@@ -156,7 +156,7 @@ const faqs = [
   {
     question: 'What are the biggest GEO mistakes?',
     answer:
-      'Three big ones: (1) optimising only for one platform, (2) treating AI visibility as a one-off audit instead of a continuous loop, and (3) ignoring third-party authority sources because they don&rsquo;t look like &quot;your&quot; pages. AI cares about cross-source consensus more than your homepage.',
+      'Three big ones: (1) optimising only for one platform, (2) treating AI visibility as a one-off audit instead of a continuous loop, and (3) ignoring third-party authority sources because they don’t look like "your" pages. AI cares about cross-source consensus more than your homepage.',
   },
 ];
 
