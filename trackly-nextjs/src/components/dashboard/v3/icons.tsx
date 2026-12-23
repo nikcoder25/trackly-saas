@@ -7,7 +7,7 @@ export type V3IconName =
   | 'overview' | 'rankings' | 'prompts' | 'competitors' | 'sources' | 'fixes' | 'reports' | 'audits' | 'settings'
   | 'search' | 'bell' | 'menu' | 'close' | 'chevron-down' | 'chevron-right' | 'plus' | 'play'
   | 'download' | 'arrow-right' | 'check' | 'logout' | 'user' | 'card' | 'sparkle' | 'switch' | 'clock'
-  | 'flame' | 'trophy' | 'target' | 'arrow-up' | 'arrow-down' | 'check-circle';
+  | 'flame' | 'trophy' | 'target' | 'arrow-up' | 'arrow-down' | 'check-circle' | 'globe';
 
 const PATHS: Record<V3IconName, React.ReactNode> = {
   overview: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>,
@@ -41,6 +41,7 @@ const PATHS: Record<V3IconName, React.ReactNode> = {
   'arrow-up': <><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" /></>,
   'arrow-down': <><path d="M12 5v13M6.5 12.5L12 18l5.5-5.5" /></>,
   'check-circle': <><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.8 2.8L16.5 9.5" /></>,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
 };
 

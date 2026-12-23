@@ -94,6 +94,9 @@ export const ensureRankSchema: () => Promise<void> = schemaOnce(async () => {
     -- The client (brand) a website belongs to; NULL = not linked to any client (see brand-scope.ts).
     ALTER TABLE rt_websites ADD COLUMN IF NOT EXISTS brand_id TEXT;
     CREATE INDEX IF NOT EXISTS rt_websites_brand_idx ON rt_websites(account_id, brand_id);
+    -- 'own' = the account owner said "this is my own website": it is never linked to a client by domain.
+    -- NULL on every existing row. A website with no brand_id reads as an own website either way.
+    ALTER TABLE rt_websites ADD COLUMN IF NOT EXISTS owner_kind TEXT;
     CREATE TABLE IF NOT EXISTS rt_spend (
       id         BIGSERIAL PRIMARY KEY,
       at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),

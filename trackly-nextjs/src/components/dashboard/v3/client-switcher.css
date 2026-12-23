@@ -77,3 +77,14 @@
 @media (hover: none), (pointer: coarse) { .v3 .v3-cs-hint { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { .v3 .v3-cs { animation: none; } }
+
+/* My own websites: a quiet second group under the clients. */
+.v3 .v3-cs-own { margin-top: 6px; padding-top: 2px; border-top: 1px solid #e5e7eb; }
+.v3 .v3-cs-own-cap { padding: 12px 2px 8px; }
+.v3 .v3-cs-globe {
+  flex: none; width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--v3-subtle); border: 1px solid var(--v3-line); box-sizing: border-box; color: var(--v3-cs-mute);
+}
+.v3 .v3-cs-site .v3-cs-name { color: var(--v3-text-2); }
+.v3 .v3-cs-site.on .v3-cs-name { color: var(--v3-ink); }
+.v3 .v3-brand-tile.site { background: var(--v3-subtle); border: 1px solid var(--v3-line); color: var(--v3-text-2); box-sizing: border-box; }

@@ -91,7 +91,7 @@ export default function OverviewRankV3() {
 
   return (
     <div className="v3-page v3-ov" data-testid="rk-overview">
-      <RankHeader title={TITLE} brand={brand} lede={LEDE}
+      <RankHeader title={TITLE} brand={brand} lede={brand?.own ? 'Google rankings for this website: what moved, and where it stands.' : LEDE}
         actions={<>
           <div className="v3-seg" role="radiogroup" aria-label="Compare with">
             {PERIODS.map(([p, label]) => (

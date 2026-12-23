@@ -34,7 +34,8 @@ export async function POST(request: Request): Promise<Response> {
     domain = (await ownWebsite(c.accountId, b.websiteId))?.domain || '';
   }
   // A client with no website yet: its own website is the one added.
-  if (scope && !domain) domain = scope.domain;
+  // An own website's view only ever adds to that website.
+  if (scope && (!domain || scope.own)) domain = scope.domain;
   const keywords = Array.isArray(b.keywords) ? parseKeywordList(strList(b.keywords).join('\n')) : parseKeywordList(str(b.keywords, 200_000));
   try {
     const r = await addKeywords({
@@ -45,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       groupName: str(b.groupName, 80) || null,
       checkAi: b.checkAi === true,
       localize: b.localize !== false,
-      brandId: scope ? scope.brandId : null,
+      brandId: scope?.brandId || null,
     });
     if (!r.ok) return Response.json({ error: r.error, credit: r.credit }, { status: r.status });
     if (r.added.length) {

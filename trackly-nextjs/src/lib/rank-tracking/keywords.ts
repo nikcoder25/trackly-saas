@@ -37,7 +37,7 @@ export async function getOrCreateWebsite(accountId: string, domainInput: string,
   if (!domain || !domain.includes('.')) return null;
   const r = await pool.query(
     `INSERT INTO rt_websites (id, account_id, domain, brand_id) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (account_id, domain) DO UPDATE SET brand_id = COALESCE(rt_websites.brand_id, EXCLUDED.brand_id)
+     ON CONFLICT (account_id, domain) DO UPDATE SET brand_id = CASE WHEN rt_websites.owner_kind = 'own' THEN rt_websites.brand_id ELSE COALESCE(rt_websites.brand_id, EXCLUDED.brand_id) END
      RETURNING id, domain, brand_id`,
     [uid(), accountId, domain, brandId || null]);
   if (!r.rows[0].brand_id) {

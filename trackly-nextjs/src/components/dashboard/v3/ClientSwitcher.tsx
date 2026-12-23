@@ -3,6 +3,11 @@
 // client. Picking a client goes through BrandContext, so the whole dashboard
 // turns to it and the page stays where it is.
 //
+// Under the clients sits a quiet second group, "My own websites": rank
+// tracking websites that belong to no client. It only shows when there is
+// one. Picking a row opens that website alone; it is not a client and does
+// not count toward the plan's clients.
+//
 // The panel renders in a portal so no parent can clip it: fixed under the
 // trigger on desktop, a full-width sheet inside the nav drawer on phones.
 
@@ -14,7 +19,7 @@ import { V3Icon } from './icons';
 import { initials } from './hooks';
 import {
   SEARCH_MIN_CLIENTS, clientLocation, latestClientScore, scoreLabel, sortClients, filterClients, clientCountLabel,
-  listCaption, moveActive, type SwitcherClient,
+  listCaption, moveActive, sortSites, filterSites, keywordCountLabel, siteMeta, searchLabel, type SwitcherClient,
 } from './client-switcher-model';
 import './client-switcher.css';
 
@@ -40,7 +45,7 @@ interface Props {
 type Place = { host: HTMLElement; sheet: boolean; style: React.CSSProperties };
 
 export default function ClientSwitcher({ onAddClient, onPicked, compact = false, onOpenSheet, sheetOpen = false, autoOpen = false, onOpenChange }: Props) {
-  const { brands, selectedBrand, selectBrandById, brandLimit, loading, brandHint } = useBrands();
+  const { brands, selectedBrand, selectBrandById, brandLimit, loading, brandHint, ownSites, selectedSite, selectSiteById, siteHint } = useBrands();
   const [open, setOpenState] = React.useState(autoOpen && !compact);
   const [query, setQuery] = React.useState('');
   const [active, setActive] = React.useState(0);
@@ -60,17 +65,27 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
   }, [onOpenChange]);
 
   // While clients load, show the saved client at once; never a "Loading" name.
-  const shown = selectedBrand?.name ? selectedBrand : (loading ? brandHint : null);
-  const name = shown?.name || (loading ? '' : 'Add your first client');
+  // An own website (picked, or being restored on load) shows its domain.
+  const site = selectedSite || (loading && siteHint?.domain ? siteHint : null);
+  const awaitingSite = loading && !!siteHint && !site;
+  const shown = site || awaitingSite ? null : selectedBrand?.name ? selectedBrand : (loading ? brandHint : null);
+  const name = site?.domain || shown?.name || (loading ? '' : 'Add your first client');
   const city = clientLocation(shown as SwitcherClient | null);
   const count = loading ? brandHint?.count : brands.length;
-  const meta = [city, count == null ? '' : clientCountLabel(count)].filter(Boolean).join(' · ');
+  const meta = site ? siteMeta(site.keywords) : awaitingSite ? '' : [city, count == null ? '' : clientCountLabel(count)].filter(Boolean).join(' · ');
 
   const total = brands.length;
-  const showSearch = total >= SEARCH_MIN_CLIENTS;
+  const showSearch = total + ownSites.length >= SEARCH_MIN_CLIENTS;
   const currentId = selectedBrand?.id;
+  const currentSiteId = selectedSite?.id;
   const sorted = React.useMemo(() => sortClients(brands as SwitcherClient[], currentId), [brands, currentId]);
-  const rows = React.useMemo(() => filterClients(sorted, showSearch ? query : ''), [sorted, query, showSearch]);
+  const clientRows = React.useMemo(() => filterClients(sorted, showSearch ? query : ''), [sorted, query, showSearch]);
+  const siteRows = React.useMemo(() => filterSites(sortSites(ownSites), showSearch ? query : ''), [ownSites, query, showSearch]);
+  // One list for the keyboard: clients first, then own websites.
+  type Row = { kind: 'client'; id: string } | { kind: 'site'; id: string };
+  const rows = React.useMemo<Row[]>(() => [
+    ...clientRows.map(c => ({ kind: 'client' as const, id: c.id })), ...siteRows.map(s => ({ kind: 'site' as const, id: s.id })),
+  ], [clientRows, siteRows]);
   // One pass over the scans the list already holds; nothing is fetched here.
   const scores = React.useMemo(() => new Map(sorted.map(c => [c.id, latestClientScore(c)])), [sorted]);
   const atLimit = total >= brandLimit;
@@ -82,15 +97,20 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
     if (refocus) triggerRef.current?.focus({ preventScroll: true });
   }, [setOpen]);
 
-  const pick = React.useCallback((id: string) => {
-    if (id !== currentId) selectBrandById(id);
+  const pick = React.useCallback((row: Row) => {
+    if (row.kind === 'site') { if (row.id !== currentSiteId) selectSiteById(row.id); }
+    else if (row.id !== currentId) selectBrandById(row.id);
     close();
     onPicked?.();
-  }, [currentId, selectBrandById, close, onPicked]);
+  }, [currentId, currentSiteId, selectBrandById, selectSiteById, close, onPicked]);
+
+  // Opening with an own website picked starts on its row.
+  const startIdx = currentSiteId ? Math.max(0, clientRows.length + siteRows.findIndex(s => s.id === currentSiteId)) : 0;
 
   // Each opening starts clean: empty search, current client active.
   React.useEffect(() => {
-    if (open) { setQuery(''); setActive(0); setKbd(false); }
+    if (open) { setQuery(''); setActive(startIdx); setKbd(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
   }, [open]);
 
   // Where the panel goes. It never passes the window bottom: the height left
@@ -181,7 +201,7 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
     const onControl = target.closest('.v3-cs-foot') != null;
     if (e.key === 'Enter' && !onControl) {
       e.preventDefault();
-      if (rows[activeIdx]) pick(rows[activeIdx].id);
+      if (rows[activeIdx]) pick(rows[activeIdx]);
       return;
     }
     if (e.key === 'Tab') {
@@ -203,7 +223,9 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
     <button type="button" ref={triggerRef} className="v3-brand-btn" data-testid="v3-client-trigger"
       aria-haspopup="listbox" aria-expanded={compact ? sheetOpen : open} aria-controls={!compact && placed ? listId : undefined}
       onClick={() => (compact ? onOpenSheet?.() : setOpen(!open))}>
-      <span className="v3-brand-tile">{name ? initials(name) : null}</span>
+      <span className={'v3-brand-tile' + (site ? ' site' : '')} data-testid={site ? 'v3-own-site-tile' : undefined}>
+        {site ? <V3Icon name="globe" size={16} /> : name ? initials(name) : null}
+      </span>
       <span className="v3-brand-txt">
         {name ? <span className="v3-brand-name" title={compact ? name : undefined} data-testid="v3-brand-name">{name}</span>
           : <span className="v3-brand-name v3-skel" aria-label="Loading clients" style={{ width: 110, height: 14, borderRadius: 6, display: 'block' }} />}
@@ -221,20 +243,20 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
           <label className="v3-cs-search">
             <V3Icon name="search" size={18} />
             <input ref={searchRef} type="text" role="combobox" inputMode="search" autoComplete="off" autoCorrect="off" spellCheck={false}
-              aria-label={`Search ${clientCountLabel(total)}`} aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+              aria-label={searchLabel(total, ownSites.length)} aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
               aria-activedescendant={rows.length ? optionId(activeIdx) : undefined}
-              placeholder={`Search ${clientCountLabel(total)}`} value={query}
+              placeholder={searchLabel(total, ownSites.length)} value={query}
               onChange={e => { setQuery(e.target.value); setActive(0); }} />
           </label>
         )}
         <div className="v3-cs-caps">
-          <span id={capId} data-testid="v3-client-caption" aria-live="polite">{listCaption(rows.length, total, showSearch ? query : '')}</span>
+          <span id={capId} data-testid="v3-client-caption" aria-live="polite">{listCaption(clientRows.length, total, showSearch ? query : '')}</span>
           <span aria-hidden="true">AI visibility</span>
         </div>
       </div>
       <div ref={listRef} id={listId} className="v3-cs-list" role="listbox" aria-labelledby={capId} hidden={rows.length === 0}
         tabIndex={showSearch ? -1 : 0} aria-activedescendant={!showSearch && rows.length ? optionId(activeIdx) : undefined}>
-        {rows.map((c, i) => {
+        {clientRows.map((c, i) => {
           const on = c.id === currentId;
           const score = scores.get(c.id) || { kind: 'no-scan' as const };
           const where = clientLocation(c);
@@ -242,7 +264,7 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
             <div key={c.id} id={optionId(i)} role="option" aria-selected={on} data-idx={i} data-client-id={c.id}
               className={'v3-cs-row' + (on ? ' on' : '') + (i === activeIdx ? ' active' : '')}
               onMouseMove={() => { if (kbd) setKbd(false); if (i !== activeIdx) setActive(i); }}
-              onClick={() => pick(c.id)}>
+              onClick={() => pick({ kind: 'client', id: c.id })}>
               <span className="v3-brand-tile md" aria-hidden="true">{initials(c.name)}</span>
               <span className="v3-cs-txt">
                 <span className="v3-cs-name">{c.name}</span>
@@ -254,11 +276,34 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
             </div>
           );
         })}
+        {siteRows.length > 0 && (
+          <div role="group" aria-labelledby={`${uid}-own`} className="v3-cs-own" data-testid="v3-own-sites">
+            <div className="v3-cs-caps v3-cs-own-cap">
+              <span id={`${uid}-own`}>My own websites</span>
+              <span aria-hidden="true">Keywords</span>
+            </div>
+            {siteRows.map((s, j) => {
+              const i = clientRows.length + j;
+              const on = s.id === currentSiteId;
+              return (
+                <div key={s.id} id={optionId(i)} role="option" aria-selected={on} data-idx={i} data-site-id={s.id}
+                  className={'v3-cs-row v3-cs-site' + (on ? ' on' : '') + (i === activeIdx ? ' active' : '')}
+                  onMouseMove={() => { if (kbd) setKbd(false); if (i !== activeIdx) setActive(i); }}
+                  onClick={() => pick({ kind: 'site', id: s.id })}>
+                  <span className="v3-cs-globe" aria-hidden="true"><V3Icon name="globe" size={16} /></span>
+                  <span className="v3-cs-txt"><span className="v3-cs-name">{s.domain}</span></span>
+                  <span className="v3-cs-score none" data-testid="v3-site-keywords" aria-label={keywordCountLabel(s.keywords)}>{s.keywords.toLocaleString('en-US')}</span>
+                  <span className="v3-cs-tick" aria-hidden="true">{on && <V3Icon name="check" size={18} />}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       {rows.length === 0 && (
         <div className="v3-cs-empty" role="status" data-testid="v3-client-empty">
-          {total === 0 ? <b>No clients yet</b> : <>
-            <b>No client matches &ldquo;{query.trim()}&rdquo;</b>
+          {total === 0 && !query.trim() ? <b>No clients yet</b> : <>
+            <b>{ownSites.length ? 'No client or website matches' : 'No client matches'} &ldquo;{query.trim()}&rdquo;</b>
             <span>Check the spelling, or add it as a new client below.</span>
           </>}
         </div>

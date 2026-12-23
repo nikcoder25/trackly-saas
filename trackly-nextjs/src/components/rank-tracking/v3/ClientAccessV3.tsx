@@ -225,7 +225,7 @@ export default function ClientAccessV3() {
 
   return (
     <div className="v3-page v3-ov" data-testid="rk-clients">
-      <RankHeader title={TITLE} brand={brand} lede={LEDE}
+      <RankHeader title={TITLE} brand={brand} lede={brand?.own ? 'Give someone a read-only login with your branding, showing only this website\'s keywords.' : LEDE}
         actions={<button type="button" className="v3-btn v3-btn-primary" onClick={() => setAdding(true)} disabled={!hasSite} title={hasSite ? undefined : 'Add this client\'s website first'}><V3Icon name="plus" size={16} />Add login</button>} />
       {msg && <p role={msg.bad ? 'alert' : 'status'} className={'rk-msg ' + (msg.bad ? 'bad' : 'good')}>{msg.text}</p>}
       {q.error && <ErrorCard text={q.error} onRetry={q.reload} />}

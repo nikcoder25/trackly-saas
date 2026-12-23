@@ -10,6 +10,12 @@
  * ignored). Exactly one such brand, or the website stays unlinked. A link is
  * never changed or removed here, and an unlinked website keeps every keyword
  * and check: it is listed, never hidden or deleted.
+ *
+ * A website with no brand is one of the account owner's own websites. That
+ * is decided when it is read (brand_id IS NULL), so no stored row changes.
+ * It has its own view (?site=<website id>) and is never shown inside a
+ * client's pages. owner_kind = 'own' records that the owner chose this in
+ * the website settings: such a website is not linked by domain again.
  */
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
@@ -38,7 +44,7 @@ export function brandForDomain<B extends { id: string; domain: string }>(brands:
  */
 export async function linkUnlinkedSites(accountId: string): Promise<number> {
   const sites = await pool.query<{ id: string; domain: string }>(
-    `SELECT id, domain FROM rt_websites WHERE account_id = $1 AND brand_id IS NULL`, [accountId]);
+    `SELECT id, domain FROM rt_websites WHERE account_id = $1 AND brand_id IS NULL AND owner_kind IS DISTINCT FROM 'own'`, [accountId]);
   if (!sites.rows.length) return 0;
   const brands = await accountBrands(accountId);
   let n = 0;
@@ -53,7 +59,7 @@ export async function linkUnlinkedSites(accountId: string): Promise<number> {
 
 /** Every account with an unlinked website: link what matches. Used by the one-off data fix. */
 export async function linkAllUnlinkedSites(): Promise<number> {
-  const a = await pool.query<{ account_id: string }>(`SELECT DISTINCT account_id FROM rt_websites WHERE brand_id IS NULL`);
+  const a = await pool.query<{ account_id: string }>(`SELECT DISTINCT account_id FROM rt_websites WHERE brand_id IS NULL AND owner_kind IS DISTINCT FROM 'own'`);
   let n = 0;
   for (const row of a.rows) {
     try { n += await linkUnlinkedSites(row.account_id); } catch (e) { logger.warn('rank.link_sites_failed', { accountId: row.account_id, err: (e as Error).message }); }
@@ -62,7 +68,10 @@ export async function linkAllUnlinkedSites(): Promise<number> {
 }
 
 export interface BrandScope {
+  /** The client's brand id; '' in an own website's scope (see `own`). */
   brandId: string;
+  /** True when the scope is one of the owner's own websites (no client). */
+  own?: boolean;
   name: string;
   /** The brand's own website domain ('' when it has none set). */
   domain: string;
@@ -78,6 +87,57 @@ export async function loadBrandScope(accountId: string, brandId: string): Promis
   await linkUnlinkedSites(accountId);
   const w = await pool.query<{ id: string }>(`SELECT id FROM rt_websites WHERE account_id = $1 AND brand_id = $2 ORDER BY domain`, [accountId, brandId]);
   return { brandId, name: b.rows[0].name || '', domain: normalizeDomain(b.rows[0].website), websiteIds: w.rows.map((x) => x.id) };
+}
+
+export interface OwnSite { id: string; domain: string; keywords: number }
+
+/** The account's own websites: tracked websites that belong to no client. */
+export async function ownSites(accountId: string): Promise<OwnSite[]> {
+  await linkUnlinkedSites(accountId);
+  const r = await pool.query<OwnSite>(
+    `SELECT w.id, w.domain, (SELECT COUNT(*)::int FROM rt_keywords k WHERE k.website_id = w.id) AS keywords
+       FROM rt_websites w WHERE w.account_id = $1 AND w.brand_id IS NULL ORDER BY w.domain`, [accountId]);
+  return r.rows;
+}
+
+/** The scope of one own website, or null when it is not on this account or belongs to a client. */
+export async function loadSiteScope(accountId: string, websiteId: string): Promise<BrandScope | null> {
+  await linkUnlinkedSites(accountId);
+  const w = await pool.query<{ id: string; domain: string }>(
+    `SELECT id, domain FROM rt_websites WHERE id = $1 AND account_id = $2 AND brand_id IS NULL`, [websiteId, accountId]);
+  if (!w.rows.length) return null;
+  return { brandId: '', own: true, name: w.rows[0].domain, domain: w.rows[0].domain, websiteIds: [w.rows[0].id] };
+}
+
+/**
+ * Websites a client's page may offer to link: no client yet, not set as an
+ * own website, and the same domain as the client's own website. Anything
+ * else is none of this client's business and is not listed there.
+ */
+export async function linkableSites(accountId: string, scope: BrandScope): Promise<OwnSite[]> {
+  if (scope.own || !scope.domain) return [];
+  const r = await pool.query<OwnSite>(
+    `SELECT w.id, w.domain, (SELECT COUNT(*)::int FROM rt_keywords k WHERE k.website_id = w.id) AS keywords
+       FROM rt_websites w WHERE w.account_id = $1 AND w.brand_id IS NULL AND w.owner_kind IS DISTINCT FROM 'own' ORDER BY w.domain`, [accountId]);
+  return r.rows.filter((s) => normalizeDomain(s.domain) === scope.domain);
+}
+
+export type SiteOwner = { kind: 'own' } | { kind: 'client'; brandId: string };
+
+/**
+ * "Whose site is this?" from the website settings. Only the link changes:
+ * keywords, checks, alerts, reports and schedules stay on the website.
+ * Returns false when the website or the client is not on this account.
+ */
+export async function setSiteOwner(accountId: string, websiteId: string, owner: SiteOwner): Promise<boolean> {
+  if (owner.kind === 'client') {
+    const b = await pool.query(`SELECT 1 FROM brands WHERE id = $1 AND user_id = $2`, [owner.brandId, accountId]);
+    if (!b.rows.length) return false;
+    const r = await pool.query(`UPDATE rt_websites SET brand_id = $3, owner_kind = NULL WHERE id = $1 AND account_id = $2`, [websiteId, accountId, owner.brandId]);
+    return (r.rowCount || 0) > 0;
+  }
+  const r = await pool.query(`UPDATE rt_websites SET brand_id = NULL, owner_kind = 'own' WHERE id = $1 AND account_id = $2`, [websiteId, accountId]);
+  return (r.rowCount || 0) > 0;
 }
 
 /** True when the website is in scope (no scope = the whole account). */

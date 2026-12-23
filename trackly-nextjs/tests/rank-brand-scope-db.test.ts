@@ -82,11 +82,83 @@ describe.skipIf(!DB)('rank tracking per client (API routes)', () => {
     expect(Object.fromEntries(w.rows.map((x) => [x.id, x.brand_id]))).toEqual({ [WA]: A, [WB]: B, [WU]: null });
   });
 
-  it('lists the unlinked site, with its keywords kept', async () => {
+  it('a site with no client is not listed on an unrelated client, and cannot be linked from it', async () => {
     const { GET } = await import('@/app/api/rank-tracking/websites/route');
     const r = await (await GET(req(`/api/rank-tracking/websites?brand=${C}`))).json();
     expect(r.websites).toEqual([]);
-    expect(r.unlinked).toEqual([{ id: WU, domain: 'nobody.test', keywords: 1 }]);
+    expect(r.unlinked).toEqual([]);
+    const { POST } = await import('@/app/api/rank-tracking/websites/[id]/link/route');
+    expect((await POST(req(`/api/rank-tracking/websites/${WU}/link?brand=${C}`, 'POST'), ctx(WU))).status).toBe(404);
+    expect((await pool.query(`SELECT brand_id FROM rt_websites WHERE id = $1`, [WU])).rows[0].brand_id).toBeNull();
+  });
+
+  it('it is one of the owner\'s own websites, with its keywords kept and its own scope', async () => {
+    const own = await (await (await import('@/app/api/rank-tracking/own-sites/route')).GET(req('/api/rank-tracking/own-sites'))).json();
+    expect(own.sites).toEqual([{ id: WU, domain: 'nobody.test', keywords: 1 }]);
+    const sites = await (await (await import('@/app/api/rank/sites/route')).GET(req(`/api/rank/sites?site=${WU}`))).json();
+    expect(sites.sites.map((s: { domain: string }) => s.domain)).toEqual(['nobody.test']);
+    const ov = await (await (await import('@/app/api/rank-tracking/overview/route')).GET(req(`/api/rank-tracking/overview?site=${WU}`))).json();
+    expect(ov.stats.total).toBe(1);
+    expect(JSON.stringify(ov)).not.toMatch(/alpha|beta/);
+    // The own scope reaches that website only; a client's website is not an own website.
+    const site = await import('@/app/api/rank-tracking/websites/[id]/route');
+    expect((await site.GET(req(`/api/rank-tracking/websites/${WU}?site=${WU}`), ctx(WU))).status).toBe(200);
+    expect((await site.GET(req(`/api/rank-tracking/websites/${WB}?site=${WU}`), ctx(WB))).status).toBe(404);
+    expect((await (await import('@/app/api/rank/sites/route')).GET(req(`/api/rank/sites?site=${WB}`))).status).toBe(404);
+    caller = OTHER;
+    expect((await (await import('@/app/api/rank/sites/route')).GET(req(`/api/rank/sites?site=${WU}`))).status).toBe(404);
+    caller = USER;
+  });
+
+  it('"Whose site is this?" moves only the link: keywords, checks and schedules stay', async () => {
+    const site = await import('@/app/api/rank-tracking/websites/[id]/route');
+    const snap = async () => (await pool.query(
+      `SELECT k.id, k.keyword, k.next_check_at, k.frequency, (SELECT COUNT(*)::int FROM rt_checks c WHERE c.keyword_id = k.id) AS checks
+         FROM rt_keywords k WHERE k.website_id = ANY($1::text[]) ORDER BY k.id`, [[WA, WU]])).rows;
+    const before = await snap();
+    const patch = (id: string, q: string, body: unknown) => site.PATCH(req(`/api/rank-tracking/websites/${id}${q}`, 'PATCH', body), ctx(id));
+
+    // An own website goes to a client, and back.
+    expect((await patch(WU, `?site=${WU}`, { owner: 'client', brandId: C })).status).toBe(200);
+    expect((await pool.query(`SELECT brand_id, owner_kind FROM rt_websites WHERE id = $1`, [WU])).rows[0]).toEqual({ brand_id: C, owner_kind: null });
+    expect((await patch(WU, `?brand=${C}`, { owner: 'own' })).status).toBe(200);
+    expect((await pool.query(`SELECT brand_id, owner_kind FROM rt_websites WHERE id = $1`, [WU])).rows[0]).toEqual({ brand_id: null, owner_kind: 'own' });
+
+    // A client's website set as "My own website" stays own: the domain match does not link it again.
+    expect((await patch(WA, `?brand=${A}`, { owner: 'own' })).status).toBe(200);
+    const sitesA = await (await (await import('@/app/api/rank/sites/route')).GET(req(`/api/rank/sites?brand=${A}`))).json();
+    expect(sitesA.sites).toEqual([]);
+    const linkable = await (await (await import('@/app/api/rank-tracking/websites/route')).GET(req(`/api/rank-tracking/websites?brand=${A}`))).json();
+    expect(linkable.unlinked).toEqual([]);
+    const own = await (await (await import('@/app/api/rank-tracking/own-sites/route')).GET(req('/api/rank-tracking/own-sites'))).json();
+    expect(own.sites.map((s: { id: string }) => s.id).sort()).toEqual([WA, WU].sort());
+
+    // Refused: another client's view, another account's client, a bad body.
+    expect((await patch(WB, `?brand=${A}`, { owner: 'own' })).status).toBe(404);
+    expect((await patch(WA, '', { owner: 'client', brandId: X })).status).toBe(404);
+    expect((await patch(WA, '', { owner: 'client' })).status).toBe(400);
+    expect((await patch(WA, '', {})).status).toBe(400);
+
+    // Back to where the other tests expect it.
+    expect((await patch(WA, `?site=${WA}`, { owner: 'client', brandId: A })).status).toBe(200);
+    expect(await snap()).toEqual(before);
+  });
+
+  it('a site with the client\'s own domain and no client yet can be linked from that client', async () => {
+    // Two clients share the domain, so it is not linked on its own.
+    const D = `${USER}_d`, WD = `${USER}_wd`;
+    await pool.query(`INSERT INTO brands (id, user_id, data) VALUES ($1, $2, $3)`, [D, USER, JSON.stringify({ name: 'Gamma Twin', website: 'https://www.gamma.test/' })]);
+    await pool.query(`INSERT INTO rt_websites (id, account_id, domain, brand_id) VALUES ($1, $2, 'gamma.test', NULL)`, [WD, USER]);
+    const { GET } = await import('@/app/api/rank-tracking/websites/route');
+    const r = await (await GET(req(`/api/rank-tracking/websites?brand=${C}`))).json();
+    expect(r.unlinked).toEqual([{ id: WD, domain: 'gamma.test', keywords: 0 }]);
+    expect((await (await GET(req(`/api/rank-tracking/websites?brand=${A}`))).json()).unlinked).toEqual([]);
+    const { POST } = await import('@/app/api/rank-tracking/websites/[id]/link/route');
+    expect((await POST(req(`/api/rank-tracking/websites/${WD}/link?brand=${A}`, 'POST'), ctx(WD))).status).toBe(404);
+    expect((await POST(req(`/api/rank-tracking/websites/${WD}/link?brand=${C}`, 'POST'), ctx(WD))).status).toBe(200);
+    expect((await pool.query(`SELECT brand_id FROM rt_websites WHERE id = $1`, [WD])).rows[0].brand_id).toBe(C);
+    await pool.query(`DELETE FROM rt_websites WHERE id = $1`, [WD]);
+    await pool.query(`DELETE FROM brands WHERE id = $1`, [D]);
   });
 
   it('client A never sees client B website, keywords or history', async () => {

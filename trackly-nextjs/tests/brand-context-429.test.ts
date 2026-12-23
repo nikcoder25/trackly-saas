@@ -22,18 +22,22 @@ describe('BrandProvider on 429', () => {
   it('waits as asked and loads the brands instead of showing none', async () => {
     vi.useFakeTimers();
     const ok = { brands: [{ id: 'b1', name: 'Cool Breeze HVAC' }], sharedBrands: [], plan: 'pro', brandLimit: 5 };
-    const fetchMock = vi.fn()
+    const brandsMock = vi.fn()
       .mockResolvedValueOnce(new Response('{"error":"Too many requests"}', { status: 429, headers: { 'Retry-After': '3' } }))
       .mockResolvedValueOnce(new Response(JSON.stringify(ok), { status: 200 }));
+    // The provider also asks for the account's own websites; only the
+    // /api/brands calls are counted here.
+    const fetchMock = vi.fn(async (url: string) => (String(url).includes('/api/brands') ? brandsMock() : new Response('{"sites":[]}', { status: 200 })));
+    const brandCalls = () => fetchMock.mock.calls.filter(c => String(c[0]).includes('/api/brands')).length;
     vi.stubGlobal('fetch', fetchMock);
     const el = document.createElement('div');
     const root = createRoot(el);
     await act(async () => { root.render(React.createElement(BrandProvider, null, React.createElement(Probe))); });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(brandCalls()).toBe(1);
     expect(seen!.loading).toBe(true);
     expect(seen!.brands).toEqual([]);
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(brandCalls()).toBe(2);
     expect(seen!.loading).toBe(false);
     expect(seen!.error).toBeNull();
     expect(seen!.brands.map(b => b.id)).toEqual(['b1']);

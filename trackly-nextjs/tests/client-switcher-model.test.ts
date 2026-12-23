@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   SEARCH_MIN_CLIENTS, clientLocation, latestClientScore, scoreLabel, sortClients, filterClients, clientCountLabel,
-  listCaption, moveActive,
+  listCaption, moveActive, sortSites, filterSites, keywordCountLabel, siteMeta, searchLabel,
 } from '@/components/dashboard/v3/client-switcher-model';
 
 const c = (id: string, name: string, city?: string, runs?: unknown[]) => ({ id, name, city, runs });
@@ -95,5 +95,31 @@ describe('client switcher: labels and keys', () => {
     expect(moveActive(0, 'ArrowUp', 3)).toBe(0);
     expect(moveActive(2, 'ArrowUp', 3)).toBe(1);
     expect(moveActive(5, 'ArrowDown', 0)).toBe(0);
+  });
+});
+
+describe('client switcher: my own websites', () => {
+  const sites = [{ id: 'w2', domain: 'zeta-tools.com', keywords: 1 }, { id: 'w1', domain: 'igmetallrechner.de', keywords: 35 }, { id: 'w3', domain: 'Alpha.io', keywords: 0 }];
+
+  it('lists own websites A to Z by domain', () => {
+    expect(sortSites(sites).map(s => s.domain)).toEqual(['Alpha.io', 'igmetallrechner.de', 'zeta-tools.com']);
+    expect(sites[0].id).toBe('w2'); // the input is not reordered
+  });
+  it('search finds an own website by any part of its domain', () => {
+    expect(filterSites(sites, 'METALL').map(s => s.id)).toEqual(['w1']);
+    expect(filterSites(sites, '.com').map(s => s.id)).toEqual(['w2']);
+    expect(filterSites(sites, '  ')).toHaveLength(3);
+    expect(filterSites(sites, 'nothing')).toEqual([]);
+  });
+  it('labels keyword counts and the trigger line', () => {
+    expect(keywordCountLabel(1)).toBe('1 keyword');
+    expect(keywordCountLabel(35)).toBe('35 keywords');
+    expect(siteMeta(35)).toBe('Your own website · 35 keywords');
+    expect(siteMeta(undefined)).toBe('Your own website');
+  });
+  it('the search box names websites only when there are some', () => {
+    expect(searchLabel(19, 0)).toBe('Search 19 clients');
+    expect(searchLabel(19, 1)).toBe('Search 19 clients and 1 website');
+    expect(searchLabel(1, 2)).toBe('Search 1 client and 2 websites');
   });
 });
