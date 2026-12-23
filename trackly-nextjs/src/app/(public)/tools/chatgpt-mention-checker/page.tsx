@@ -247,7 +247,7 @@ export default function ChatgptMentionCheckerPage() {
         <h2>Improving your ChatGPT mention rate: a 5-step playbook</h2>
         <ol>
           <li><strong>Pick the 10 prompts that matter.</strong> Not the prompts where you wish customers asked - the ones they actually ask. Sales transcripts and support tickets are the goldmine.</li>
-          <li><strong>Run a baseline.</strong> Sample each prompt 30 times across all five major engines. Aggregate to a single mention-rate number per prompt.</li>
+          <li><strong>Run a baseline.</strong> Sample each prompt 30 times across all seven engines. Aggregate to a single mention-rate number per prompt.</li>
           <li><strong>Audit citation profiles.</strong> Identify the third-party sites that cite the brands ChatGPT prefers. Those are the sites you need to be on.</li>
           <li><strong>Ship one citation a week.</strong> A G2 listing, a roundup inclusion, a Reddit thread. Earned coverage compounds; ads do not.</li>
           <li><strong>Measure weekly.</strong> Mention rate moves slowly but it moves. A 5-percentage-point lift over six weeks is a real win.</li>
@@ -304,7 +304,7 @@ export default function ChatgptMentionCheckerPage() {
             },
             {
               q: 'I hit the daily cap. What now?',
-              a: 'Sign up for a free Livesov account. Free accounts can track several prompts on a daily schedule across ChatGPT, Perplexity, Claude, Gemini and Grok - all five major engines, not just ChatGPT.',
+              a: 'Sign up for a free Livesov account. The 7-day trial tracks your prompts on a schedule across ChatGPT, Perplexity, Claude, Gemini, Grok, Google AI Overview and Google AI Mode: all seven engines, not just ChatGPT.',
             },
             {
               q: 'How long until improvements show up in mention rate?',

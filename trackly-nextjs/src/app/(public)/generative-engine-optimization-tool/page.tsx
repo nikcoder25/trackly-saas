@@ -51,7 +51,7 @@ const capabilities = [
     icon: '◉',
     title: 'Daily multi-LLM monitoring',
     description:
-      'Mention rate, citation share, rank, and sentiment tracked daily across ChatGPT, Claude, Gemini, Perplexity, and Grok. One dashboard, all five surfaces.',
+      'Mention rate, citation share, rank, and sentiment tracked daily across ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode. One dashboard, all seven surfaces.',
   },
   {
     icon: '⌬',
@@ -99,7 +99,7 @@ const faqs = [
   {
     question: 'What is a generative engine optimization (GEO) tool?',
     answer:
-      'A GEO tool is software that measures how generative engines - ChatGPT, Claude, Gemini, Perplexity, Grok - talk about your brand, and gives you the diagnostics to improve. The core jobs are: running real prompts against each LLM, extracting mentions and citations from the answers, computing mention rate, citation share, and rank, and showing how those metrics move over time. Livesov is one of the few GEO tools that covers all five major LLMs in a single dashboard.',
+      'A GEO tool is software that measures how generative engines - ChatGPT, Claude, Gemini, Perplexity, Grok - talk about your brand, and gives you the diagnostics to improve. The core jobs are: running real prompts against each LLM, extracting mentions and citations from the answers, computing mention rate, citation share, and rank, and showing how those metrics move over time. Livesov is one of the few GEO tools that covers all seven AI engines in a single dashboard.',
   },
   {
     question: 'How is Livesov different from a SERP tracker like Ahrefs or Semrush?',
@@ -161,7 +161,7 @@ export default function GenerativeEngineOptimizationToolPage() {
 
       <ProductScreenshot
         alt="Generative engine optimization tool dashboard"
-        caption="The Livesov dashboard: AI visibility, facts right and tone across five AI engines, with the next fixes. Example data."
+        caption="The Livesov dashboard: AI visibility, facts right and tone across seven AI engines, with the next fixes. Example data."
         priority
       />
       <div style={{ height: 48 }} />
@@ -169,7 +169,7 @@ export default function GenerativeEngineOptimizationToolPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'LLMs tracked daily in one dashboard' },
+            { value: '7', label: 'AI engines tracked daily in one dashboard' },
             { value: '500+', label: 'Prompts trackable per brand' },
             { value: '10', label: 'Competitors per brand, automatic' },
             { value: '$19/mo', label: 'Starting plan - 7-day free trial' },
@@ -181,7 +181,7 @@ export default function GenerativeEngineOptimizationToolPage() {
         <SectionHeader
           label="What it does"
           title="Everything you need to run a serious GEO program"
-          subtitle="Most GEO tools cover one or two LLMs and stop at mention rate. Livesov covers all five major LLMs and the full metric stack - including the citation-level data that tells you how to fix the gap."
+          subtitle="Most GEO tools cover one or two LLMs and stop at mention rate. Livesov covers all seven AI engines and the full metric stack - including the citation-level data that tells you how to fix the gap."
         />
         <FeatureGrid items={capabilities} columns={3} />
       </Section>
@@ -192,7 +192,7 @@ export default function GenerativeEngineOptimizationToolPage() {
           <p>
             You can run a generative engine optimization program with spreadsheets and copy-paste
             for a week. You cannot run one for a quarter. The work is too fragmented across too
-            many surfaces - five LLMs, hundreds of prompts, dozens of competitors, all of them
+            many surfaces - seven AI engines, hundreds of prompts, dozens of competitors, all of them
             re-indexing on different schedules - and the metrics that matter (mention rate,
             citation share, rank, sentiment) are not computable from a notebook.
           </p>

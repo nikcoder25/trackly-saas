@@ -1,6 +1,10 @@
 /**
  * Centralized constants - mirrors the Express app's config/constants.js
  */
+import {
+  PLAN_CREDITS, AUTO_RUN_HOURS, GOOGLE_AI_ENGINES, CHATBOT_ENGINES, TRACKED_ENGINE_COUNT,
+  dailyFullScanPrompts, enginesOnPlan,
+} from './plan-limits';
 
 export const AUTH = {
   accessTokenMaxAge: 15 * 60 * 1000, // 15 minutes
@@ -17,30 +21,37 @@ export const TOTP_CONFIG = {
   digits: 6,
 };
 
-// PLAN_LIMITS values are kept in lockstep with PLAN_CREDITS in plan-config.ts
-// (see PRICING_V3 spec, 2026-04-27). The fields below are the older parallel
-// config that the API/brand validation paths still read; values in this map
-// MUST match the equivalent field in PLAN_CREDITS or the dashboard's Plan
-// Comparison table will drift from what the backend actually enforces.
-//   trackedPromptsPerAccount ↔ PLAN_CREDITS[plan].trackedPromptsPerAccount
-//   queries (deprecated)     ↔ same value (kept readable for one cycle)
-//   platforms                ↔ PLAN_CREDITS[plan].maxPlatforms
-//   brands                   ↔ PLAN_CREDITS[plan].brandsCap
-//   minScheduleHours         ↔ AUTO_RUN_HOURS[PLAN_CREDITS[plan].autoRunFrequency]
-export const PLAN_LIMITS: Record<string, PlanLimits> = {
-  // Free plans do NOT auto-run: the cron scheduler's plan filter (see
-  // src/app/api/cron/route.ts - `u.plan IN ('starter','pro',...)`) excludes
-  // 'free', so scheduledRuns must be false here to match reality. It was
-  // `true` with minScheduleHours 168, which made the pricing/UsageSection UI
-  // advertise a weekly auto-run that never fired. Manual runs still work.
-  free:       { brands: 1,    runsPerMonth: 4,   trackedPromptsPerAccount: 5,    queries: 5,    competitors: 0,   platforms: 2, prioritySupport: false, sentiment: false, scheduledRuns: false, minScheduleHours: 168, geoAudits: 3 },
-  trial:      { brands: 9999, runsPerMonth: 40,  trackedPromptsPerAccount: 30,   queries: 30,   competitors: 5,   platforms: 5, prioritySupport: false, sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 20 },
-  starter:    { brands: 3,    runsPerMonth: 15,  trackedPromptsPerAccount: 15,   queries: 15,   competitors: 3,   platforms: 2, prioritySupport: false, sentiment: false, scheduledRuns: true,  minScheduleHours: 48,  geoAudits: 20 },
-  pro:        { brands: 9999, runsPerMonth: 30,  trackedPromptsPerAccount: 30,   queries: 30,   competitors: 8,   platforms: 3, prioritySupport: false, sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 75 },
-  agency:     { brands: 9999, runsPerMonth: 150, trackedPromptsPerAccount: 400,  queries: 400,  competitors: 20,  platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 300 },
-  enterprise: { brands: 9999, runsPerMonth: 30,  trackedPromptsPerAccount: 9999, queries: 9999, competitors: 100, platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 5000 },
-  owner:      { brands: 9999, runsPerMonth: 99999, trackedPromptsPerAccount: 99999, queries: 99999, competitors: 9999, platforms: 5, prioritySupport: true,  sentiment: true,  scheduledRuns: true,  minScheduleHours: 24,  geoAudits: 99999 },
+// PLAN_LIMITS is the older shape the API and brand validation paths read.
+// Prompts, chatbot engine limit, brands and schedule come from PLAN_CREDITS
+// in plan-limits.ts (the one source of truth), so the two can never drift.
+// Only the fields that table does not hold are typed here.
+type PlanExtras = Pick<PlanLimits, 'runsPerMonth' | 'competitors' | 'prioritySupport' | 'sentiment' | 'geoAudits'>;
+const PLAN_EXTRAS: Record<string, PlanExtras> = {
+  free:       { runsPerMonth: 4,     competitors: 0,    prioritySupport: false, sentiment: false, geoAudits: 3 },
+  trial:      { runsPerMonth: 40,    competitors: 5,    prioritySupport: false, sentiment: true,  geoAudits: 20 },
+  starter:    { runsPerMonth: 15,    competitors: 3,    prioritySupport: false, sentiment: false, geoAudits: 20 },
+  pro:        { runsPerMonth: 30,    competitors: 8,    prioritySupport: false, sentiment: true,  geoAudits: 75 },
+  agency:     { runsPerMonth: 150,   competitors: 20,   prioritySupport: true,  sentiment: true,  geoAudits: 300 },
+  enterprise: { runsPerMonth: 30,    competitors: 100,  prioritySupport: true,  sentiment: true,  geoAudits: 5000 },
+  owner:      { runsPerMonth: 99999, competitors: 9999, prioritySupport: true,  sentiment: true,  geoAudits: 99999 },
 };
+// Free plans do NOT auto-run: the cron scheduler's plan filter (see
+// src/app/api/cron/route.ts - `u.plan IN ('starter','pro',...)`) excludes
+// 'free', so PLAN_CREDITS.free.scheduledRuns is false. Manual runs still work.
+export const PLAN_LIMITS: Record<string, PlanLimits> = Object.fromEntries(
+  Object.entries(PLAN_EXTRAS).map(([plan, extra]) => {
+    const c = PLAN_CREDITS[plan];
+    return [plan, {
+      brands: c.brandsCap,
+      trackedPromptsPerAccount: c.trackedPromptsPerAccount,
+      queries: c.trackedPromptsPerAccount,
+      platforms: c.maxPlatforms,
+      scheduledRuns: c.scheduledRuns,
+      minScheduleHours: AUTO_RUN_HOURS[c.autoRunFrequency],
+      ...extra,
+    }];
+  }),
+);
 
 export interface PlanLimits {
   brands: number;
@@ -71,7 +82,8 @@ export function getPlanLimits(plan: string): PlanLimits {
   return PLAN_LIMITS[plan] || PLAN_LIMITS.free;
 }
 
-// Free trial - 7 days from signup, 30 prompts, all 5 AI platforms.
+// Free trial - 7 days from signup. Limits: PLAN_CREDITS.trial (all five
+// chatbots plus both Google AI engines).
 export const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 // Email signups start with a short provisional trial so a bot can't spin up
 // an account and start burning AI spend before the email is proven.
@@ -139,58 +151,76 @@ export interface PricingPlan {
   featured?: boolean;
 }
 
-// Mirrors the dashboard's Plan Comparison table (sourced from PLAN_CREDITS in
-// plan-config.ts and PLAN_LIMITS above). Keep the numbers here in lockstep
-// with that table - the billing UI is the source of truth for what users
-// actually get on each plan. v3 spec (2026-04-27). No Enterprise tier on
-// the public site.
-// Agency's 16,000 monthly credits (PLAN_CREDITS.agency.monthlyCredits in
-// plan-config.ts) cover a daily scan of only floor(16000 / 30 / 5) prompts on
-// all five engines, well under the 400-prompt cap. Same maths as the /pricing
-// credit table (dailyPromptCapacity); tests/marketing-claim-accuracy.test.ts
-// checks it against PLAN_CREDITS so the card cannot drift.
-const AGENCY_MONTHLY_CREDITS = 16000;
-export const AGENCY_DAILY_FULL_SCAN_PROMPTS = Math.floor(
-  AGENCY_MONTHLY_CREDITS / 30 / PLAN_LIMITS.agency.platforms,
-);
+// Plan cards for the home page and /pricing. Every credit, prompt, engine,
+// brand, competitor and audit number is built from PLAN_CREDITS
+// (plan-limits.ts) and PLAN_LIMITS above, so a card cannot drift from what
+// the backend enforces. Only prices billed annually, the rank tracking lines
+// and the plain feature names are typed here. No Enterprise tier on the
+// public site.
+const n = (v: number) => v.toLocaleString('en-US');
+const creditsLine = (plan: string) => `${n(PLAN_CREDITS[plan].monthlyCredits)} AI credits/month`;
+const brandsLine = (plan: string) => {
+  const b = PLAN_CREDITS[plan].brandsCap;
+  return b >= 9999 ? 'Unlimited brands' : `${b} brand${b === 1 ? '' : 's'}`;
+};
+const promptsLine = (plan: string) => {
+  const c = PLAN_CREDITS[plan];
+  return `${n(c.trackedPromptsPerAccount)} tracked prompts${c.brandsCap > 1 ? ' (shared across all brands)' : ''}`;
+};
+// Both Google AI engines are on every plan, outside the chatbot limit.
+const enginesLine = (plan: string) => {
+  const c = PLAN_CREDITS[plan];
+  return c.maxPlatforms >= CHATBOT_ENGINES.length
+    ? `All ${TRACKED_ENGINE_COUNT} AI engines, incl. Google AI Overview & AI Mode`
+    : `${c.maxPlatforms} AI chatbots (pick from ${CHATBOT_ENGINES.length}) + Google AI Overview & AI Mode`;
+};
+const competitorsLine = (plan: string) => `Competitor tracking (${PLAN_LIMITS[plan].competitors})`;
+const auditsLine = (plan: string) => `${n(PLAN_LIMITS[plan].geoAudits)} GEO audits/month`;
+
+// How many prompts Agency's monthly credits scan on all 7 engines every day.
+// Each engine, Google AI included, uses one credit per prompt, so this is
+// floor(credits / 30 / 7), well under the tracked-prompt cap. The /pricing
+// credit table uses the same helper; tests/marketing-claim-accuracy.test.ts
+// checks the card against it.
+export const AGENCY_DAILY_FULL_SCAN_PROMPTS = dailyFullScanPrompts('agency');
 
 export const PRICING_PLANS: PricingPlan[] = [
   {
-    name: 'Free', price: '$0', annualPrice: '$0',
-    sub: 'Try it out', cta: 'Start Free',
-    headline: '150 AI credits/month',
+    name: 'Free', price: PLAN_CREDITS.free.price, annualPrice: '$0',
+    sub: 'Try it out', cta: 'Start free',
+    headline: creditsLine('free'),
     rankCredits: 0,
     rankFeatures: [],
     features: [
-      '1 brand',
-      '5 tracked prompts',
-      '2 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
+      brandsLine('free'),
+      promptsLine('free'),
+      enginesLine('free'),
       'Manual runs only',
-      '3 GEO audits/month',
+      auditsLine('free'),
     ],
   },
   {
-    name: 'Starter', price: '$19', annualPrice: '$15',
-    sub: 'Perfect for getting started', cta: 'Get Started',
-    headline: '750 AI credits/month',
+    name: 'Starter', price: PLAN_CREDITS.starter.price, annualPrice: '$15',
+    sub: 'Perfect for getting started', cta: 'Get started',
+    headline: creditsLine('starter'),
     rankCredits: 1000,
     rankFeatures: [
       '1,000 credits (250 keywords weekly)',
       'City-level tracking',
     ],
     features: [
-      '3 brands',
-      '15 tracked prompts (shared across all brands)',
-      '2 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
-      'Competitor tracking (3)',
+      brandsLine('starter'),
+      promptsLine('starter'),
+      enginesLine('starter'),
+      competitorsLine('starter'),
       'Auto-runs every 2 days',
-      '20 GEO audits/month',
+      auditsLine('starter'),
     ],
   },
   {
-    name: 'Pro', price: '$49', annualPrice: '$39',
+    name: 'Pro', price: PLAN_CREDITS.pro.price, annualPrice: '$39',
     sub: 'For growing businesses', cta: 'Start Pro', featured: true,
-    headline: '5,000 AI credits/month',
+    headline: creditsLine('pro'),
     rankCredits: 4000,
     rankFeatures: [
       '4,000 credits (1,000 keywords weekly)',
@@ -198,19 +228,19 @@ export const PRICING_PLANS: PricingPlan[] = [
       'Client share links',
     ],
     features: [
-      'Unlimited brands',
-      '30 tracked prompts (shared across all brands)',
-      '3 AI chatbots (pick from 5) + Google AI Overview & AI Mode',
-      'Competitor tracking (8)',
+      brandsLine('pro'),
+      promptsLine('pro'),
+      enginesLine('pro'),
+      competitorsLine('pro'),
       'Daily auto-runs',
       'Sentiment analysis',
-      '75 GEO audits/month',
+      auditsLine('pro'),
     ],
   },
   {
-    name: 'Agency', price: '$129', annualPrice: '$103',
+    name: 'Agency', price: PLAN_CREDITS.agency.price, annualPrice: '$103',
     sub: 'For agencies & teams', cta: 'Start Agency',
-    headline: '16,000 AI credits/month',
+    headline: creditsLine('agency'),
     rankCredits: 20000,
     rankFeatures: [
       '20,000 credits (5,000 keywords weekly)',
@@ -219,16 +249,16 @@ export const PRICING_PLANS: PricingPlan[] = [
       'Rank drop alerts',
     ],
     features: [
-      'Unlimited brands',
-      '400 tracked prompts (shared across all brands)',
-      'All 7 AI engines, incl. Google AI Overview & AI Mode',
-      'Competitor tracking (20)',
+      brandsLine('agency'),
+      promptsLine('agency'),
+      enginesLine('agency'),
+      competitorsLine('agency'),
       'Premium AI models',
-      `Daily auto-runs (about ${AGENCY_DAILY_FULL_SCAN_PROMPTS} prompts on all 5 engines)`,
+      `Daily auto-runs (about ${AGENCY_DAILY_FULL_SCAN_PROMPTS} prompts on all ${enginesOnPlan('agency')} engines)`,
       'Sentiment analysis',
       'Priority support',
       'API access',
-      '300 GEO audits/month',
+      auditsLine('agency'),
     ],
   },
 ];
@@ -239,14 +269,14 @@ export const PRICING_COMPARISON = {
   rows: [
     // Ahrefs (Brand Radar) and Semrush (AI Toolkit) do track AI answers, as
     // paid add-ons. Keep this hedged: their engine lists change often.
-    ['AI Brand Tracking', '\u2713 7 engines incl. Google AI', 'Paid add-on', 'Paid add-on'],
-    ['Starting Price', '$19/mo', '$129/mo', '$139/mo'],
-    ['AI Response Proof', '\u2713', 'With add-on', 'With add-on'],
-    ['Share of Voice', '\u2713 Automatic', 'With add-on', 'With add-on'],
-    ['Sentiment Analysis', '\u2713 Built-in', 'With add-on', 'Partial'],
-    ['Competitor Tracking', '\u2713 Up to 20', 'With add-on', 'With add-on'],
-    ['AI Response Monitoring', '\u2713 Automatic', 'Paid add-on', 'Paid add-on'],
-    ['GEO URL Audits', '\u2713 Up to 300/mo', '\u2717', '\u2717'],
+    ['AI brand tracking', '\u2713 7 engines incl. Google AI', 'Paid add-on', 'Paid add-on'],
+    ['Starting price', '$19/mo', '$129/mo', '$139/mo'],
+    ['AI response proof', '\u2713', 'With add-on', 'With add-on'],
+    ['Share of voice', '\u2713 Automatic', 'With add-on', 'With add-on'],
+    ['Sentiment analysis', '\u2713 Built-in', 'With add-on', 'Partial'],
+    ['Competitor tracking', '\u2713 Up to 20', 'With add-on', 'With add-on'],
+    ['AI response monitoring', '\u2713 Automatic', 'Paid add-on', 'Paid add-on'],
+    ['GEO URL audits', '\u2713 Up to 300/mo', '\u2717', '\u2717'],
     ['Fixes, not just reports', '\u2713 Fix Engine', '\u2717', '\u2717'],
   ],
 };
@@ -266,7 +296,7 @@ export const PLATFORM_COLORS: Record<string, string> = {
  * They don't count toward a plan's AI platform limit: the limit exists
  * because LLM calls are expensive, and these cost almost nothing.
  */
-export const GOOGLE_AI_ENGINES = ['Google AI Overview', 'Google AI Mode'] as const;
+export { GOOGLE_AI_ENGINES };
 
 export function isGoogleAiEngine(platform: string): boolean {
   return (GOOGLE_AI_ENGINES as readonly string[]).includes(platform);

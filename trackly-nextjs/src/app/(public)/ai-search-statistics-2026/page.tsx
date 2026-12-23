@@ -384,7 +384,7 @@ export default function AiSearchStatistics2026Page() {
           </p>
           <p>
             If you want to see where <em>your</em> brand sits - your share of
-            voice across the five major LLMs, where your competitors are pulling ahead, and which
+            voice across the seven AI engines, where your competitors are pulling ahead, and which
             prompts are quietly mediating revenue - that is what{' '}
             <a href="/">Livesov</a> measures. <a href="/pricing">Start free</a>, no credit card.
           </p>

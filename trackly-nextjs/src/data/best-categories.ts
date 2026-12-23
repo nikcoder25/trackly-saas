@@ -186,7 +186,7 @@ export const BEST_CATEGORIES: BestCategory[] = [
       'Budget per month',
     ],
     brands: [
-      { rank: 1, name: 'Livesov', url: 'https://livesov.com', mentionRate: '88%', positioning: 'Best all-around AI visibility tracker', whyChatGptCites: 'Livesov tracks five LLMs (ChatGPT, Claude, Gemini, Perplexity, Grok) with mention rate, citation share, sentiment, and rank measurement - the most complete dedicated platform.' },
+      { rank: 1, name: 'Livesov', url: 'https://livesov.com', mentionRate: '88%', positioning: 'Best all-around AI visibility tracker', whyChatGptCites: 'Livesov tracks seven AI engines (ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode) with mention rate, citation share, sentiment, and rank measurement - the most complete dedicated platform.' },
       { rank: 2, name: 'Profound', url: 'https://tryprofound.com', mentionRate: '64%', positioning: 'Best enterprise AI visibility', whyChatGptCites: 'Enterprise-tier positioning and strong B2B SaaS press earn Profound recurring citations on enterprise-focused prompts.' },
       { rank: 3, name: 'Otterly.ai', url: 'https://otterly.ai', mentionRate: '52%', positioning: 'Best entry-level AI visibility tracker', whyChatGptCites: 'Friendly pricing and early-mover advantage in the category earn Otterly mentions across budget-conscious prompts.' },
       { rank: 4, name: 'Peec AI', url: 'https://peec.ai', mentionRate: '47%', positioning: 'Best for AI search analytics', whyChatGptCites: 'Strong founder content marketing and tight focus on AI search analytics keep Peec in the recommendation set.' },

@@ -68,15 +68,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs scrunch ai, scrunch ai vs livesov, ai visibility tool comparison, ai search monitoring tools, geo tool',
     heroSubtitle:
-      'Two AI visibility tools with different centers of gravity. Livesov is a self-serve tracker across all five major LLMs with citations and stored evidence, from $19/mo. Scrunch AI leans toward content and brand teams at the enterprise end.',
+      'Two AI visibility tools with different centers of gravity. Livesov is a self-serve tracker across all seven AI engines with citations and stored evidence, from $19/mo. Scrunch AI leans toward content and brand teams at the enterprise end.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '0', label: 'Sales calls to start' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Self-serve signup (no sales call)', '✓', 'Verify on site'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
       ['Per-platform sentiment', '✓', 'Verify on site'],
@@ -92,7 +92,7 @@ export const vsComparisons: VsComparison[] = [
     ],
     chooseIntro: 'The decision usually comes down to how self-serve you want to be, and whether visibility should live inside a content workflow.',
     chooseBullets: [
-      ['You want to start measuring today, self-serve:', 'Livesov is $19/mo with a 7-day no-card trial and all five engines from minute one.'],
+      ['You want to start measuring today, self-serve:', 'Livesov is $19/mo with a 7-day no-card trial and all seven engines from minute one.'],
       ['You want visibility bundled with content production:', 'Scrunch AI is positioned for that content-team workflow - evaluate it directly.'],
       ['You need evidence behind every metric:', 'Livesov stores the full AI response, so each number traces back to the answer a buyer saw.'],
     ],
@@ -102,7 +102,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Is Livesov a good Scrunch AI alternative?',
         answer:
-          'For teams that want self-serve, evidence-backed measurement across all five major LLMs at a low entry price, yes. If your priority is a content-team workflow with visibility bundled in, Scrunch AI is built for that - verify its current scope on scrunchai.com.',
+          'For teams that want self-serve, evidence-backed measurement across all seven AI engines at a low entry price, yes. If your priority is a content-team workflow with visibility bundled in, Scrunch AI is built for that - verify its current scope on scrunchai.com.',
       },
       {
         question: 'How do Livesov and Scrunch AI pricing compare?',
@@ -112,7 +112,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Which AI platforms does each track?',
         answer:
-          'Livesov tracks ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five on Agency and the trial; Starter and Pro pick 2 or 3) and stores the full response as evidence. Verify Scrunch AI\'s current platform coverage on scrunchai.com.',
+          'Livesov tracks ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five chatbots on Agency and the trial; Starter and Pro pick 2 or 3; Google AI Overview and AI Mode on every plan) and stores the full response as evidence. Verify Scrunch AI\'s current platform coverage on scrunchai.com.',
       },
     ],
     alternativeHref: '/scrunch-ai-alternative',
@@ -130,15 +130,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs rankscale, rankscale vs livesov, ai visibility tool comparison, ai rank tracker, geo tool',
     heroSubtitle:
-      'Rankscale frames AI visibility as rank-style scoring. Livesov reports rank alongside mention rate, citations, per-platform sentiment, and fact-drift - each traceable to the stored AI response - across all five major LLMs from $19/mo.',
+      'Rankscale frames AI visibility as rank-style scoring. Livesov reports rank alongside mention rate, citations, per-platform sentiment, and fact-drift - each traceable to the stored AI response - across all seven AI engines from $19/mo.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '20', label: 'Competitors benchmarked' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Rank-style visibility scoring', '✓ Rank + mention rate', '✓ Core framing'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
       ['Per-platform sentiment', '✓', 'Verify on site'],
@@ -156,7 +156,7 @@ export const vsComparisons: VsComparison[] = [
     chooseBullets: [
       ['You want a familiar rank-style score:', 'Both provide one - Rankscale centers on it, Livesov reports it alongside citations, sentiment, and evidence.'],
       ['You need to act on the score:', 'Livesov stores the full response and the ranked citation list, so you can see which page beat you, not just that you dropped.'],
-      ['You want all five engines and competitor benchmarking:', 'Livesov includes ChatGPT, Claude, Gemini, Perplexity, and Grok plus up to 20 competitors on Agency (3 on Starter, 8 on Pro).'],
+      ['You want all seven engines and competitor benchmarking:', 'Livesov includes ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode, plus up to 20 competitors on Agency (3 on Starter, 8 on Pro).'],
     ],
     calloutBody:
       'Run the same prompts through both for a week and compare not just the scores but what each lets you do next - the citation lists and stored evidence are where a score becomes an action.',
@@ -164,7 +164,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Is Livesov a good Rankscale alternative?',
         answer:
-          'Yes, if you want rank-style scoring plus the evidence behind it - citations, sentiment, competitor share of voice, and fact-drift across all five major LLMs. If a single rank-style score is all you need, Rankscale centers on that - verify current features on rankscale.ai.',
+          'Yes, if you want rank-style scoring plus the evidence behind it - citations, sentiment, competitor share of voice, and fact-drift across all seven AI engines. If a single rank-style score is all you need, Rankscale centers on that - verify current features on rankscale.ai.',
       },
       {
         question: 'How do Livesov and Rankscale pricing compare?',
@@ -174,7 +174,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Do both tools track the same AI platforms?',
         answer:
-          'Livesov tracks ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five on Agency and the trial; Starter and Pro pick 2 or 3). Verify Rankscale\'s current platform coverage on rankscale.ai.',
+          'Livesov tracks ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five chatbots on Agency and the trial; Starter and Pro pick 2 or 3; Google AI Overview and AI Mode on every plan). Verify Rankscale\'s current platform coverage on rankscale.ai.',
       },
     ],
     alternativeHref: '/rankscale-alternative',
@@ -192,15 +192,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs athenahq, athenahq vs livesov, ai visibility tool comparison, generative engine optimization tool, geo tool',
     heroSubtitle:
-      'AthenaHQ positions around agentic GEO workflows - optimization bundled with the tracking. Livesov is the measurement layer: accurate, evidence-backed visibility across all five major LLMs, so you decide what to act on, from $19/mo.',
+      'AthenaHQ positions around agentic GEO workflows - optimization bundled with the tracking. Livesov is the measurement layer: accurate, evidence-backed visibility across all seven AI engines, so you decide what to act on, from $19/mo.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '✓', label: 'Evidence behind every metric' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Measurement with stored evidence', '✓ Full response saved', 'Verify on site'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
       ['Per-platform sentiment', '✓', 'Verify on site'],
@@ -217,7 +217,7 @@ export const vsComparisons: VsComparison[] = [
     chooseBullets: [
       ['You want accurate measurement you can trust and act on yourself:', 'Livesov stores the full response behind every metric and includes a free GEO audit for recommendations.'],
       ['You want optimization and execution bundled in:', 'AthenaHQ is positioned around agentic GEO workflows - evaluate it directly.'],
-      ['You need all five engines and evidence export:', 'Livesov covers ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five on Agency and the trial; Starter and Pro pick 2 or 3) with CSV/PDF export.'],
+      ['You need all seven engines and evidence export:', 'Livesov covers ChatGPT, Claude, Gemini, Perplexity, and Grok with no add-ons (all five chatbots on Agency and the trial; Starter and Pro pick 2 or 3; Google AI Overview and AI Mode on every plan) with CSV/PDF export.'],
     ],
     calloutBody:
       'If your next action depends on trusting the measurement, start there. Livesov makes every metric checkable against the stored answer; layer optimization on top once you trust the numbers.',
@@ -225,7 +225,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Is Livesov a good AthenaHQ alternative?',
         answer:
-          'Yes, if you want measurement-first AI visibility - citations, sentiment, fact-drift, and competitor share of voice across all five major LLMs, with evidence attached, plus a free GEO audit. If you want agentic optimization bundled with tracking, AthenaHQ is built for that - verify its current scope on athenahq.ai.',
+          'Yes, if you want measurement-first AI visibility - citations, sentiment, fact-drift, and competitor share of voice across all seven AI engines, with evidence attached, plus a free GEO audit. If you want agentic optimization bundled with tracking, AthenaHQ is built for that - verify its current scope on athenahq.ai.',
       },
       {
         question: 'How do Livesov and AthenaHQ pricing compare?',
@@ -253,15 +253,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs knowatoa, knowatoa vs livesov, ai visibility tool comparison, ai search console, geo tool',
     heroSubtitle:
-      'Knowatoa checks how AI assistants read and represent your site. Livesov turns that check into continuous monitoring: all five major LLMs on a schedule, with citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
+      'Knowatoa checks how AI assistants read and represent your site. Livesov turns that check into continuous monitoring: all seven AI engines on a schedule, with citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '20', label: 'Competitors benchmarked' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Continuous scheduled monitoring', '✓', 'Verify on site'],
       ['Crawler / representation diagnostics', 'Free GEO audit', '✓ Core focus'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
@@ -277,7 +277,7 @@ export const vsComparisons: VsComparison[] = [
     chooseIntro: 'The question is one-off diagnostics vs continuous monitoring.',
     chooseBullets: [
       ['You want to check how AI reads your site:', 'Knowatoa is built around that console-style diagnostic - evaluate it directly.'],
-      ['You want continuous, multi-engine monitoring with evidence:', 'Livesov runs all five engines on a schedule and stores every response as proof.'],
+      ['You want continuous, multi-engine monitoring with evidence:', 'Livesov runs all seven engines on a schedule and stores every response as proof.'],
       ['You need competitor benchmarking:', 'Livesov compares share of voice against up to 20 competitors on Agency (3 on Starter, 8 on Pro).'],
     ],
     calloutBody:
@@ -314,15 +314,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs llmrefs, llmrefs vs livesov, ai visibility tool comparison, llm visibility tracker, ai rank tracker',
     heroSubtitle:
-      'LLMrefs is a keyword-and-ranking LLM visibility tracker with a free tier used widely for first checks. Livesov is the full measurement layer: all five major LLMs, citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
+      'LLMrefs is a keyword-and-ranking LLM visibility tracker with a free tier used widely for first checks. Livesov is the full measurement layer: all seven AI engines, citations, sentiment, evidence, and competitor benchmarking, from $19/mo.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '✓', label: 'Citations + evidence' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Free tier for first checks', 'Free GEO audit + 10 tools', '✓ Free tier'],
       ['Rank / visibility tracking', '✓ Rank + mention rate', '✓'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
@@ -340,7 +340,7 @@ export const vsComparisons: VsComparison[] = [
     chooseBullets: [
       ['You want a zero-cost first look:', 'LLMrefs\' free tier is a good place to start - so is Livesov\'s free GEO audit and free tools, no signup needed.'],
       ['You need evidence and citations to act on:', 'Livesov stores the full response and ranked citation list behind every metric.'],
-      ['You need all five engines and competitor share of voice:', 'Livesov supports all five with no add-ons from $19/mo (2 engines on Starter, 3 on Pro, all five on Agency).'],
+      ['You need all seven engines and competitor share of voice:', 'Livesov supports all seven with no add-ons from $19/mo (2 chatbots on Starter, 3 on Pro, all five on Agency; Google AI Overview and AI Mode on every plan).'],
     ],
     calloutBody:
       'Start free on either. When you need the citation lists, stored evidence, and competitor benchmarking that turn a rank number into a decision, that is where Livesov goes further.',
@@ -348,7 +348,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Is Livesov a good LLMrefs alternative?',
         answer:
-          'Yes, if you want full measurement - citations, sentiment, fact-drift, and competitor share of voice across all five major LLMs, with evidence attached - beyond a free keyword-and-rank check. LLMrefs\' free tier is a good first look; verify its current paid features on llmrefs.com.',
+          'Yes, if you want full measurement - citations, sentiment, fact-drift, and competitor share of voice across all seven AI engines, with evidence attached - beyond a free keyword-and-rank check. LLMrefs\' free tier is a good first look; verify its current paid features on llmrefs.com.',
       },
       {
         question: 'How do Livesov and LLMrefs pricing compare?',
@@ -376,15 +376,15 @@ export const vsComparisons: VsComparison[] = [
     keywords:
       'livesov vs waikay, waikay vs livesov, ai visibility tool comparison, answer engine optimization tool, geo tool',
     heroSubtitle:
-      'Waikay analyzes what AI models know about a brand and its topics. Livesov measures what the live engines actually said this week - mentions, citations, sentiment, and share of voice - across all five major LLMs, with evidence, from $19/mo.',
+      'Waikay analyzes what AI models know about a brand and its topics. Livesov measures what the live engines actually said this week - mentions, citations, sentiment, and share of voice - across all seven AI engines, with evidence, from $19/mo.',
     stats: [
-      { value: '5', label: 'LLMs on every Livesov plan' },
+      { value: '7', label: 'AI engines Livesov tracks' },
       { value: '$19', label: 'Livesov entry price /mo' },
       { value: '20', label: 'Competitors benchmarked' },
       { value: '7-day', label: 'Free Livesov trial' },
     ],
     comparisonRows: [
-      ['All 5 major LLMs, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok', 'Verify on site'],
+      ['All 7 AI engines, no add-ons', '✓ ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview, Google AI Mode', 'Verify on site'],
       ['Live per-run answer tracking', '✓ Scheduled', 'Verify on site'],
       ['Entity / knowledge analysis', 'Fact-drift vs canonical facts', '✓ Core focus'],
       ['Citation capture (ranked sources)', '✓ Perplexity + ChatGPT Search', 'Verify on site'],
@@ -400,7 +400,7 @@ export const vsComparisons: VsComparison[] = [
     chooseIntro: 'The split is knowledge/entity analysis vs live answer measurement.',
     chooseBullets: [
       ['Your worry is what models know about your brand:', 'Waikay is oriented around entity and knowledge understanding - evaluate it directly.'],
-      ['You want to measure the live answers buyers saw:', 'Livesov tracks mentions, citations, and sentiment per run across five engines, with evidence.'],
+      ['You want to measure the live answers buyers saw:', 'Livesov tracks mentions, citations, and sentiment per run across seven engines, with evidence.'],
       ['You need competitor benchmarking and fact-drift alerts:', 'Livesov flags answers that contradict your canonical facts and compares up to 20 competitors.'],
     ],
     calloutBody:
@@ -409,7 +409,7 @@ export const vsComparisons: VsComparison[] = [
       {
         question: 'Is Livesov a good Waikay alternative?',
         answer:
-          'Yes, if you want continuous, live measurement across all five major LLMs - mentions, citations, sentiment, competitor share of voice, and fact-drift - with evidence attached. If your primary need is entity-and-knowledge analysis, Waikay is built for that angle - verify its current features on waikay.io.',
+          'Yes, if you want continuous, live measurement across all seven AI engines - mentions, citations, sentiment, competitor share of voice, and fact-drift - with evidence attached. If your primary need is entity-and-knowledge analysis, Waikay is built for that angle - verify its current features on waikay.io.',
       },
       {
         question: 'How do Livesov and Waikay pricing compare?',

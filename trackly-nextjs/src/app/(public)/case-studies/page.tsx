@@ -56,7 +56,7 @@ export default function CaseStudiesIndexPage() {
             { value: `${CASE_STUDIES.length}`, label: 'Published playbooks' },
             { value: '+47pp', label: 'Mention-rate lift modeled in 90 days' },
             { value: '11 weeks', label: 'Modeled time to first material gain' },
-            { value: '5', label: 'AI platforms measured throughout' },
+            { value: '7', label: 'AI engines Livesov measures' },
           ]}
         />
         <p style={{ fontSize: 13, color: '#6b7280', maxWidth: 760, margin: '16px auto 0', textAlign: 'center' }}>

@@ -172,7 +172,7 @@ export default async function CaseStudyPage({ params }: PageProps) {
             If you want to baseline your own brand the same way {c.brand} did - in under an hour,
             free - start with the <Link href="/geo-audit">free GEO audit</Link> or skip straight to a{' '}
             <Link href="/signup">free Livesov account</Link>. The full diagnostic plus continuous
-            tracking across all five LLMs is included.
+            tracking across all seven AI engines is included.
           </p>
         </LongForm>
       </Section>

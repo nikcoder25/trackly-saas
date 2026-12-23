@@ -196,7 +196,7 @@ export default function ShareOfVoiceCalculatorPage() {
         />
 
         <AnswerCapsule>
-          <strong>AI Share of Voice (SoV)</strong> is the percentage of AI responses about your category that mention your brand. Formula: (mentions ÷ total responses) × 100. Sample at least 30 responses per prompt across all five AI engines for a reliable number. This calculator does the math, supports unlimited competitors, and exports to CSV - 100% client-side, no signup.
+          <strong>AI Share of Voice (SoV)</strong> is the percentage of AI responses about your category that mention your brand. Formula: (mentions ÷ total responses) × 100. Sample at least 30 responses per prompt across all seven AI engines for a reliable number. This calculator does the math, supports unlimited competitors, and exports to CSV - 100% client-side, no signup.
         </AnswerCapsule>
 
         <KeyTakeaways
@@ -230,12 +230,12 @@ export default function ShareOfVoiceCalculatorPage() {
           <li>Pick the question your customers actually ask AI - not the question you wish they asked.</li>
           <li>Run the same prompt 30+ times across ChatGPT, Perplexity, Claude, Gemini and Grok. Sampling matters - LLMs are stochastic.</li>
           <li>Count brand mentions per response. Multiple mentions in the same response usually count as 1.</li>
-          <li>Total responses = 5 platforms × 30 runs = 150 (or whatever sample size you actually achieved).</li>
+          <li>Total responses = 7 engines × 30 runs = 210 (or whatever sample size you actually achieved).</li>
           <li>Plug the numbers into this calculator. Repeat for each prompt and average.</li>
         </ol>
 
         <div className="callout">
-          <strong>Doing this by hand?</strong> Sampling 5 platforms × 30 runs × 20 prompts is 3,000 manual queries. <a href="/signup">Livesov</a> automates this and reports a daily SoV per prompt and per platform.
+          <strong>Doing this by hand?</strong> Sampling 7 engines × 30 runs × 20 prompts is 4,200 manual queries. <a href="/signup">Livesov</a> automates this and reports a daily SoV per prompt and per platform.
         </div>
 
         <ExpertQuote
@@ -327,7 +327,7 @@ export default function ShareOfVoiceCalculatorPage() {
             },
             {
               q: 'How many responses should I sample?',
-              a: 'For a single prompt: at least 30 responses to smooth out LLM variance. For a category overview: 10-50 prompts × 5 platforms × 30 runs. Most teams do not have time to do this manually, which is why automated tracking exists.',
+              a: 'For a single prompt: at least 30 responses to smooth out LLM variance. For a category overview: 10-50 prompts × 7 engines × 30 runs. Most teams do not have time to do this manually, which is why automated tracking exists.',
             },
             {
               q: 'Can total mentions exceed total responses?',

@@ -39,7 +39,9 @@ export const metadata: Metadata = {
 const ENGINES = [
   { name: 'ChatGPT', pct: 46 },
   { name: 'Claude', pct: 38 },
+  { name: 'Google AI Overview', pct: 35 },
   { name: 'Gemini', pct: 31 },
+  { name: 'Google AI Mode', pct: 27 },
   { name: 'Perplexity', pct: 24 },
   { name: 'Grok', pct: 18 },
 ];
@@ -95,7 +97,7 @@ export default function FeaturesPage() {
           <span className="lh-eyebrow">Features</span>
           <h1 className="lf-h1">Everything AI says about your clients, <span className="lh-em">in one pane of glass.</span></h1>
           <p className="lh-lead lf-lead">
-            Share of voice, sentiment, cited sources and hallucination flags across five AI engines. Proof, not vibes.
+            Share of voice, sentiment, cited sources and hallucination flags across seven AI engines. Proof, not vibes.
           </p>
           <div className="lh-cta-row">
             <Link href="/signup" className="ls-btn ls-btn-pri lh-btn-lg lh-lift">Start free trial<Arrow /></Link>
@@ -103,10 +105,10 @@ export default function FeaturesPage() {
           </div>
         </div>
 
-        <div className="lh-preview lf-preview" data-testid="features-preview" role="img" aria-label="Livesov workspace for a local plumbing client: the five engines it queries and the latest AI mentions">
+        <div className="lh-preview lf-preview" data-testid="features-preview" role="img" aria-label="Livesov workspace for a local plumbing client: the seven engines it queries and the latest AI mentions">
           <div className="lh-preview-top">
             <div className="lh-preview-ws">Acme Plumbing · Austin, TX</div>
-            <div className="lh-preview-chips"><span>Last 30 days</span><span>5 engines</span></div>
+            <div className="lh-preview-chips"><span>Last 30 days</span><span>7 engines</span></div>
           </div>
           <div className="lf-engines">
             <div className="lh-cap">Queried on schedule</div>
@@ -126,7 +128,7 @@ export default function FeaturesPage() {
       {/* ── Feature panels ── */}
       <section className="ls-wrap lf-panels" aria-label="Features">
         <Panel n="01" name="Share of voice" icon="sov" title="Know your slice of " em="every AI answer." testId="feature-panel-1"
-          body="A daily percentage across ChatGPT, Claude, Gemini, Perplexity and Grok. See which engine loves your client and which one ignores them.">
+          body="A daily percentage across ChatGPT, Claude, Gemini, Perplexity, Grok, Google AI Overview and Google AI Mode. See which engine loves your client and which one ignores them.">
           <div className="lf-vis lf-bars" role="img" aria-label="Sample share of voice by engine">
             <div className="lh-cap">Share of voice · Acme Plumbing</div>
             {ENGINES.map((e) => (

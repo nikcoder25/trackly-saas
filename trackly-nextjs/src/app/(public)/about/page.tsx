@@ -83,7 +83,7 @@ const values = [
 ];
 
 const stats = [
-  { value: '5', label: 'AI platforms tracked' },
+  { value: '7', label: 'AI engines tracked' },
   { value: '15+', label: 'AI models monitored' },
   { value: '24/7', label: 'Continuous monitoring' },
   { value: '2024', label: 'Founded' },
@@ -204,8 +204,8 @@ export default function AboutPage() {
             a single AI call, (2) screenshot tools that scrape the ChatGPT or Perplexity UI
             and break every time the platform ships a change, or (3) legacy SEO suites with an
             &quot;AI&quot; sticker on the box. Livesov is none of these. We built from the API
-            up, for the AI era, as a continuous measurement loop - and we cover all five major
-            AI platforms with the same depth.
+            up, for the AI era, as a continuous measurement loop - and we cover all seven
+            AI engines with the same depth.
           </p>
 
           <h2>Our roadmap</h2>

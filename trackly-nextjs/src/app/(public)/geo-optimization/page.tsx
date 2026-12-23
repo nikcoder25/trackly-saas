@@ -181,7 +181,7 @@ export default function GeoOptimizationPage() {
       <Section pad="0 24px 56px" width={1000}>
         <StatsBar
           stats={[
-            { value: '5', label: 'AI platforms to optimize for' },
+            { value: '7', label: 'AI engines to optimize for' },
             { value: '6', label: 'GEO pillars to master' },
             { value: '4–12 wk', label: 'Typical impact horizon' },
             { value: 'Free', label: 'GEO audit + llms.txt tools' },

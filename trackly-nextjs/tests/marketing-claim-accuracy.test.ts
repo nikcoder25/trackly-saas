@@ -124,12 +124,17 @@ describe('homepage pricing cannot drift from /pricing', () => {
 describe('Agency daily auto-run claim matches the credit maths', () => {
   it('states how many prompts on all engines fit a daily scan', async () => {
     const { PLAN_CREDITS } = await import('@/lib/plan-config');
+    const { enginesOnPlan, TRACKED_ENGINE_COUNT } = await import('@/lib/plan-limits');
     const cfg = PLAN_CREDITS.agency;
-    const fits = Math.floor(cfg.monthlyCredits / 30 / cfg.maxPlatforms);
+    // A scan spends one credit per prompt per engine, and both Google AI
+    // engines run on top of the chatbot limit, so the divisor is all 7.
+    const engines = enginesOnPlan('agency');
+    expect(engines).toBe(TRACKED_ENGINE_COUNT);
+    const fits = Math.floor(cfg.monthlyCredits / 30 / engines);
     const agency = PRICING_PLANS.find((p) => p.name === 'Agency');
     expect(agency).toBeDefined();
     const daily = agency!.features.find((f) => /daily auto-runs/i.test(f));
-    expect(daily).toBe(`Daily auto-runs (about ${fits} prompts on all ${cfg.maxPlatforms} engines)`);
+    expect(daily).toBe(`Daily auto-runs (about ${fits} prompts on all ${engines} engines)`);
   });
 });
 

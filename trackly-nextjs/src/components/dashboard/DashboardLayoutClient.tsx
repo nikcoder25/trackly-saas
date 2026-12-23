@@ -7,6 +7,7 @@ import { BrandProvider, useBrands } from '@/contexts/BrandContext';
 import { RunProvider, useRun, markPendingFirstRun, markBrandAutoRan, getAutoRanBrandIds, PENDING_FIRST_RUN_KEY, resolveAutoFirstScan, type AutoScanBrand } from '@/contexts/RunContext';
 import { CreditsProvider, useCredits } from '@/contexts/CreditsContext';
 import { PLAN_LIMITS } from '@/lib/constants';
+import { planEnginesLabel, TRACKED_ENGINE_COUNT } from '@/lib/plan-limits';
 import LvxShell from '@/components/dashboard/LvxShell';
 import ShellV3 from '@/components/dashboard/v3/ShellV3';
 import { UiFlagProvider, useUiFlag } from '@/contexts/UiFlagContext';
@@ -126,9 +127,8 @@ function TrialBanner() {
   // engine, which maps 1:1 to an internal credit. We surface the trial's
   // monthly scan allowance (the credit cap) rather than a soup of
   // prompts/credits/runs so the banner can't contradict the run dialog.
-  const t = PLAN_LIMITS.trial;
   const scansIncluded = status && status.monthlyCap > 0 ? status.monthlyCap : null;
-  const platformsCopy = t.platforms >= 5 ? 'all 5 AI engines' : `${t.platforms} AI engines`;
+  const platformsCopy = planEnginesLabel('trial').replace(/^All/, 'all');
 
   // Until the email is verified the trial is the short provisional window
   // (~24h). Rather than look like a bug ("24 hours" vs "7 days"), say so and
@@ -200,7 +200,7 @@ function TrialEndedBanner() {
       <div style={{ flex: 1 }}>
         <strong>Your free trial has ended.</strong>
         <span style={{ margin: '0 6px', opacity: 0.5 }}>-</span>
-        <span>You&apos;re now on the Free plan with reduced limits. Upgrade to restore 5 AI engines, 30 tracked prompts, and more scans per month.</span>
+        <span>You&apos;re now on the Free plan with reduced limits. Upgrade to restore all {TRACKED_ENGINE_COUNT} AI engines, {PLAN_LIMITS.trial.trackedPromptsPerAccount} tracked prompts, and more scans per month.</span>
       </div>
       <Link href="/dashboard/account" style={{
         fontSize: 11, fontWeight: 700, color: '#fff', background: 'var(--primary)',

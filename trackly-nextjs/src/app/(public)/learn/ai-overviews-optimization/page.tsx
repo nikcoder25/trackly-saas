@@ -155,7 +155,7 @@ const faqs = [
   {
     question: 'How do I measure AI Overviews performance?',
     answer:
-      'Three metrics: (1) AI Overview presence rate - what share of your priority queries trigger an Overview today, (2) citation share - when an Overview shows, are you one of the cited sources, and (3) rank-in-citation - when cited, are you the first, third, or sixth source named. Livesov does not track Google AI Overviews yet; it tracks Gemini (the model behind them) plus ChatGPT, Perplexity, Claude and Grok every day.',
+      'Three metrics: (1) AI Overview presence rate - what share of your priority queries trigger an Overview today, (2) citation share - when an Overview shows, are you one of the cited sources, and (3) rank-in-citation - when cited, are you the first, third, or sixth source named. Livesov tracks Google AI Overview and Google AI Mode on every plan, alongside ChatGPT, Perplexity, Claude, Gemini and Grok.',
   },
 ];
 
@@ -334,8 +334,8 @@ export default function AiOverviewsOptimizationPage() {
             </li>
           </ul>
           <p>
-            Livesov does not track Google AI Overviews yet. It tracks Gemini, the model behind
-            them, plus ChatGPT, Perplexity, Claude and Grok every day.{' '}
+            Livesov tracks Google AI Overview and Google AI Mode on every plan, alongside
+            ChatGPT, Perplexity, Claude, Gemini and Grok.{' '}
             <a href="/pricing">Start free</a> - no credit card.
           </p>
         </LongForm>
