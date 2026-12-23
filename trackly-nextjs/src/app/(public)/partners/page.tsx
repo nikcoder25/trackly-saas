@@ -88,7 +88,7 @@ export default function PartnersPage() {
       <Breadcrumbs items={[{ name: 'Partners', url: '/partners' }]} />
       {/* Hero */}
       <SeoHero
-        title={<>Grow Your Agency with <span className="text-[var(--brand)]">AI Visibility Tracking</span></>}
+        title={<>Grow your agency with <span className="text-[var(--brand)]">AI visibility tracking</span></>}
         subtitle="Partner with Livesov to offer AI brand monitoring to your clients. Earn 20% recurring commission on every referral."
         hideCta
       />
