@@ -150,14 +150,16 @@ async function common(page, tag, section, vp) {
     { const o = await open(browser, VIEWPORTS[0], null); await api(o.page, 'GET', '/api/oauth/connections'); await o.ctx.close(); }
     await db.query(`INSERT INTO oauth_clients (client_id, client_name, redirect_uris) VALUES
       ('e2e_st_c1', 'Claude', '["https://claude.ai/api/mcp/auth_callback"]'),
-      ('e2e_st_c2', 'Claude', '["http://localhost:6274/oauth/callback"]') ON CONFLICT (client_id) DO NOTHING`);
+      ('e2e_st_c2', 'Claude', '["http://localhost:6274/oauth/callback"]'),
+      ('e2e_st_c3', 'Claude', '["https://claude.ai/api/mcp/auth_callback"]') ON CONFLICT (client_id) DO NOTHING`);
     await db.query(`INSERT INTO oauth_tokens (id, token_hash, kind, client_id, user_id, scope, expires_at, created_at, last_used_at) VALUES
       (gen_random_uuid(), 'e2e_st_h1', 'refresh', 'e2e_st_c1', $1, 'mcp', NOW() + interval '30 days', NOW() - interval '7 days', NOW() - interval '1 day'),
-      (gen_random_uuid(), 'e2e_st_h2', 'refresh', 'e2e_st_c2', $1, 'mcp', NOW() + interval '30 days', NOW() - interval '3 days', NULL)
+      (gen_random_uuid(), 'e2e_st_h2', 'refresh', 'e2e_st_c2', $1, 'mcp', NOW() + interval '30 days', NOW() - interval '3 days', NULL),
+      (gen_random_uuid(), 'e2e_st_h3', 'refresh', 'e2e_st_c3', $1, 'mcp', NOW() + interval '30 days', NOW() - interval '10 days', NULL)
       ON CONFLICT (token_hash) DO NOTHING`, [OWNER_ID]);
     restore.push(async () => {
-      await db.query(`DELETE FROM oauth_tokens WHERE token_hash IN ('e2e_st_h1', 'e2e_st_h2')`);
-      await db.query(`DELETE FROM oauth_clients WHERE client_id IN ('e2e_st_c1', 'e2e_st_c2')`);
+      await db.query(`DELETE FROM oauth_tokens WHERE token_hash IN ('e2e_st_h1', 'e2e_st_h2', 'e2e_st_h3')`);
+      await db.query(`DELETE FROM oauth_clients WHERE client_id IN ('e2e_st_c1', 'e2e_st_c2', 'e2e_st_c3')`);
     });
 
     for (const vp of VIEWPORTS) {
@@ -356,6 +358,18 @@ async function common(page, tag, section, vp) {
         await page.waitForSelector('[data-testid="st-meter-ai"]');
         expect((await page.locator('[data-testid="st-meter-ai"]').innerText()).includes(u.ai.used.toLocaleString('en-US')), 'AI meter');
         expect((await page.locator('[data-testid="st-days-left"]').innerText()).startsWith(`${u.period.daysLeft} day`), 'days left');
+        // Every usage meter is a thin bar (a shared class once made one 200px tall).
+        await page.waitForSelector('[data-testid="st-meter-rank"]');
+        const bars = page.locator('[data-testid^="st-meter-"] [role="img"]');
+        const wantBars = (u.ai.cap != null ? 1 : 0) + (u.rank.allowance > 0 ? 1 : 0);
+        expect(await bars.count() === wantBars && wantBars >= 1, `meter bars ${await bars.count()} of ${wantBars}`);
+        for (let i = 0; i < await bars.count(); i++) {
+          const h = (await bars.nth(i).boundingBox()).height;
+          expect(h > 0 && h < 16, `meter ${i} is ${h}px tall`);
+          const fill = await bars.nth(i).locator('i').boundingBox();
+          const used = i === 0 && u.ai.cap != null ? u.ai.used : u.rank.used;
+          if (used > 0) expect(fill && fill.width >= 2, `used meter ${i} shows no sliver`);
+        }
         const rows = await page.locator('[data-testid="st-usage-table"] tbody tr').count();
         expect(rows >= u.byClient.length && u.byClient.length >= 2, `usage rows ${rows}`);
       });
@@ -382,6 +396,10 @@ async function common(page, tag, section, vp) {
       await check('[apps] two apps named Claude told apart, dates like "Dec 15", disconnect asks first', async () => {
         const t = await page.locator('[data-testid="st-apps-table"]').innerText();
         expect(/Signs in through claude\.ai/.test(t) && /Signs in through localhost:6274/.test(t), 'distinguishing line');
+        // Same name and same sign-in host: each row still reads differently.
+        const subs = await page.locator('[data-testid="st-app-sub"]').allInnerTexts();
+        expect(subs.length === 3 && new Set(subs).size === 3, `rows told apart: ${subs.join(' | ')}`);
+        expect(subs.filter(x => /ID ending \w{4}/.test(x) && /registered [A-Z][a-z]{2} \d{1,2}/.test(x)).length === 2, 'tie-breaker on the two claude.ai rows');
         expect(!/\d{4}-\d{2}-\d{2}T/.test(t), 'ISO date');
         expect(/[A-Z][a-z]{2} \d{1,2}/.test(t), 'short date');
         await page.getByRole('button', { name: /^More for Claude/ }).first().click();
@@ -389,7 +407,7 @@ async function common(page, tag, section, vp) {
         const dlg = page.getByRole('dialog');
         expect(/Disconnect Claude\?/.test(await dlg.innerText()), 'confirm');
         await dlg.getByRole('button', { name: 'Cancel' }).click();
-        expect((await api(page, 'GET', '/api/oauth/connections')).body.apps.filter(a => a.name === 'Claude').length === 2, 'still connected');
+        expect((await api(page, 'GET', '/api/oauth/connections')).body.apps.filter(a => a.name === 'Claude').length === 3, 'still connected');
       });
       await check('[apps] Create key shows it once; Delete asks first; both connect methods present', async () => {
         expect(await page.getByText('Connect an app by signing in', { exact: false }).count() === 1, 'method 1');
