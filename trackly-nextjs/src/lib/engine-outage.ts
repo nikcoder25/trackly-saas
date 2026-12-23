@@ -75,7 +75,7 @@ export async function reportEngineOutages(args: {
         [
           args.userId,
           `${o.platform} returned no answers`,
-          `${o.platform} failed on all ${o.failed} questions${args.brandName ? ` for ${args.brandName}` : ''}. These count as "not named" and lower the score until it is fixed. Reason: ${o.reason}`,
+          `${o.platform} failed on all ${o.failed} questions${args.brandName ? ` for ${args.brandName}` : ''}. These answers are not counted in the score. Reason: ${o.reason}`,
           JSON.stringify({ platform: o.platform, brandId: args.brandId, runId: args.runId, failed: o.failed, reason: o.reason }),
         ],
       );
