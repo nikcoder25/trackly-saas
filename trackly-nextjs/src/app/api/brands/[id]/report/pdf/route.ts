@@ -8,9 +8,11 @@ import { normalizeBrandRunScores, scoreRun } from '@/lib/run-sov';
 import { ensureReportSchema, listHistory, recordReport } from '@/lib/report-builder';
 import { parseSections, pdfFilename, reportTitle, type SectionKey } from '@/lib/client-report';
 import {
-  agencyBranding, comparisonFor, fixesDone, logoDataUri, parseRange, promptRates, promptKey, savedQuotes, trackedPrompts,
+  agencyBranding, comparisonFor, fixesDone, logoDataUri, parseRange, progressFor, promptRates, promptKey, savedQuotes, trackedPrompts,
 } from '@/lib/client-report-data';
 import type { ReportOptions } from '@/lib/report/ai-visibility-data';
+import { PdfError } from '@/lib/report/html-to-pdf';
+import { pdfFailureMessage } from '@/lib/client-report';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -117,6 +119,16 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
       opts.fixesDone = fixes;
       opts.rangeDays = ask.days;
       opts.agency = { name: branding.agencyName, logo: await logoDataUri(branding.logoUrl) };
+      // "Progress since the start": this client's scans only. A read that
+      // fails leaves a calm "not enough data yet" page, never a failed PDF.
+      if (ask.sections.includes('progress')) {
+        try {
+          opts.progress = await progressFor(brand);
+        } catch (pe) {
+          console.error('[PDF Report] Progress could not be read (the page shows "not enough data yet"):', (pe as Error)?.stack || pe);
+          Sentry.captureException(pe, { tags: { route: 'brands.report.pdf', step: 'progress' } });
+        }
+      }
       if (ask.prompts) {
         const tracked = trackedPrompts(brand);
         const want = new Set(ask.prompts.map(promptKey));
@@ -158,13 +170,11 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
       },
     });
   } catch (e) {
-    const msg = (e as Error).message;
-    if (process.env.NODE_ENV === 'production') {
-      console.error('[PDF Report] Failed:', msg);
-    } else {
-      console.error('[PDF Report] Failed:', msg, (e as Error).stack);
-    }
-    Sentry.captureException(e, { tags: { route: 'brands.report.pdf' } });
-    return Response.json({ error: 'Failed to generate PDF report' }, { status: 500 });
+    // The real error, with its stack, always goes to the server log: the
+    // person only reads the plain-words line below.
+    const reason = e instanceof PdfError ? e.reason : 'data';
+    console.error(`[PDF Report] Failed (${reason}):`, (e as Error)?.stack || e);
+    Sentry.captureException(e, { tags: { route: 'brands.report.pdf', reason } });
+    return Response.json({ error: pdfFailureMessage(reason), reason }, { status: 500 });
   }
 }

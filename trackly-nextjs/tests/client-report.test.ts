@@ -8,9 +8,9 @@ import { scoreAnswers } from '../src/lib/run-sov';
 const EM = /[\u2014\u2013]/;
 
 describe('report sections', () => {
-  it('lists the six toggles of the design, in PDF order', () => {
-    expect(REPORT_SECTIONS.map(s => s.label)).toEqual(['Score and trend', 'By engine', 'Top prompts', 'Proof quotes', 'Rivals', 'Fixes done']);
-    expect(ALL_SECTIONS).toEqual(['score', 'engines', 'prompts', 'quotes', 'rivals', 'fixes']);
+  it('lists the seven toggles, in PDF order', () => {
+    expect(REPORT_SECTIONS.map(s => s.label)).toEqual(['Score and trend', 'Progress since the start', 'By engine', 'Top prompts', 'Proof quotes', 'Rivals', 'Fixes done']);
+    expect(ALL_SECTIONS).toEqual(['score', 'progress', 'engines', 'prompts', 'quotes', 'rivals', 'fixes']);
   });
   it('not sent: the default PDF, the pages it always had', () => {
     expect(parseSections(null)).toEqual(DEFAULT_SECTIONS);

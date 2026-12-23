@@ -10,12 +10,13 @@ import { scoreAnswers, type ScanScore, type SovResult } from './run-sov';
 
 /* ─────────────────────────── sections ─────────────────────────── */
 
-export type SectionKey = 'score' | 'engines' | 'prompts' | 'quotes' | 'rivals' | 'fixes';
+export type SectionKey = 'score' | 'progress' | 'engines' | 'prompts' | 'quotes' | 'rivals' | 'fixes';
 
 /**
  * The toggles under "What goes in the report", in PDF order. Each one maps
  * to real stored data:
  *   score   - the scan's answers (run.allResults), scored by scoreAnswers
+ *   progress - every stored scan since the baseline date (lib/progress-report)
  *   engines - the same answers per engine
  *   prompts - tracked prompts (brand.queries) and their answers
  *   quotes  - quotes saved with "Add to report" (report_items, kind mention)
@@ -24,6 +25,7 @@ export type SectionKey = 'score' | 'engines' | 'prompts' | 'quotes' | 'rivals' |
  */
 export const REPORT_SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> = [
   { key: 'score', label: 'Score and trend' },
+  { key: 'progress', label: 'Progress since the start' },
   { key: 'engines', label: 'By engine' },
   { key: 'prompts', label: 'Top prompts' },
   { key: 'quotes', label: 'Proof quotes' },
@@ -53,6 +55,37 @@ export function parseSections(v: unknown): SectionKey[] {
   const raw = Array.isArray(v) ? v.map(String) : String(v).split(',');
   const want = new Set(raw.map(s => s.trim().toLowerCase()).filter((s): s is SectionKey => SECTION_KEYS.has(s as SectionKey)));
   return ALL_SECTIONS.filter(k => want.has(k));
+}
+
+/**
+ * Sections as saved on a schedule. "Progress since the start" is on by
+ * default, also for schedules saved before it existed (their rows are not
+ * rewritten), so turning it off is stored as its own token.
+ */
+export const NO_PROGRESS = '-progress';
+
+/** What to store for the sections picked on the page. */
+export function sectionsToStore(sections: ReadonlyArray<SectionKey>): string[] {
+  return sections.includes('progress') ? [...sections] : [...sections, NO_PROGRESS];
+}
+
+/** The sections a saved schedule holds: progress is in unless it was turned off. */
+export function storedSections(stored: unknown): SectionKey[] {
+  const raw = Array.isArray(stored) ? stored.map(String) : [];
+  const picked = parseSections(raw);
+  if (raw.includes(NO_PROGRESS) || picked.includes('progress')) return picked;
+  return ALL_SECTIONS.filter(k => k === 'progress' || picked.includes(k));
+}
+
+/**
+ * What the person reads when the PDF could not be made, in plain words.
+ * The real error is in the server log.
+ */
+export function pdfFailureMessage(reason: 'launch' | 'timeout' | 'render' | 'data' | string): string {
+  if (reason === 'launch') return 'The report could not be made: the PDF maker did not start on our server. Your data is fine. Try again in a minute.';
+  if (reason === 'timeout') return 'The report took too long to make and was stopped. Your data is fine. Try again in a minute.';
+  if (reason === 'render') return 'The report could not be made: the PDF maker stopped while drawing the pages. Your data is fine. Try again in a minute.';
+  return 'The report could not be made: we could not read this client\'s scan data. Try again in a minute.';
 }
 
 /* ─────────────────────────── dates ─────────────────────────── */

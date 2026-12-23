@@ -10,6 +10,7 @@ import path from 'node:path';
 import { WINNING_RATE } from '@/lib/prompt-status';
 import { SHORT_ENGINE, band, fmtReportDate, type ReportData, type QuestionRow } from './ai-visibility-data';
 import { direction } from '@/lib/client-report';
+import { changeText, shownPeriods } from '@/lib/progress-report';
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -136,6 +137,7 @@ function cover(d: ReportData, total: number): string {
 }
 
 function enginesPage(d: ReportData, n: number, total: number): string {
+  if (!d.engines.length) return calmPage(d, 'Where AI names you', n, total);
   const rows = d.engines.map(x => {
     const on = Math.ceil(Math.max(0, Math.min(100, x.sov)) / 5);
     const segs = Array.from({ length: 20 }, (_, s) => `<b class="${s < on ? 'on' : ''}"></b>`).join('');
@@ -146,7 +148,7 @@ function enginesPage(d: ReportData, n: number, total: number): string {
   }).join('');
   const notes = d.engineNotes.map(t => `<div${t.alert ? ' style="border-color:var(--coral)"' : ''}><b>${e(t.title)}</b><p>${e(t.text)}</p></div>`).join('');
   return `<div class="page">
- ${head(d, 'Where AI names you', `Share of answers that named ${d.brand}, by AI engine. The black line marks your ${d.sov}% average.`)}
+ ${head(d, 'Where AI names you', `Share of answers that named ${d.brand}, by AI engine. ${d.noAnswers ? 'No engine answered in this scan.' : `The black line marks your ${d.sov}% average.`}`)}
  <div class="engs">${rows}</div>
  <div class="key"><span><i style="background:var(--mint)"></i>Strong, 60% and up</span><span><i style="background:var(--iris)"></i>Good, 40 to 59%</span><span><i style="background:var(--amber)"></i>Weak, 20 to 39%</span><span><i style="background:var(--coral)"></i>Very low, under 20%</span></div>
  <div class="notes">${notes}</div>
@@ -203,6 +205,64 @@ function questionsPage(d: ReportData, rows: QuestionRow[], first: boolean, n: nu
 </div>`;
 }
 
+/* ─── calm pages and the progress section ─── */
+
+export const NOT_ENOUGH = 'Not enough data yet for this page. It fills in after the next scan.';
+
+/** A page that says, calmly, that this part has no data yet. Never an error. */
+function calmPage(d: ReportData, title: string, n: number, total: number, line = NOT_ENOUGH): string {
+  return `<div class="page">
+ ${head(d, title, '')}
+ <p class="calm">${e(line)}</p>
+ ${foot(d, n, total)}
+</div>`;
+}
+
+/**
+ * "Progress since the start": the same headline, bars and table as the
+ * card on the Reports page (lib/progress-report), plus one line per engine
+ * that moved 5 points or more from its baseline.
+ */
+function progressPage(d: ReportData, n: number, total: number): string {
+  const TITLE = 'Progress since the start';
+  const p = d.progress;
+  if (!p) return calmPage(d, TITLE, n, total);
+  if (p.state !== 'ready') {
+    return `<div class="page">
+ ${head(d, TITLE, '')}
+ <p class="calm">${e(p.headline)}${p.detail ? `<span>${e(p.detail)}</span>` : ''}</p>
+ ${foot(d, n, total)}
+</div>`;
+  }
+  const { shown, hidden } = shownPeriods(p.periods);
+  const bars = shown.map(x => {
+    const w = x.sov == null ? 0 : Math.max(1, Math.min(100, x.sov));
+    const cls = x.kind === 'baseline' ? ' b' : x === p.latest ? ' l' : '';
+    return `<div class="pr${cls}"><div class="pn">${e(x.label)}</div><div class="pb">${x.sov == null ? '' : `<div style="width:${w}%"></div>`}</div><div class="pv">${x.sov == null ? '<span>No scans</span>' : `${x.sov}<small>%</small>`}</div></div>`;
+  }).join('');
+  const rows = shown.map(x => {
+    const ch = x.kind === 'baseline' ? '<span class="chg fl">Baseline</span>'
+      : x.change == null ? ''
+        : x.change > 0 ? `<span class="chg up">${e(changeText(x.change))}</span>`
+          : x.change < 0 ? `<span class="chg dn">${e(changeText(x.change))}</span>`
+            : '<span class="chg fl">No change</span>';
+    return `<tr><td class="q">${e(x.label)}</td><td class="pd">${e(x.dates)}</td><td class="pd r">${x.sov == null ? 'No scans' : `${x.sov}%`}</td><td class="pd r">${ch}</td><td class="pd r">${x.scans}</td></tr>`;
+  }).join('');
+  const more = hidden > 0 ? `<p class="small" style="margin-top:2mm">Showing the baseline and the latest ${shown.length - 1} months. ${hidden} earlier month${hidden === 1 ? ' is' : 's are'} left out.</p>` : '';
+  const moves = p.engineMoves.length
+    ? `<h4 style="margin-top:7mm">Engines that moved 5 points or more</h4>${p.engineMoves.map(m => `<p class="mv ${m.delta > 0 ? 'up' : 'dn'}">${e(m.text.replace('the client', d.brand))}</p>`).join('')}`
+    : '';
+  return `<div class="page">
+ ${head(d, TITLE, p.detail)}
+ <p class="pline">${e(p.headline)}</p>
+ <div class="prs">${bars}</div>
+ <table class="ptab"><thead><tr><th>Period</th><th style="text-align:left;width:46mm">Dates</th><th style="text-align:right;width:30mm">Named in answers</th><th style="text-align:right;width:32mm">Change vs baseline</th><th style="text-align:right;width:14mm">Scans</th></tr></thead><tbody>${rows}</tbody></table>
+ ${more}
+ ${moves}
+ ${foot(d, n, total)}
+</div>`;
+}
+
 const GREYS = ['#8E88B8', '#B9B6D3', '#DCDAEA', '#E9E8F2', '#F0EFF6'];
 
 function marketPage(d: ReportData, n: number, total: number): string {
@@ -251,6 +311,11 @@ function marketPage(d: ReportData, n: number, total: number): string {
 }
 
 function planPage(d: ReportData, n: number, total: number): string {
+  if (!d.steps.length) {
+    return calmPage(d, 'Plan for next month', n, total, d.noAnswers
+      ? 'No answers came back in this scan, so there is no score to plan from yet. The next scan fills this page.'
+      : NOT_ENOUGH);
+  }
   const steps = d.steps.map((s, i) => `<div class="st"><div class="sn2">${i + 1}</div><div><h3>${e(s.title)}</h3>
 <p class="why">${e(s.why)}</p><p class="do"><b>Do this:</b> ${e(s.todo)}</p></div></div>`).join('');
   const fill = Math.max(0, Math.min(100, d.sov));
@@ -304,18 +369,36 @@ export function renderReportHtml(d: ReportData): string {
   } else {
     // Each page is a function of its number and the total, so sections can
     // be left out and the page numbers still run 1 to N.
-    const list: Array<(n: number, total: number) => string> = [(n, t) => cover(d, t)];
-    if (has(d, 'engines')) list.push((n, t) => enginesPage(d, n, t));
-    if (has(d, 'prompts')) questionPages(d).forEach((rows, i) => list.push((n, t) => questionsPage(d, rows, i === 0, n, t)));
+    // A page that cannot be drawn becomes a calm "Not enough data yet" page,
+    // and the real error goes to the server log. The PDF is always made.
+    const safe = (title: string, key: string, fn: (n: number, total: number) => string) => (n: number, total: number): string => {
+      if (key in d.thin) return calmPage(d, title, n, total);
+      try { return fn(n, total); } catch (err) {
+        console.error(`[PDF Report] The "${title}" page could not be drawn for ${d.brand}:`, (err as Error)?.stack || err);
+        return calmPage(d, title, n, total);
+      }
+    };
+    const list: Array<(n: number, total: number) => string> = [(n, t) => {
+      try { return cover(d, t); } catch (err) {
+        console.error(`[PDF Report] The cover could not be drawn for ${d.brand}:`, (err as Error)?.stack || err);
+        return cover({ ...d, sections: d.sections.filter(k => k !== 'score') }, t);
+      }
+    }];
+    if (has(d, 'progress')) list.push(safe('Progress since the start', 'progress', (n, t) => progressPage(d, n, t)));
+    if (has(d, 'engines')) list.push(safe('Where AI names you', 'engines', (n, t) => enginesPage(d, n, t)));
+    if (has(d, 'prompts')) {
+      if ('prompts' in d.thin) list.push((n, t) => calmPage(d, 'What buyers ask, and who AI names', n, t));
+      else questionPages(d).forEach((rows, i) => list.push(safe('What buyers ask, and who AI names', 'prompts', (n, t) => questionsPage(d, rows, i === 0, n, t))));
+    }
     if (has(d, 'quotes') && d.quotes.length) {
       for (let i = 0; i < d.quotes.length; i += QUOTES_PER_PAGE) {
         const rows = d.quotes.slice(i, i + QUOTES_PER_PAGE);
-        list.push((n, t) => quotesPage(d, rows, i === 0, n, t));
+        list.push(safe('What AI says about you', 'quotes', (n, t) => quotesPage(d, rows, i === 0, n, t)));
       }
     }
-    if (has(d, 'rivals')) list.push((n, t) => marketPage(d, n, t));
-    if (has(d, 'fixes') && d.fixesDone.length) list.push((n, t) => fixesPage(d, n, t));
-    list.push((n, t) => planPage(d, n, t));
+    if (has(d, 'rivals')) list.push(safe('Where you stand', 'rivals', (n, t) => marketPage(d, n, t)));
+    if (has(d, 'fixes') && d.fixesDone.length) list.push(safe('Fixes done', 'fixes', (n, t) => fixesPage(d, n, t)));
+    list.push(safe('Plan for next month', 'plan', (n, t) => planPage(d, n, t)));
     pages = list.map((f, i) => f(i + 1, list.length)).join('\n');
   }
   return template()

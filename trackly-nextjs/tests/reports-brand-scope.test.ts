@@ -177,7 +177,8 @@ describe('schedule', () => {
     expect(saved[0][0]).toBe('brand_a');
     expect(saved[0][1]).toBe('weekly');
     expect(saved[0][2]).toEqual(['client@acme.com']);
-    expect(saved[0][3]).toEqual(['score', 'rivals']);
+    // Progress was not picked: stored as turned off, so it stays off.
+    expect(saved[0][3]).toEqual(['score', 'rivals', '-progress']);
   });
   it('refuses client B, and bad addresses', async () => {
     expect((await schedGET(new Request('http://x/api/brands/brand_b/report/schedule'), p('brand_b'))).status).toBe(404);

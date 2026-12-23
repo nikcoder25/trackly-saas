@@ -15,8 +15,9 @@ import { useToast } from '@/components/dashboard/Toast';
 import { defaultRefresh } from '@/app/(dashboard)/dashboard/recommendations/load-recs';
 import {
   ALL_SECTIONS, MAX_RECIPIENTS, REPORT_SECTIONS, direction, frequencyLine, lastReportNudge, parseRecipients,
-  parseSections, shortDate, type Comparison, type Frequency, type SectionKey,
+  shortDate, storedSections, type Comparison, type Frequency, type SectionKey,
 } from '@/lib/client-report';
+import { changeText, shownPeriods, type Progress, type ProgressPeriod } from '@/lib/progress-report';
 import { V3Icon } from './icons';
 // Styles: reports-v3.css, loaded by ShellV3 (see the note there).
 
@@ -37,6 +38,7 @@ interface PageData {
   quotes: Quote[];
   fixesDone: { title: string; at: string }[];
   branding: { agencyName: string; logoSrc: string };
+  progress: Progress;
 }
 
 async function call(url: string, init?: RequestInit): Promise<Response> {
@@ -70,6 +72,7 @@ function fileName(res: Response, fallback: string): string {
 function sectionState(d: PageData): Record<SectionKey, { ok: boolean; why?: string }> {
   return {
     score: { ok: true },
+    progress: { ok: true },
     engines: { ok: true },
     prompts: { ok: true },
     quotes: d.quotes.length ? { ok: true } : { ok: false, why: 'None saved yet. Add them from Proof.' },
@@ -171,6 +174,139 @@ function Switch({ label, on, disabled, why, onChange }: { label: string; on: boo
   );
 }
 
+/* ─────────────────────────── progress since you started ─────────────────────────── */
+
+function Change({ p }: { p: ProgressPeriod }) {
+  if (p.kind === 'baseline') return <span className="v3-dim">Baseline</span>;
+  if (p.change == null) return <span className="v3-dim">{p.sov == null ? 'No scans' : 'No baseline'}</span>;
+  return <span className={'v3-rep-chg ' + (p.change > 0 ? 'up' : p.change < 0 ? 'down' : 'same')}>{changeText(p.change)}</span>;
+}
+
+/** The quiet control that moves the baseline date of this one client. */
+function StartDate({ d, onSaved }: { d: PageData; onSaved: () => void }) {
+  const { toast } = useToast();
+  const p = d.progress;
+  const [open, setOpen] = React.useState(false);
+  const [value, setValue] = React.useState(p.startDate || '');
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState('');
+  const id = React.useId();
+  const today = new Date().toISOString().slice(0, 10);
+  const save = async (start: string | null) => {
+    setErr('');
+    if (start !== null && !/^\d{4}-\d{2}-\d{2}$/.test(start)) { setErr('Pick a date first.'); return; }
+    setBusy(true);
+    try {
+      const { status, body } = await getJson(`/api/brands/${encodeURIComponent(d.brandId)}/report/progress`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ start }),
+      });
+      if (status !== 200 || !body || body.brandId !== d.brandId) { setErr(String(body?.error || 'We could not save the start date.')); return; }
+      toast(start ? `Start date saved for ${d.brandName}.` : `Counting from the first scan for ${d.brandName}.`);
+      setOpen(false);
+      onSaved();
+    } catch {
+      setErr('We could not save the start date.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const from = p.start != null ? shortDate(new Date(p.start), { timeZone: 'UTC' }) : '';
+  return (
+    <div className="v3-rep-start" data-testid="progress-start">
+      <p className="v3-rep-start-l">
+        {from
+          ? <span>Counted from {from}{p.startSource === 'custom' ? ', the start date you set' : ', the first stored scan'}.</span>
+          : <span>Counted from the first scan.</span>}
+        {d.canEdit && !open && <button type="button" className="v3-link-btn" onClick={() => { setValue(p.startDate || ''); setErr(''); setOpen(true); }}>Change start date</button>}
+      </p>
+      {open && (
+        <div className="v3-rep-start-f">
+          <label htmlFor={id}>Start date</label>
+          <input id={id} type="date" className="v3-input v3-rep-date" value={value} max={today} onChange={e => setValue(e.target.value)} />
+          <button type="button" className="v3-btn v3-btn-secondary" disabled={busy || !value} onClick={() => save(value)}>{busy ? 'Saving…' : 'Save start date'}</button>
+          {p.startSource === 'custom' && <button type="button" className="v3-link-btn" disabled={busy} onClick={() => save(null)}>Use the first scan</button>}
+          <button type="button" className="v3-link-btn" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+          {err && <p className="v3-rep-err" role="alert">{err}</p>}
+          <p className="v3-rep-start-n">The baseline is the first 7 days from this date. No scan is changed.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Baseline against Month 1, 2, 3: real scans of this client only. */
+function ProgressCard({ d, onSaved }: { d: PageData; onSaved: () => void }) {
+  const p = d.progress;
+  const [all, setAll] = React.useState(false);
+  const [details, setDetails] = React.useState(false);
+  const { shown, hidden } = shownPeriods(p.periods, all);
+  const ready = p.state === 'ready';
+  const hasDetails = shown.some(x => x.engines.length || x.promptsWon || x.rivalShare != null);
+  return (
+    <section className="v3-card v3-rep-prog v3-rise" aria-labelledby="v3-rep-prog-t" data-testid="progress" data-state={p.state}>
+      <h2 id="v3-rep-prog-t" className="v3-card-title">Progress since you started</h2>
+      <p className={'v3-rep-prog-line' + (ready ? '' : ' calm')} data-testid="progress-line">
+        {ready && (p.direction === 'up' || p.direction === 'down') && <Arrow dir={p.direction} />}
+        <span>{p.headline}</span>
+      </p>
+      {p.detail && <p className="v3-rep-prog-sub">{p.detail}</p>}
+      {ready && (
+        <>
+          <div className="v3-rep-pbars" role="img" aria-label={shown.map(x => `${x.label}: ${x.sov == null ? 'no scans' : `${x.sov}%`}`).join(', ')} data-testid="progress-bars">
+            {shown.map(x => (
+              <div key={x.key} className={'v3-rep-pbar' + (x.kind === 'baseline' ? ' base' : p.latest && x.key === p.latest.key ? ' now' : '')}>
+                <span className="v3-rep-pbar-n">{x.label}</span>
+                <span className="v3-rep-pbar-t">{x.sov != null && <i style={{ width: `${Math.max(1, Math.min(100, x.sov))}%` }} />}</span>
+                <span className="v3-rep-pbar-v">{x.sov == null ? <span className="v3-dim">No scans</span> : <span className="v3-num">{x.sov}%</span>}</span>
+              </div>
+            ))}
+          </div>
+          <table className="v3-table v3-rep-ptable" data-testid="progress-table">
+            <thead>
+              <tr><th scope="col">Period</th><th scope="col" className="c-d">Dates</th><th scope="col" className="r">Named in answers</th><th scope="col" className="r">Change vs baseline</th><th scope="col" className="r">Scans</th></tr>
+            </thead>
+            <tbody>
+              {shown.map(x => (
+                <tr key={x.key}>
+                  <th scope="row">{x.label}<span className="v3-rep-pt-d">{x.dates}</span></th>
+                  <td className="c-d">{x.dates}</td>
+                  <td className="r v3-num">{x.sov == null ? <span className="v3-dim">No scans</span> : `${x.sov}%`}</td>
+                  <td className="r"><Change p={x} /></td>
+                  <td className="r v3-num">{x.scans}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="v3-rep-prog-more">
+            {(hidden > 0 || (all && p.periods.length > 12)) && (
+              <button type="button" className="v3-link-btn" aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? 'Show the latest 12' : `Show all (${hidden} more)`}</button>
+            )}
+            {hasDetails && <button type="button" className="v3-link-btn" aria-expanded={details} onClick={() => setDetails(v => !v)}>{details ? 'Hide engines, prompts and rivals' : 'Show engines, prompts and rivals'}</button>}
+          </div>
+          {details && (
+            <ul className="v3-rep-pdet" data-testid="progress-details">
+              {shown.filter(x => x.sov != null).map(x => (
+                <li key={x.key}>
+                  <strong>{x.label}</strong>
+                  <span>
+                    {[
+                      ...x.engines.map(e => `${e.engine} ${e.sov}%`),
+                      x.promptsWon ? `Prompts won: ${x.promptsWon.won} of ${x.promptsWon.of}` : '',
+                      x.rivalShare != null ? `Rivals' share of mentions: ${x.rivalShare}%` : '',
+                    ].filter(Boolean).join(' · ') || 'No engine detail stored for these scans.'}
+                  </span>
+                </li>
+              ))}
+              <li className="v3-rep-pdet-n"><span>A prompt is won when the client is named in at least 30% of its answers.</span></li>
+            </ul>
+          )}
+        </>
+      )}
+      <StartDate key={`${d.brandId}|${p.startDate}|${p.startSource}`} d={d} onSaved={onSaved} />
+    </section>
+  );
+}
+
 /* ─────────────────────────── schedule ─────────────────────────── */
 
 function Schedule({ d, sections, onSaved }: { d: PageData; sections: SectionKey[]; onSaved: () => void }) {
@@ -182,7 +318,7 @@ function Schedule({ d, sections, onSaved }: { d: PageData; sections: SectionKey[
   const [err, setErr] = React.useState('');
   const parsed = parseRecipients(to);
   const dirty = freq !== saved.frequency || parsed.ok.join(',') !== saved.recipients.join(',')
-    || (freq !== 'off' && (saved.sections == null || parseSections(saved.sections).join(',') !== sections.join(',')));
+    || (freq !== 'off' && (saved.sections == null || storedSections(saved.sections).join(',') !== sections.join(',')));
   const save = async () => {
     setErr('');
     if (parsed.bad.length) { setErr(`Not an email address: ${parsed.bad.join(', ')}`); return; }
@@ -504,7 +640,7 @@ export default function ReportsV3() {
   React.useEffect(() => {
     if (!d || initFor.current === d.brandId) return;
     initFor.current = d.brandId;
-    if (d.schedule.sections) setSections(parseSections(d.schedule.sections));
+    if (d.schedule.sections) setSections(storedSections(d.schedule.sections));
   }, [d]);
 
   const avail = d ? sectionState(d) : null;
@@ -573,6 +709,7 @@ export default function ReportsV3() {
               <button type="button" className="v3-btn v3-btn-primary v3-rep-main" onClick={downloadReport} disabled={busy || !d.comparison.now}>
                 <V3Icon name="download" size={18} />{busy ? 'Making the PDF…' : 'Download report'}
               </button>
+              {!d.comparison.now && <span className="v3-rep-cta-why" data-testid="download-why">Download turns on after the first scan. There is nothing to report yet.</span>}
               <span className="v3-rep-cta-sub">
                 {d.branding.logoSrc ? 'PDF with your logo, ready to send.' : <>{d.branding.agencyName ? `PDF with ${d.branding.agencyName} on it, ready to send.` : 'PDF, ready to send.'} <Link className="v3-link" href={`/dashboard/rank-tracking/clients?brand=${encodeURIComponent(d.brandId)}`}>Add your logo</Link></>}
               </span>
@@ -580,6 +717,8 @@ export default function ReportsV3() {
           </div>
           <div className="v3-rep-stage"><Preview d={d} sections={active} /></div>
         </section>
+
+        <ProgressCard d={d} onSaved={() => setReload(n => n + 1)} />
 
         <div className="v3-rep-pair">
           <section className="v3-card v3-rep-what v3-rise" aria-labelledby="v3-rep-what-t" data-testid="sections">

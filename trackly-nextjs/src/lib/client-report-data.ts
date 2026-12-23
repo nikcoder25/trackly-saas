@@ -13,7 +13,9 @@ import { RUN_KEY_SQL } from './prompt-run-counts';
 import { promptMentionRate } from './prompt-status';
 import { nameList, promptKey } from './prompts-answers';
 import { getBranding, logoSrc } from './rank-tracking/reports';
-import { ensureReportSchema, getSchedule, listHistory } from './report-builder';
+import { ensureReportSchema, getProgressStart, getSchedule, listHistory } from './report-builder';
+import { buildProgress, scansFromRuns, type Progress, type ProgressScan, type Tally } from './progress-report';
+import { engineName } from '@/lib/mcp/summarize';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
 
 export type RangeDays = 7 | 30 | 90;
@@ -168,18 +170,83 @@ export function comparisonFor(brand: Record<string, unknown>, history: ReadonlyA
   return heroComparison(brand.runs, last);
 }
 
+/* ─────────────────────────── progress ─────────────────────────── */
+
+/**
+ * Every scored scan of ONE brand for the progress report, oldest first.
+ *
+ * The brand blob keeps the last 30 scans with their answers. Older scans
+ * are rebuilt from the answer rows (prompt_runs, one batch per scan) with
+ * the same rule as the Trend tab: answers that named the brand / answers
+ * that came back, failed answers out. Read only: nothing is written.
+ */
+export async function progressScans(brandId: string, runs: unknown): Promise<ProgressScan[]> {
+  const stored = scansFromRuns(runs);
+  const ids = new Set<string>();
+  for (const r of Array.isArray(runs) ? (runs as Array<Record<string, unknown> | null>) : []) if (r && r.id != null) ids.add(String(r.id));
+  const firstStored = stored.length ? stored[0].t : Infinity;
+  let rows: Array<{ id: string; t: Date; platform: string | null; k: string | null; named: number; answered: number; rivals: number }> = [];
+  try {
+    const r = await pool.query(
+      `SELECT COALESCE(batch_id, 'day:' || to_char(created_at, 'YYYY-MM-DD')) AS id,
+              MIN(created_at) AS t, platform,
+              lower(regexp_replace(btrim(prompt), '\\s+', ' ', 'g')) AS k,
+              COUNT(*) FILTER (WHERE mentioned)::int AS named,
+              COUNT(*)::int AS answered,
+              COALESCE(SUM(CASE WHEN jsonb_typeof(competitor_mentions) = 'array' THEN jsonb_array_length(competitor_mentions) ELSE 0 END), 0)::int AS rivals
+         FROM prompt_runs
+        WHERE brand_id = $1 AND success
+        GROUP BY 1, platform, 4`,
+      [brandId],
+    );
+    rows = r.rows;
+  } catch {
+    rows = []; // table may not exist on a fresh install: the stored scans still show
+  }
+  const older = new Map<string, ProgressScan & { answered: number }>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const t = new Date(row.t).getTime();
+    if (ids.has(id) || !(t > 0)) continue;
+    const s = older.get(id) || { id, t, sov: 0, found: 0, answered: 0, engines: {} as Record<string, Tally>, prompts: {} as Record<string, Tally>, rivalMentions: 0 };
+    s.t = Math.min(s.t, t);
+    s.found += row.named; s.answered += row.answered;
+    s.rivalMentions = (s.rivalMentions || 0) + row.rivals;
+    const e = engineName(row.platform);
+    if (e) { const x = (s.engines![e] ||= { named: 0, answered: 0 }); x.named += row.named; x.answered += row.answered; }
+    if (row.k) { const x = (s.prompts![row.k] ||= { named: 0, answered: 0 }); x.named += row.named; x.answered += row.answered; }
+    older.set(id, s);
+  }
+  const out: ProgressScan[] = [...stored];
+  for (const s of older.values()) {
+    // Same guard as the Trend tab: only scans older than the first stored one.
+    if (s.answered <= 0 || s.t >= firstStored - 60_000) continue;
+    const { answered, ...scan } = s;
+    out.push({ ...scan, sov: Math.round((Math.min(s.found, answered) / answered) * 100) });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/** The progress report of one brand: its scans, from its saved start date (or its first scan). */
+export async function progressFor(brand: Record<string, unknown> & { id: string }, now: number = Date.now()): Promise<Progress> {
+  await ensureReportSchema();
+  const [scans, start] = await Promise.all([progressScans(brand.id, brand.runs), getProgressStart(brand.id)]);
+  return buildProgress(scans, { start, now });
+}
+
 /** Everything the v3 Reports page shows, for one brand. */
 export async function reportPageData(brand: Record<string, unknown> & { id: string; userId: string; name?: string }, role: string, days: RangeDays) {
   const brandId = brand.id;
   const name = String(brand.name || '');
   const prompts = trackedPrompts(brand);
-  const [history, schedule, quotes, rates, fixes, branding] = await Promise.all([
+  const [history, schedule, quotes, rates, fixes, branding, progress] = await Promise.all([
     pastReports(brandId, name),
     (async () => { await ensureReportSchema(); return getSchedule(brandId); })(),
     savedQuotes(brandId),
     promptRates(brandId, prompts, days),
     fixesDone(brandId, days),
     agencyBranding(brand.userId),
+    progressFor(brand),
   ]);
   return {
     brandId,
@@ -193,5 +260,6 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
     quotes,
     fixesDone: fixes,
     branding: { agencyName: branding.agencyName, logoSrc: branding.logoSrc },
+    progress,
   };
 }
