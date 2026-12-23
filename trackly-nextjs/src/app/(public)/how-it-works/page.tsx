@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Bot, ChartPie, Link2, ListOrdered, MessageSquareText, ScanSearch, Smile, TriangleAlert } from 'lucide-react';
 import SeoLayout, { SeoHero, Breadcrumbs } from '@/components/seo/SeoLayout';
 import {
   Section,
@@ -79,32 +80,32 @@ const steps = [
 
 const dataSources = [
   {
-    icon: 'ChatGPT',
+    icon: Bot,
     title: 'OpenAI ChatGPT',
     description: 'Direct OpenAI API access to GPT-5.4 Nano by default, with GPT-5.4 Mini and GPT-5.4 on Agency.',
   },
   {
-    icon: 'Claude',
+    icon: Bot,
     title: 'Anthropic Claude',
     description: 'Direct Anthropic API for Claude Haiku 4.5 by default, with Claude Sonnet 4 and Fable 5 on Agency.',
   },
   {
-    icon: 'Gemini',
+    icon: Bot,
     title: 'Google Gemini',
     description: 'Direct Google AI API for Gemini 2.5 Flash Lite by default, with Gemini 2.5 Flash and 2.5 Pro on Agency.',
   },
   {
-    icon: 'Perplexity',
+    icon: Bot,
     title: 'Perplexity Sonar',
     description: 'Direct Perplexity API for Sonar by default and Sonar Pro on Agency, with citation capture.',
   },
   {
-    icon: 'Grok',
+    icon: Bot,
     title: 'xAI Grok',
     description: 'Direct xAI API for Grok 3 Mini by default, with Grok 4 on Agency.',
   },
   {
-    icon: 'Audit',
+    icon: ScanSearch,
     title: 'GEO Audit engine',
     description: 'Headless fetcher + structural analyzer that scores any URL for AI-citation readiness - schema, freshness, attribution, and 30+ other signals.',
   },
@@ -112,32 +113,32 @@ const dataSources = [
 
 const metrics = [
   {
-    icon: '◎',
+    icon: MessageSquareText,
     title: 'Mention rate',
     description: 'Percentage of tracked prompts in which an AI platform names your brand at all. The baseline visibility metric.',
   },
   {
-    icon: '◑',
+    icon: ChartPie,
     title: 'Share of voice',
     description: 'Your mentions divided by total brand mentions in the same prompts - the AI-era equivalent of market share.',
   },
   {
-    icon: '#',
+    icon: ListOrdered,
     title: 'Recommendation rank',
     description: 'When AI lists alternatives, where do you appear? Tracked position-by-position across every monitored prompt.',
   },
   {
-    icon: '✺',
+    icon: Smile,
     title: 'Sentiment',
     description: 'Tuned per-platform classifier scoring the stance, qualifiers, and implicit recommendation of every brand description.',
   },
   {
-    icon: '⟁',
+    icon: Link2,
     title: 'Citations',
     description: 'For citation-capable platforms (Perplexity, ChatGPT Search, Gemini grounded), every source URL logged and ranked.',
   },
   {
-    icon: '⚠',
+    icon: TriangleAlert,
     title: 'Hallucinations',
     description: 'Drift detection between AI outputs and your canonical brand facts, with the exact quote and source attached.',
   },

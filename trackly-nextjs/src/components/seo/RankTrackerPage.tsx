@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Bell, ChartColumn, ChartPie, Link2, ListOrdered, TrendingUp } from 'lucide-react';
 import SeoLayout, { Breadcrumbs } from '@/components/seo/SeoLayout';
 import ProductScreenshot from '@/components/seo/ProductScreenshot';
 import {
@@ -29,32 +30,32 @@ import '@/styles/site-templates.css';
 function buildFeatures(engine: string, subject: string, vs: string) {
   return [
     {
-      icon: '◈',
+      icon: ListOrdered,
       title: 'Prompt & keyword rank',
       description: `Track your exact position each time ${subject} list${vs} or recommend${vs} options for your target prompts and keywords.`,
     },
     {
-      icon: '📈',
+      icon: TrendingUp,
       title: 'Rank trend lines',
       description: `See daily, 2-day, or weekly movement in your ${engine} rank over time - not a single misleading snapshot.`,
     },
     {
-      icon: '⚔',
+      icon: ChartColumn,
       title: 'Competitor rank benchmarking',
       description: `Compare your ${engine} position against up to 20 competitors on the same prompts, and watch the gap change.`,
     },
     {
-      icon: '⟁',
+      icon: Link2,
       title: 'Citation & source tracking',
       description: `Capture the URLs ${subject} cite${vs} so you know which pages drive each ranking - yours and competitors'.`,
     },
     {
-      icon: '✺',
+      icon: ChartPie,
       title: 'Share of voice',
       description: `Your share of all brand mentions across your tracked ${engine} prompts, scored over time.`,
     },
     {
-      icon: '🔔',
+      icon: Bell,
       title: 'Rank-change alerts',
       description: `Get emailed when your ${engine} rank moves up or down, with the evidence attached.`,
     },
@@ -125,7 +126,7 @@ export default function RankTrackerPage({ data }: { data: RankTracker }) {
       <div className="ls-wrap ls-tpl-shot">
         <ProductScreenshot
           alt={`${data.engine} rank tracker dashboard`}
-          caption={`Livesov dashboard: ${data.engine} mentions, rank and sources in one view.`}
+          caption="The Livesov dashboard: how often AI answers name the client, with the next fixes. Example data."
           priority
         />
       </div>

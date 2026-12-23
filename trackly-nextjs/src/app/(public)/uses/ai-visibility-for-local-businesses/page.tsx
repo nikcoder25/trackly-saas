@@ -110,7 +110,7 @@ export default function AiVisibilityForLocalBusinessesPage() {
 
       <Section pad="0 24px 56px" width={1000}>
         <Image
-          src="/dashboard-shot.png"
+          src="/product-overview-shot.webp"
           alt="AI visibility for local businesses dashboard"
           width={924}
           height={540}
