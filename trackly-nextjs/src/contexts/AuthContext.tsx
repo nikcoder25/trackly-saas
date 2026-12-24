@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { refreshSession } from '@/lib/fetch-client';
 
 interface User {
   id: string;
@@ -90,7 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Try refresh token
       try {
-        await api('POST', '/api/auth/refresh');
+        // One shared refresh: the token is rotated on use, so a second refresh
+        // sent at the same moment by another part of the page would fail.
+        if (!(await refreshSession())) await api('POST', '/api/auth/refresh');
         const data = await api('GET', '/api/auth/me');
         setUser(data.user);
         setAuthError(null);

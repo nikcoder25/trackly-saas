@@ -15,7 +15,8 @@ import { nameList, promptKey } from './prompts-answers';
 import { getBranding, logoSrc } from './rank-tracking/reports';
 import { ensureReportSchema, getProgressStart, getSchedule, listHistory } from './report-builder';
 import { buildProgress, scansFromRuns, type Progress, type ProgressScan, type Tally } from './progress-report';
-import { engineName } from '@/lib/mcp/summarize';
+import { engineName, realRuns } from '@/lib/mcp/summarize';
+import { scoreRun } from './run-sov';
 import { fixDoneAction } from './report/fix-done';
 import { buildReportData, displaySite as siteHost, rivalLabeler, strongestPositive } from './report/ai-visibility-data';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
@@ -252,6 +253,17 @@ function positiveOf(brand: Record<string, unknown> & { id: string }): string | n
   try { return strongestPositive(buildReportData(brand as never, {})); } catch { return null; }
 }
 
+/** The last scan's score minus the scan before it. Null: fewer than two scans. */
+function lastChangeOf(brand: Record<string, unknown>): number | null {
+  try {
+    const runs = realRuns(brand);
+    if (runs.length < 2) return null;
+    const now = scoreRun(runs[runs.length - 1]).sov;
+    const before = scoreRun(runs[runs.length - 2]).sov;
+    return now == null || before == null ? null : now - before;
+  } catch { return null; }
+}
+
 /** Everything the v3 Reports page shows, for one brand. */
 export async function reportPageData(brand: Record<string, unknown> & { id: string; userId: string; name?: string }, role: string, days: RangeDays) {
   const brandId = brand.id;
@@ -281,5 +293,7 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
     progress,
     // Leads the page when progress since the baseline is down (see heroHeading).
     positive: positiveOf(brand),
+    // 'A win' in the heading needs a real gain: see heroHeading.
+    lastChange: lastChangeOf(brand),
   };
 }

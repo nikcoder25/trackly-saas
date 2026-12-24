@@ -41,6 +41,21 @@ function readCsrfCookie(): string | null {
   return null;
 }
 
+let refreshing: Promise<boolean> | null = null;
+
+/**
+ * Renew the session cookies. One request at a time: the refresh token is
+ * rotated on use, so two refreshes sent together would make one of them fail.
+ */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+      .then(r => r.ok, () => false)
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
 export async function api<T = unknown>(
   method: HttpMethod,
   path: string,
@@ -65,7 +80,18 @@ export async function api<T = unknown>(
   };
   if (body !== undefined) init.body = JSON.stringify(body);
 
-  const res = await fetch(path, init);
+  let res = await fetch(path, init);
+  // The short-lived access cookie can run out between the page's session
+  // check and this request. Renew it once and ask again, so a signed-in
+  // user never reads "Authentication required" on a first load.
+  if (res.status === 401 && !/^\/api\/auth\//.test(path)) {
+    await refreshSession();
+    if (method !== 'GET') {
+      const csrf = readCsrfCookie();
+      if (csrf && !options.headers?.['X-CSRF-Token'] && !options.headers?.['x-csrf-token']) headers['X-CSRF-Token'] = csrf;
+    }
+    res = await fetch(path, init);
+  }
 
   let data: unknown = null;
   const text = await res.text();

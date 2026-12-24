@@ -301,7 +301,17 @@ function useAllAudits() {
   return { page, city, nap, legacy };
 }
 
+/**
+ * No client is picked. While the client list is still loading this is a
+ * skeleton: never the "pick a client" note or a check of another site.
+ */
 function NoClient() {
+  const { loading } = useBrands();
+  if (loading) return <div data-testid="av3-client-loading"><Skeleton rows={3} /></div>;
+  return <NoClientNote />;
+}
+
+function NoClientNote() {
   return <><div className="v3-card av3-empty"><p>Pick a client in the switcher at the top left to see its audits.</p></div><UnlinkedChecks /></>;
 }
 

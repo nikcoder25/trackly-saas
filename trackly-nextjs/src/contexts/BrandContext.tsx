@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { useUiFlag } from '@/contexts/UiFlagContext';
+import { refreshSession } from '@/lib/fetch-client';
 
 /**
  * Which brand a tab shows, in priority order:
@@ -245,10 +246,10 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     try {
       let res = await fetchBrands();
       if (res.status === 401) {
-        const refresh = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
-        if (refresh.ok) {
-          res = await fetchBrands();
-        }
+        // The shared refresh (lib/fetch-client): never two at once. Ask again
+        // either way, since another caller may have renewed the cookie.
+        await refreshSession();
+        res = await fetchBrands();
       }
       // A 429 is a short burst limit, not "no brands": wait as asked and try
       // again, instead of showing an empty switcher and the add-brand flow.

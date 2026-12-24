@@ -112,6 +112,18 @@ export function rivalLabel(raw: string, fallbackName: string): { name: string; d
   return { name: nice ? `${base} (${nice})` : base, domain };
 }
 
+/**
+ * A rival on the "Your rank" card: `name` is what the data gives (the saved
+ * business name, else the plain domain). The domain is a second line only
+ * when a name is saved, so a domain is never printed twice or turned into
+ * a guessed name.
+ */
+export function rankLabel(raw: string, name: string): { name: string; domain: string } {
+  const domain = cleanDomain(raw);
+  const shown = String(name || '').trim() || domain || raw;
+  return { name: shown, domain: domain && domain !== shown.toLowerCase() ? domain : '' };
+}
+
 /** `displayTitle` is the client wording from the shared fix builder (lib/fix-list). */
 export interface MoveRec { id: string; title: string; displayTitle?: string; severity: string; status: string; created_at?: string; updated_at?: string }
 

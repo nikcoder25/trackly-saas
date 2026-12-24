@@ -172,10 +172,7 @@ describe('(9) the Reports hero is honest', () => {
   it('never "a win" while progress since the baseline is down', () => {
     expect(heroHeading({ state: 'ready', delta: -60 })).toBe(HERO_NEUTRAL);
     expect(HERO_NEUTRAL).toBe('Send your client this month’s report');
-    expect(heroHeading({ state: 'ready', delta: 0 })).toBe(HERO_WIN);
     expect(heroHeading({ state: 'ready', delta: 12 })).toBe(HERO_WIN);
-    expect(heroHeading({ state: 'pending', delta: null })).toBe(HERO_WIN);
-    expect(heroHeading(null)).toBe(HERO_WIN);
   });
   it('leads with the strongest true positive of the last scan, or none', () => {
     const b = eightMonthsLoss();

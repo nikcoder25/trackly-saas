@@ -8,7 +8,7 @@ import Link from 'next/link';
 import LockedBrandBanner from '@/components/dashboard/LockedBrandBanner';
 import { PLATFORM_COLORS } from '@/lib/constants';
 import { useBrandData } from '@/hooks/useBrandData';
-import { friendlyCompetitorName as friendlyName } from '@/lib/parser';
+import { rivalDisplay, savedRivalNames } from '@/lib/rivals';
 import { isRedirectCitationHost } from '@/lib/citation-hosts';
 import { isNonCompetitorHost, normalizeCompetitorHost } from '@/lib/non-competitor-hosts';
 import { computeShareOfVoice, formatCountWithRate, failedAnswersNote } from '@/lib/run-sov';
@@ -33,6 +33,8 @@ interface CompetitorStatsData {
 export default function CompetitorsPage() {
   const { brand: rawBrand, loading, reload } = useBrandData({ fullData: true });
   const brand = rawBrand as Brand | null;
+  // The saved business name, else the plain domain. Never a name guessed from a domain.
+  const friendlyName = (c: string) => rivalDisplay(c, savedRivalNames(brand));
   // The stats routes only need the id, which the brand list already has, so
   // they start in parallel with the (much heavier) full brand payload
   // instead of waiting for it to finish first.

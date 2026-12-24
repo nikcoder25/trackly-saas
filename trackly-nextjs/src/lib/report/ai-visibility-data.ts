@@ -8,6 +8,7 @@
  */
 
 import { plural, points } from '../plural';
+import { cleanCompetitorList } from '../rival-standing';
 import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
 import type { Progress } from '../progress-report';
 import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
@@ -132,6 +133,8 @@ export interface ReportData {
   paper: Paper;
   rank: number;
   rivals: number;
+  /** Rivals on the tracked list (the count the Rivals page shows). */
+  trackedRivals: number;
   leadText: string;
   leader: boolean;
   sources: SourceRow[];
@@ -304,7 +307,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     brand: name, site, location, scanDate: fmtReportDate(Date.now()), scanned: false,
     sov: 0, named: 0, total: 0, failed: 0, noAnswers: false, goal, target: goal || 20, dots: { perDot: 1, filled: 0, count: 0 },
     best: null, gap: null, engines: [], engineNotes: [], columns: [], questions: [],
-    competitors: [], firstScan: true, paper: opts.paper || paperFor(brand), rank: 1, rivals: 0, leadText: '', leader: true, sources: [], citationsTotal: 0,
+    competitors: [], firstScan: true, paper: opts.paper || paperFor(brand), rank: 1, rivals: 0, trackedRivals: cleanCompetitorList(brand?.competitors).length, leadText: '', leader: true, sources: [], citationsTotal: 0,
     citationsOwn: 0, listingCitations: 0, tone: { positive: 0, neutral: 0, negative: 0 }, steps: [],
     ...extras(opts),
     thin: {},
@@ -456,7 +459,7 @@ export function buildReportData(rawBrand: AnyObj, opts: ReportOptions = {}): Rep
     brand: name, site, location, scanDate: fmtReportDate(vis.lastScanAt), scanned: true,
     sov, named, total, failed, noAnswers, goal, target, dots: dotField(named, total), best, gap, engines,
     engineNotes: [], columns, questions,
-    competitors, firstScan: runs.length < 2, paper: opts.paper || paperFor(brand), rank, rivals: others.length, leadText, leader, sources,
+    competitors, firstScan: runs.length < 2, paper: opts.paper || paperFor(brand), rank, rivals: others.length, trackedRivals: cleanCompetitorList(brand?.competitors).length, leadText, leader, sources,
     citationsTotal: cited.total, citationsOwn: cited.own, listingCitations, tone, steps: [],
     ...extras(opts),
     rivalsChanged: market.rivalsChanged,
@@ -547,9 +550,12 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
 export function strongestPositive(d: ReportData): string | null {
   if (!d.scanned || d.noAnswers) return null;
   const mine = d.competitors.find(c => c.you);
+  // The count is the tracked list, the same one the Rivals page counts, so a
+  // rival named 0 times in the scan is still one of them.
+  const n = d.trackedRivals || d.rivals;
   if (d.rivals > 0 && mine && mine.mentions > 0) {
-    if (d.leader) return d.rivals === 1 ? `${d.brand} is named more often than its tracked rival in the last scan.` : `${d.brand} is named more often than all ${d.rivals} tracked rivals in the last scan.`;
-    if (d.rank === 2 && d.rivals >= 2) return `${d.brand} ranks #2 of ${d.rivals + 1} against tracked rivals in the last scan.`;
+    if (d.leader) return n === 1 ? `${d.brand} is named more often than its tracked rival in the last scan.` : `${d.brand} is named more often than all ${n} tracked rivals in the last scan.`;
+    if (d.rank === 2 && n >= 2) return `${d.brand} ranks #2 of ${n + 1} against tracked rivals in the last scan.`;
   }
   const asked = d.questions.filter(q => q.group !== 'none').length;
   const won = d.questions.filter(q => q.group === 'win').length;

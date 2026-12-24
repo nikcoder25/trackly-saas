@@ -41,6 +41,7 @@ interface PageData {
   branding: { agencyName: string; logoSrc: string };
   progress: Progress;
   positive?: string | null;
+  lastChange?: number | null;
 }
 
 async function call(url: string, init?: RequestInit): Promise<Response> {
@@ -700,14 +701,16 @@ export default function ReportsV3() {
     );
   }
 
+  const hero = heroHeading(d.progress, d.lastChange);
+
   return (
     <div className="v3-page v3-rep" data-brand={d.brandId}>
       <div className="v3-rep-body" inert={panel ? true : undefined}>
         {head}
         <section className="v3-card v3-rep-hero v3-rise" aria-labelledby="v3-rep-hero-t">
           <div className="v3-rep-hero-copy">
-            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h" data-testid="hero-title">{heroHeading(d.progress)}</h2>
-            {heroHeading(d.progress) === HERO_NEUTRAL && d.positive && <p className="v3-rep-line v3-rep-pos" data-testid="hero-positive">{d.positive}</p>}
+            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h" data-testid="hero-title">{hero}</h2>
+            {hero === HERO_NEUTRAL && d.positive && <p className="v3-rep-line v3-rep-pos" data-testid="hero-positive">{d.positive}</p>}
             <HeroLine c={d.comparison} />
             <div className="v3-rep-cta">
               <button type="button" className="v3-btn v3-btn-primary v3-rep-main" onClick={downloadReport} disabled={busy || !d.comparison.now}>

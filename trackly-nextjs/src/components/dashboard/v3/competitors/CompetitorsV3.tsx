@@ -284,7 +284,7 @@ function AddRival({ onAdd, full, max }: { onAdd: (v: string) => Promise<boolean>
 
 export function RivalsTab() {
   const { data, loading, error, reload, brandId } = useClientData<RivalsData>(id => `/api/brands/${id}/rivals`);
-  const { selectedBrand } = useBrands();
+  const { selectedBrand, loading: brandsLoading } = useBrands();
   const save = useSaveBrand();
   const { toast } = useToast();
   const canEditCtx = useCanEdit();
@@ -295,6 +295,8 @@ export function RivalsTab() {
   React.useEffect(() => { setMsg(null); setFixOpen(false); setNotOpen(false); }, [brandId]);
 
   const head = <Head title="Rivals" sub="Who AI names next to this client, and who is worth tracking." />;
+  // The client list is still loading: a skeleton, never the "pick a client" note.
+  if (!selectedBrand && brandsLoading) return <div className="cv3-page">{head}<Skeleton rows={4} /></div>;
   if (!selectedBrand) return <div className="cv3-page">{head}<div className="v3-card cv3-empty"><p>Pick a client in the sidebar.</p></div></div>;
   if (loading) return <div className="cv3-page">{head}<Skeleton rows={4} /></div>;
   if (error || !data) return <div className="cv3-page">{head}<LoadError error={error || 'Could not load rivals'} retry={reload} /></div>;
