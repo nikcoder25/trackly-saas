@@ -23,7 +23,7 @@ export function askAddClient(website: string) {
 export const OWN_SITE_LINE = 'This is one of your own websites. It has Google rank tracking only.';
 
 /** The note itself. `title` adds the page heading (full pages); Settings passes none. */
-export default function OwnSiteState({ site, title }: { site: OwnSite; title?: string }) {
+export default function OwnSiteState({ site, title, children }: { site: OwnSite; title?: string; children?: React.ReactNode }) {
   const { brands, brandLimit } = useBrands();
   const atLimit = brands.length >= brandLimit;
   return (
@@ -49,6 +49,7 @@ export default function OwnSiteState({ site, title }: { site: OwnSite; title?: s
             : 'Tracking AI visibility adds this site as a client. You review every step first; nothing is created or scanned until you finish.'}
         </p>
       </section>
+      {children}
     </div>
   );
 }

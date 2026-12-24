@@ -282,7 +282,10 @@ function SiteCard({ site, onAdd, onShare, onDelete, onSettings, busy }: { site: 
           <small>{site.location || 'No location yet'} · {site.device === 'mobile' ? 'Mobile' : 'Desktop'}</small>
         </div>
       </div>
-      <div className="rk-stat"><div className="rk-stat-k">Change</div><div className="rk-stat-v"><ChangePill v={site.change} /></div></div>
+      <div className="rk-stat" data-testid="rk-site-change" title={site.compared ? `Average change per keyword, over the ${site.compared} ${site.compared === 1 ? 'keyword' : 'keywords'} with an earlier check` : 'Shows after the second check'}>
+        <div className="rk-stat-k">Avg change</div>
+        <div className="rk-stat-v">{site.compared ? <ChangePill v={site.change} avg /> : <span className="v3-dim">-</span>}</div>
+      </div>
       <div className="rk-stat"><div className="rk-stat-k">High</div><div className="rk-stat-v">{site.high ?? '-'}</div></div>
       <div className="rk-stat"><div className="rk-stat-k">Low</div><div className="rk-stat-v">{site.low ?? '-'}</div></div>
       <div className="rk-stat"><div className="rk-stat-k">Keywords</div><div className="rk-stat-v">{site.keywords}</div></div>

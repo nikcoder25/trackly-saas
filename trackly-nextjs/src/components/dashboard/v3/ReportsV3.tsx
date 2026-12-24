@@ -7,6 +7,7 @@
 // Order: the hero with a real preview and the one primary "Download
 // report"; what goes in the report; send it automatically; past reports.
 
+import { initials } from '@/lib/initials';
 import { clipQuote } from '@/lib/quote';
 import * as React from 'react';
 import Link from 'next/link';
@@ -17,7 +18,7 @@ import {
   ALL_SECTIONS, MAX_RECIPIENTS, REPORT_SECTIONS, direction, frequencyLine, lastReportNudge, parseRecipients,
   shortDate, storedSections, type Comparison, type Frequency, type SectionKey,
 } from '@/lib/client-report';
-import { changeText, shownPeriods, type Progress, type ProgressPeriod } from '@/lib/progress-report';
+import { changeText, heroHeading, HERO_NEUTRAL, shownPeriods, type Progress, type ProgressPeriod } from '@/lib/progress-report';
 import { V3Icon } from './icons';
 // Styles: reports-v3.css, loaded by ShellV3 (see the note there).
 
@@ -39,6 +40,7 @@ interface PageData {
   fixesDone: { action: string; at: string }[];
   branding: { agencyName: string; logoSrc: string };
   progress: Progress;
+  positive?: string | null;
 }
 
 async function call(url: string, init?: RequestInit): Promise<Response> {
@@ -86,7 +88,7 @@ function sectionState(d: PageData): Record<SectionKey, { ok: boolean; why?: stri
 function ClientChip({ name }: { name: string }) {
   return (
     <span className="v3-src-client" data-testid="client-chip">
-      <span className="v3-src-client-i" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+      <span className="v3-src-client-i" aria-hidden="true">{initials(name)}</span>
       {name}
     </span>
   );
@@ -250,6 +252,7 @@ function ProgressCard({ d, onSaved }: { d: PageData; onSaved: () => void }) {
         <span>{p.headline}</span>
       </p>
       {p.detail && <p className="v3-rep-prog-sub">{p.detail}</p>}
+      {ready && p.likeForLike && <p className="v3-rep-prog-sub" data-testid="progress-like">{p.likeForLike}</p>}
       {ready && (
         <>
           <div className="v3-rep-pbars" role="img" aria-label={shown.map(x => `${x.label}: ${x.sov == null ? 'no scans' : `${x.sov}%`}`).join(', ')} data-testid="progress-bars">
@@ -703,7 +706,8 @@ export default function ReportsV3() {
         {head}
         <section className="v3-card v3-rep-hero v3-rise" aria-labelledby="v3-rep-hero-t">
           <div className="v3-rep-hero-copy">
-            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h">Send your client a win</h2>
+            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h" data-testid="hero-title">{heroHeading(d.progress)}</h2>
+            {heroHeading(d.progress) === HERO_NEUTRAL && d.positive && <p className="v3-rep-line v3-rep-pos" data-testid="hero-positive">{d.positive}</p>}
             <HeroLine c={d.comparison} />
             <div className="v3-rep-cta">
               <button type="button" className="v3-btn v3-btn-primary v3-rep-main" onClick={downloadReport} disabled={busy || !d.comparison.now}>

@@ -162,7 +162,7 @@ export const TOOLS: ToolDef<McpContext>[] = [
       const recs = (res.data.recommendations || [])
         .map((r: any) => ({ id: r.id, title: r.title, description: r.description || '', severity: r.severity, status: r.status, category: r.category || null, engine: r.platform || null }))
         .sort((a: any, b: any) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
-      const lines = recs.map((r: any) => `- [${r.severity}] ${r.title} (id ${r.id}, ${r.status})${r.description ? `: ${r.description}` : ''}`);
+      const lines = recs.map((r: any) => `- [${r.severity}] ${r.displayTitle || r.title} (id ${r.id}, ${r.status})${r.description ? `: ${r.description}` : ''}`);
       return textResult(recs.length ? `${recs.length} recommendation(s):\n${lines.join('\n')}` : 'No recommendations with that status.', { recommendations: recs });
     },
   },

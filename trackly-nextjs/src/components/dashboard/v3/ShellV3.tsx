@@ -15,6 +15,7 @@ import {
   V3_SECTIONS, V3_BOTTOM_TABS, v3TabForPath, v3VisibleTabs, v3PageMeta, v3NeedsClient, v3SectionTitle, type V3Section, type V3SectionId,
 } from '@/lib/dashboard-nav-v3';
 import OwnSiteState, { ADD_CLIENT_EVENT } from './OwnSiteState';
+import UnlinkedChecks from './audits/UnlinkedChecks';
 import { keywordCountLabel } from './client-switcher-model';
 import { V3Icon, type V3IconName } from './icons';
 import { v3FontVars } from './fonts';
@@ -418,7 +419,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
               <SectionTabs />
               {banners && <div className="v3-banners">{banners}</div>}
               {!ownNote && !ownPending && <LegacyEyebrow />}
-              {ownNote ? <OwnSiteState site={ownNote} title={v3SectionTitle(pathname)} />
+              {ownNote ? <OwnSiteState site={ownNote} title={v3SectionTitle(pathname)}>{(pathname || '').startsWith('/dashboard/audits') ? <UnlinkedChecks /> : null}</OwnSiteState>
                 : ownPending ? <div className="v3-skel" style={{ height: 220 }} aria-busy="true"><span className="v3-sr">Loading</span></div>
                   : children}
             </div>

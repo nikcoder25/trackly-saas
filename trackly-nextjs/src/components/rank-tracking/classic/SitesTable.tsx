@@ -28,7 +28,7 @@ export default function SitesTable({ sites, openId, busyId, reloadKey, onToggle,
       <div style={{ minWidth: 900 }}>
         <div style={{ display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', padding: '0 18px', height: 40, fontSize: 11, fontWeight: 600, color: C.muted,
           textTransform: 'uppercase', letterSpacing: 0.4, background: C.bg, borderBottom: `1px solid ${C.line}` }}>
-          <span>Site</span><span>Change</span><span>High</span><span>Low</span><span>Keywords</span><span>Movement</span><span style={{ textAlign: 'right' }}>Actions</span>
+          <span>Site</span><span title="Average change per keyword">Avg change</span><span>High</span><span>Low</span><span>Keywords</span><span>Movement</span><span style={{ textAlign: 'right' }}>Actions</span>
         </div>
         {sites.map((s) => {
           const open = openId === s.id;

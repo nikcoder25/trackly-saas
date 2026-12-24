@@ -25,7 +25,7 @@
  * "No scans": never filled in, never guessed.
  */
 
-import { points as pts } from './plural';
+import { plural, points as pts } from './plural';
 import { ENGINES, engineName } from '@/lib/mcp/summarize';
 import { isWinningPrompt } from './prompt-status';
 import { isFailedAnswer, scoreRun } from './run-sov';
@@ -139,8 +139,50 @@ export interface Progress {
   engineMoves: EngineMove[];
   /** Engines with a move that is not shown: fewer than 10 answers in the baseline week or the latest month. */
   engineMovesLeftOut: string[];
+  /**
+   * One plain line when the baseline week and the latest month were not
+   * measured alike (far fewer or more prompts or engines then, or a
+   * baseline of 3 scans or fewer). '' when they compare fairly. No stored
+   * number changes: the line only says how to read the change.
+   */
+  likeForLike: string;
   /** Scored scans on or after the baseline date. */
   totalScans: number;
+}
+
+export const HERO_WIN = 'Send your client a win';
+export const HERO_NEUTRAL = 'Send your client this month\u2019s report';
+
+/** The Reports page heading: never "a win" while progress since the baseline is down. */
+export function heroHeading(p: Pick<Progress, 'state' | 'delta'> | null | undefined): string {
+  return p && p.state === 'ready' && p.delta != null && p.delta < 0 ? HERO_NEUTRAL : HERO_WIN;
+}
+
+/** A baseline of this many scans or fewer is said to be thin. */
+export const THIN_BASELINE_SCANS = 3;
+/** Prompts or engines count as changed a lot under this ratio of the larger side. */
+export const LIKE_RATIO = 0.7;
+
+type Measured = Pick<ProgressPeriod, 'scans' | 'engines' | 'promptsWon'>;
+
+/** The line for `Progress.likeForLike`. */
+export function likeForLikeLine(baseline: Measured | null, latest: Measured | null): string {
+  if (!baseline || !latest || !baseline.scans || !latest.scans) return '';
+  const far = (a: number, b: number) => a > 0 && b > 0 && Math.min(a, b) / Math.max(a, b) < LIKE_RATIO;
+  const parts: string[] = [];
+  const bp = baseline.promptsWon?.of ?? 0;
+  const lp = latest.promptsWon?.of ?? 0;
+  if (far(bp, lp)) parts.push(`${plural(bp, 'prompt')} then, ${lp} now`);
+  const be = baseline.engines.length;
+  const le = latest.engines.length;
+  if (far(be, le)) parts.push(`${plural(be, 'engine')} then, ${le} now`);
+  const thin = baseline.scans <= THIN_BASELINE_SCANS;
+  if (!parts.length && !thin) return '';
+  const scans = thin ? `the baseline week had only ${plural(baseline.scans, 'scan')}` : '';
+  const what = parts.length
+    ? `The baseline week and the latest month were not measured alike (${parts.join('; ')})${scans ? `, and ${scans}` : ''}`
+    : `${scans.charAt(0).toUpperCase()}${scans.slice(1)}`;
+  return `${what}, so the change is not like for like. Read it as a rough guide.`;
 }
 
 /* ─────────────────────────── dates ─────────────────────────── */
@@ -291,7 +333,7 @@ function summarize(scans: ProgressScan[]): Pick<ProgressPeriod, 'scans' | 'sov' 
 
 const EMPTY: Omit<Progress, 'state' | 'headline'> = {
   start: null, startDate: null, startSource: 'first_scan', firstScanDate: null, comparisonReadyAt: null, monthOneReadyAt: null,
-  baseline: null, periods: [], latest: null, direction: null, delta: null, detail: '', engineMoves: [], engineMovesLeftOut: [], totalScans: 0,
+  baseline: null, periods: [], latest: null, direction: null, delta: null, detail: '', engineMoves: [], engineMovesLeftOut: [], likeForLike: '', totalScans: 0,
 };
 
 /**
@@ -398,6 +440,7 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
     detail: `${latest.label} (${latest.dates}, ${scanWord(latest.scans)}) against the first 7 days (${baseline.dates}, ${scanWord(baseline.scans)}).`,
     engineMoves,
     engineMovesLeftOut,
+    likeForLike: likeForLikeLine(baseline, latest),
   };
 }
 

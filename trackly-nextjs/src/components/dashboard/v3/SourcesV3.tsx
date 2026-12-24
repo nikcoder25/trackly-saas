@@ -4,6 +4,7 @@
 // (the only client switcher). Changing the client drops every row, filter,
 // opened answer list and pending request of the previous one.
 
+import { initials } from '@/lib/initials';
 import * as React from 'react';
 import Link from 'next/link';
 import { useBrands } from '@/contexts/BrandContext';
@@ -92,7 +93,7 @@ function WarnIcon() {
 function ClientChip({ name }: { name: string }) {
   return (
     <span className="v3-src-client" data-testid="client-chip">
-      <span className="v3-src-client-i" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+      <span className="v3-src-client-i" aria-hidden="true">{initials(name)}</span>
       {name}
     </span>
   );

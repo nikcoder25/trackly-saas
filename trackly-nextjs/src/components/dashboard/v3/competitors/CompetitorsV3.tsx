@@ -6,6 +6,7 @@
 // other client is dropped, and the tab shows a skeleton until the selected
 // client's data lands, never the previous client's numbers.
 
+import { initials } from '@/lib/initials';
 import * as React from 'react';
 import Link from 'next/link';
 import { useBrands } from '@/contexts/BrandContext';
@@ -81,7 +82,7 @@ function ClientChip() {
   if (!name) return null;
   return (
     <span className="cv3-client" data-testid="client-chip">
-      <span className="cv3-client-tile" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+      <span className="cv3-client-tile" aria-hidden="true">{initials(name)}</span>
       <span className="cv3-client-name">{name}</span>
     </span>
   );

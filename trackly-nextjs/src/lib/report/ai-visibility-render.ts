@@ -307,7 +307,7 @@ function progressSection(d: ReportData): string {
     : thin;
   return section('progress', `${sh(PROGRESS_TITLE, p.detail)}
 <p class="pline" data-keep>${e(p.headline)}</p>
-<div class="prs">${bars}</div>
+${p.likeForLike ? `<p class="small" data-keep>${e(p.likeForLike)}</p>\n` : ''}<div class="prs">${bars}</div>
 <table class="ptab" data-split><thead><tr><th scope="col" class="l">Period</th><th scope="col" class="l" style="width:46mm">Dates</th><th scope="col" class="r" style="width:32mm">Named in answers</th><th scope="col" class="r" style="width:34mm">Change vs baseline</th><th scope="col" class="r" style="width:14mm">Scans</th></tr></thead><tbody>
 ${rows}</tbody></table>
 ${more}

@@ -143,9 +143,4 @@ export function untilLabel(ms: number | null, now = Date.now()): string {
   return `In about ${d} day${d === 1 ? '' : 's'}`;
 }
 
-export function initials(name: string | undefined | null): string {
-  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'BR';
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
-}
+export { initials } from '@/lib/initials';

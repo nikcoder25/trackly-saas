@@ -9,6 +9,8 @@
 // Nothing here starts an audit, a re-run or a delete without a confirm
 // dialog that states what it costs.
 
+import UnlinkedChecks from './UnlinkedChecks';
+import { initials } from '@/lib/initials';
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -107,7 +109,8 @@ function usePollWhile(active: boolean, reload: () => Promise<void>, ms = 5000) {
  * Page checks saved before checks were stored on the server live only in
  * this browser (one list for every account and client). They are shown,
  * never removed: under the client whose website domain they match (and no
- * other), or under "Not linked to a client".
+ * other). One that matches no client is listed only in the own websites
+ * view or when no client is picked (UnlinkedChecks), never on a client's page.
  */
 const LEGACY_KEY = 'livesov_geo_audits';
 interface LegacyCheck { url: string; score: number; date: string; result?: Record<string, unknown> }
@@ -150,7 +153,7 @@ function ClientChip() {
   if (!name) return null;
   return (
     <span className="av3-client" data-testid="client-chip">
-      <span className="av3-client-tile" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+      <span className="av3-client-tile" aria-hidden="true">{initials(name)}</span>
       <span className="av3-client-name">{name}</span>
     </span>
   );
@@ -299,7 +302,7 @@ function useAllAudits() {
 }
 
 function NoClient() {
-  return <div className="v3-card av3-empty"><p>Pick a client in the switcher at the top left to see its audits.</p></div>;
+  return <><div className="v3-card av3-empty"><p>Pick a client in the switcher at the top left to see its audits.</p></div><UnlinkedChecks /></>;
 }
 
 /* ─────────────────────────── Page check ─────────────────────────── */
@@ -344,7 +347,6 @@ export function PageCheckTab() {
   const quota = d?.quota;
   const none = !!quota && !quota.unlimited && quota.left <= 0;
   const own = [...(d?.audits ?? []), ...legacy.mine].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  const unlinked = [...(d?.unlinked ?? []), ...legacy.unlinked].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
   const run = async () => {
     const forId = brandId;
@@ -414,13 +416,6 @@ export function PageCheckTab() {
               : <PageRows rows={own} testid="page-past" />}
           </section>
 
-          {unlinked.length > 0 && (
-            <section className="av3-note v3-rise" aria-label="Not linked to a client" data-testid="unlinked">
-              <h2 className="av3-note-t">Not linked to a client</h2>
-              <p className="av3-note-p">Saved before checks were tied to a client, and the site matches no single client. Kept here, nothing removed.</p>
-              <PageRows rows={unlinked} testid="page-unlinked" />
-            </section>
-          )}
         </>
       )}
       {confirm && (
@@ -760,22 +755,6 @@ export function ListingsTab() {
             </ul>
           </section>
         </>
-      )}
-      {(nap.data?.unlinked?.length ?? 0) > 0 && (
-        <section className="av3-note v3-rise" aria-label="Not linked to a client" data-testid="unlinked">
-          <h2 className="av3-note-t">Not linked to a client</h2>
-          <p className="av3-note-p">Saved before checks were tied to a client, and the website matches no single client. Kept here, nothing removed.</p>
-          <ul className="av3-rows">
-            {sortNap(nap.data!.unlinked!).map(a => (
-              <li key={a.id} className="av3-row">
-                <span className="av3-row-date">{shortDate(napWhen(a))}</span>
-                <span className="av3-row-main">{a.label}</span>
-                <span className="av3-row-score">{a.score != null ? <><b>{a.score}</b> of 100</> : ''}</span>
-                <Link className="av3-lk" href={`/dashboard/nap-audits/${enc(a.id)}`}>View</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
       {action && (
         <Confirm busy={busy} onCancel={() => setAction(null)} onConfirm={act} danger={action.kind === 'delete'}

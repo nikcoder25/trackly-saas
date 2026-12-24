@@ -201,15 +201,16 @@ async function main() {
       expect((await prim.innerText()).trim() === 'Check this page', 'primary label');
       expect(/Uses 1 page check · (Unlimited on your plan|\d+ of \d+ left this month)/.test(await page.locator('[data-testid="cost"]').innerText()), 'cost line');
     });
-    await check(`[${w}] Page check past checks for this client only, unlinked note keeps livesov.com`, async () => {
+    await check(`[${w}] Page check past checks for this client only, no unlinked block`, async () => {
       const rows = page.locator('[data-testid="page-past"] .av3-row');
       expect(await rows.count() === 2, `rows ${await rows.count()}`);
       const dates = (await page.locator('[data-testid="page-past"] .av3-row-date').allInnerTexts()).map(s => s.trim());
       expect(dates.every(d => DATE.test(d)), `dates ${dates}`);
       const past = await page.locator('[data-testid="page-past"]').innerText();
       expect(!/aspenplumbing|livesov/.test(past), 'other client or unlinked row in own list');
-      const note = await page.locator('[data-testid="unlinked"]').innerText();
-      expect(/Not linked to a client/.test(note) && /livesov\.com/.test(note) && !/aspenplumbing/.test(note), `note ${note}`);
+      // One client rule: a check that matches no client is not on a client's page.
+      expect(await page.locator('[data-testid="unlinked"]').count() === 0, 'unlinked block on a client page');
+      expect(!/livesov\.com/.test(await page.locator('.v3-main').innerText()), 'livesov.com on a client page');
       const hp = await page.locator('[data-testid="health-page"]').innerText();
       expect(/72/.test(hp) && /What to fix/.test(hp), `health ${hp}`);
     });
@@ -335,9 +336,8 @@ async function main() {
       await confirmFlow(page, 'nap-delete', async () => { await more.click(); await page.locator('[role="menuitem"]', { hasText: 'Delete' }).click(); }, true);
       const last = guard.sent[guard.sent.length - 1];
       expect(last.method === 'DELETE' && last.url.startsWith(`/api/nap-audits/${NAP_A}?brandId=${A}`), `write ${JSON.stringify(last)}`);
-      const note = await page.locator('[data-testid="unlinked"]').innerText();
-      expect(/Old listings check/.test(note), `unlinked ${note}`);
-      expect(await page.locator('[data-testid="unlinked"] .av3-more-btn').count() === 0, 'actions on an unlinked check');
+      expect(await page.locator('[data-testid="unlinked"]').count() === 0, 'unlinked block on a client page');
+      expect(!/Old listings check/.test(await page.locator('.v3-main').innerText()), 'an unlinked listings check on a client page');
     });
     await check(`[${w}] listings detail opens for its client without overflow`, async () => {
       await page.goto(`${BASE}/dashboard/nap-audits/${NAP_A}?brand=${A}`, { waitUntil: 'domcontentloaded' });

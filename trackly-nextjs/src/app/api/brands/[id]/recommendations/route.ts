@@ -5,6 +5,7 @@ import { getPlanLimits, getEffectivePlan } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 import { gatherAnalytics, generateRecommendations, trackedSet } from '@/lib/recommendations-engine';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
+import { withDisplayTitles, type RecRow, type ScanLike } from '@/lib/fix-list/fix-steps';
 
 const VALID_STATUSES = ['open', 'in_progress', 'done', 'ignored'] as const;
 const VALID_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
@@ -84,7 +85,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       ? result.rows.filter((row: { type?: string; prompt?: string | null }) =>
           row.type !== 'platform_gap' || trackedPlatforms.has(String(row.prompt || '').toLowerCase()))
       : result.rows;
-    return Response.json({ recommendations });
+    // The client words for each fix, from the one shared builder.
+    const b = access.brand as { id: string; name?: string; website?: string | null; runs?: unknown };
+    const titled = withDisplayTitles(recommendations as RecRow[], {
+      brandId: b.id, brandName: String(b.name || ''), website: b.website || null,
+      scans: (Array.isArray(b.runs) ? b.runs : []) as ScanLike[],
+    });
+    return Response.json({ recommendations: titled });
   } catch (err) {
     // Backstop: log the real error so future schema drifts (or any
     // other unexpected throw) are visible in Sentry/server logs

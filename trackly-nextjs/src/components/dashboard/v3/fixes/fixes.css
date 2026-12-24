@@ -11,7 +11,7 @@
 }
 .v3 .fx-client-tile {
   width: 22px; height: 22px; border-radius: 999px; flex: none; display: grid; place-items: center;
-  background: var(--v3-accent-50); color: var(--v3-accent); font-size: 11px; font-weight: 700;
+  background: var(--v3-accent-50); color: var(--v3-accent); font-size: 10px; font-weight: 700;
 }
 .v3 .fx-lede { flex-basis: 100%; margin: 0; color: var(--v3-text-2); font-size: 14.5px; }
 .v3 .fx-dim { color: var(--v3-text-3); font-size: 13px; }

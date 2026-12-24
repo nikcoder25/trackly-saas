@@ -16,7 +16,7 @@
 }
 .v3 .av3-client-tile {
   width: 22px; height: 22px; border-radius: 999px; background: var(--v3-accent); color: #fff;
-  display: inline-grid; place-items: center; font: 700 12px/1 var(--v3-sans); flex: none;
+  display: inline-grid; place-items: center; font: 700 10px/1 var(--v3-sans); flex: none;
 }
 .v3 .av3-client-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -149,6 +149,8 @@
   .v3 .av3-stats { flex-basis: 100%; }
 }
 @media (max-width: 760px) {
+  /* Room under the last row, so its ... menu opens clear of the phone tab bar. */
+  .v3 .av3-page { padding-bottom: 112px; }
   .v3 .av3-title { font-size: 26px; }
   .v3 .av3-city { padding: 28px 18px; }
   .v3 .av3-score { padding: 20px; }
