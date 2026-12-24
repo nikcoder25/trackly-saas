@@ -241,7 +241,7 @@ async function main() {
 
     /* ── switcher swaps every number ── */
     await check(`[${w}] switching the client in the sidebar swaps every number`, async () => {
-      await page.goto(`${BASE}/dashboard/audits?brand=${A}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE}/dashboard/audits/page?brand=${A}`, { waitUntil: 'domcontentloaded' });
       await ready(page, 'page', A);
       calls.length = 0;
       await page.locator('.v3-brand-btn:visible').first().click();

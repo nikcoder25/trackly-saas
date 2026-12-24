@@ -42,7 +42,7 @@ const PAGES = [
   ['/dashboard', 'overview'], ['/dashboard/rank-tracking', 'rank'], ['/dashboard/prompts', 'prompts'], ['/dashboard/mentions', 'answers'],
   ['/dashboard/proof', 'proof'], ['/dashboard/fanout', 'hidden'], ['/dashboard/competitors', 'rivals'], ['/dashboard/competitors/trend', 'rivals-trend'],
   ['/dashboard/competitors/engines', 'rivals-engines'], ['/dashboard/citations', 'sources'], ['/dashboard/recommendations', 'fixes'],
-  ['/dashboard/accuracy', 'facts'], ['/dashboard/reports', 'reports'], ['/dashboard/audits', 'audits'], ['/dashboard/audits/city', 'audits-city'],
+  ['/dashboard/accuracy', 'facts'], ['/dashboard/reports', 'reports'], ['/dashboard/audits', 'audits'], ['/dashboard/audits/page', 'audits-page'], ['/dashboard/audits/city', 'audits-city'],
   ['/dashboard/audits/listings', 'audits-listings'],
 ];
 /** Words on a control that changes something or spends credits. None may show for a client login. */
@@ -256,7 +256,7 @@ async function run(browser, vp, db) {
       expect(inputs.every(c => /search|filter|find|sort|show|range|days|engine|view|scan|prompt|result|period|compare|city|group|tag/i.test(c.text) || c.text === ''), `only filters as inputs: ${inputs.map(i => i.text).join(' | ')}`);
       const copy = norm(await main.innerText());
       expect(!/your client\b|add your logo|ready to send|\u2014/i.test(copy), `agency wording or an em dash shown: ${(copy.match(/.{0,30}(your client\b|add your logo|ready to send|\u2014).{0,30}/i) || [''])[0]}`);
-      const dead = controls.filter(c => c.tag === 'A' && c.href.startsWith('/dashboard') && !/^\/dashboard(\/(rank-tracking(\/overview)?|prompts|mentions|proof|fanout|competitors(\/(trend|engines))?|citations|recommendations|accuracy|reports|audits(\/(page|city|listings)(\/[^/?]+)?)?|(geo|nap)-audits\/[^/?]+))?([?#].*)?$/.test(c.href));
+      const dead = controls.filter(c => c.tag === 'A' && c.href.startsWith('/dashboard') && !/^\/dashboard(\/(rank-tracking(\/overview)?|prompts|mentions|proof|fanout|competitors(\/(trend|engines))?|citations|recommendations|accuracy|reports|audits(\/(page|city|listings)(\/[^/?]+)?|\/site\/[^/?]+(\/[^/?]+)?)?|(geo|nap)-audits\/[^/?]+))?([?#].*)?$/.test(c.href));
       expect(dead.length === 0, `links to pages a client cannot open: ${dead.map(d => d.href).slice(0, 5).join(' | ')}`);
       expect(refused.length === 0, `refused calls: ${refused.slice(0, 5).join(' | ')}`);
       await noOverflow(client);

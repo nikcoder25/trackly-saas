@@ -210,7 +210,7 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
       expect((await page.locator('[data-testid="progress"] h2').innerText()).trim() === 'Progress since you started', 'card title');
       expect((await page.locator('[data-testid="progress-line"]').innerText()).trim() === rep.progress.headline, `line vs ${rep.progress.headline}`);
       expect((await page.locator('[data-testid="progress"]').getAttribute('data-state')) === rep.progress.state, 'state');
-      expect(/ of 7 sections$/.test((await page.locator('[data-testid="preview-count"]').innerText()).trim()), 'not counted in N of 7');
+      expect(/ of 8 sections$/.test((await page.locator('[data-testid="preview-count"]').innerText()).trim()), 'not counted in N of 8');
     });
 
     await check(`${tag} "Progress since the start" is on by default and its toggle reaches the download`, async () => {
