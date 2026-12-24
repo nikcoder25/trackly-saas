@@ -18,11 +18,11 @@
  */
 import { logger } from '@/lib/logger';
 import { safeFetch } from '@/lib/safe-fetch';
-import { runChecks, type AuditContext, type CwvResult, type SiteData } from './checks';
+import { pageKinds, runChecks, type AuditContext, type CwvResult, type SiteData } from './checks';
 import { fixFirst, pageIssueCounts, summarize } from './score';
 import { checkImages, checkOutbound, crawlStep, pagesKnown, startCrawl, type CrawlDeps, type CrawlState, type Fetcher, type ImageInfo, type PageResult } from './crawler';
 import { CWV_NO_KEY, measureCwv, pageSpeedEnabled } from './cwv';
-import { SITE_AUDIT_MAX_IMAGES, SITE_AUDIT_MAX_OUTBOUND, SITE_AUDIT_PAGE_CAP, SITE_AUDIT_UA } from './constants';
+import { SITE_AUDIT_MAX_IMAGES, SITE_AUDIT_MAX_OUTBOUND, SITE_AUDIT_PAGE_CAP, SITE_AUDIT_RULES, SITE_AUDIT_UA } from './constants';
 import {
   claimSiteAudit, countPages, failSiteAudit, finishSiteAudit, heartbeat, loadContext, loadPageFacts, pauseSiteAudit,
   rawAudit, saveProgress, savePage, targetOf, type StoredSummary,
@@ -41,7 +41,7 @@ const liveFetcher: Fetcher = async (url, o) => {
     maxBytes: o.maxBytes,
     followRedirects: !!o.follow,
     maxRedirects: 5,
-    headers: { 'User-Agent': SITE_AUDIT_UA, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' },
+    headers: { 'User-Agent': o.ua || SITE_AUDIT_UA, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' },
   });
 };
 
@@ -81,13 +81,14 @@ async function analyseAndFinish(id: string, state: CrawlState, extra: { outbound
   const checks = runChecks(data);
   const summary: StoredSummary = {
     ...summarize(checks),
+    rules: SITE_AUDIT_RULES,
     checks,
     fixFirst: fixFirst(checks).map(c => c.id),
     pagesRead: pages.length,
     pageCap: SITE_AUDIT_PAGE_CAP,
     sitemapPages: state.sitemap.count,
   };
-  await finishSiteAudit(id, { status: state.stop ? 'partial' : 'done', reason: state.stop, summary, pageCounts: pageIssueCounts(checks) });
+  await finishSiteAudit(id, { status: state.stop ? 'partial' : 'done', reason: state.stop, summary, pageCounts: pageIssueCounts(checks), kinds: pageKinds(data) });
 }
 
 /**
@@ -103,10 +104,10 @@ export async function closeWithWhatItHas(id: string, why: string): Promise<void>
       await analyseAndFinish(id, audit.state, { outbound: null, images: null, cwv: null, cwvNote: 'Not measured: the audit stopped early.', stop: `${why} ${n} ${n === 1 ? 'page was' : 'pages were'} checked before that.` });
       return;
     }
-    await failSiteAudit(id, why);
+    await failSiteAudit(id, why, 'stopped');
   } catch (e) {
     logger.error('site_audit.close_failed', { id, err: (e as Error).message });
-    try { await failSiteAudit(id, why); } catch { /* the sweeper tries again */ }
+    try { await failSiteAudit(id, why, 'stopped'); } catch { /* the sweeper tries again */ }
   }
 }
 
@@ -116,7 +117,7 @@ export async function processSiteAudit(id: string, opts: ProcessOptions = {}): P
   try { claimed = await claimSiteAudit(id); } catch (e) { logger.error('site_audit.claim_failed', { id, err: (e as Error).message }); return 'skipped'; }
   if (!claimed) return 'skipped';
 
-  if (!opts.deps && crawlGuardOn()) { await failSiteAudit(id, CRAWL_GUARD_REASON); return 'finished'; }
+  if (!opts.deps && crawlGuardOn()) { await failSiteAudit(id, CRAWL_GUARD_REASON, 'guard'); return 'finished'; }
   const deps = opts.deps ?? liveDeps();
   const deadline = deps.now() + (opts.budgetMs ?? 240_000);
   const beat = setInterval(() => { heartbeat(id).catch(() => {}); }, 30_000);
@@ -124,6 +125,8 @@ export async function processSiteAudit(id: string, opts: ProcessOptions = {}): P
 
   try {
     let state = claimed.state;
+    // Keep the checker name the site answered to for the whole audit.
+    if (state?.ua) deps.ua = state.ua;
     let stored = claimed.pagesDone;
     const sink = async (p: PageResult) => {
       await savePage(id, p.facts, p.report);
@@ -133,7 +136,7 @@ export async function processSiteAudit(id: string, opts: ProcessOptions = {}): P
 
     if (!state) {
       const start = await startCrawl(claimed.domain, deps);
-      if (!start.ok) { await failSiteAudit(id, start.reason); return 'finished'; }
+      if (!start.ok) { await failSiteAudit(id, start.reason, start.cause); return 'finished'; }
       state = start.state;
       await savePage(id, start.home.facts, start.home.report);
       stored = 1;

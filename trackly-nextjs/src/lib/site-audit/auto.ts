@@ -6,6 +6,9 @@
  *   3. An own website is added                        -> audit queued at once
  *   4. A site that has never had an audit             -> one first audit (cron)
  *   5. SITE_AUDIT_RECHECK_DAYS after the last audit   -> one re-check (cron)
+ *   6. An audit failed for a cause that can pass      -> tried again by itself after
+ *      (no answer, time-out, a passing error)            10 minutes, 1 hour and 6 hours,
+ *                                                       each as a new audit (cron)
  *
  * The cron tick works on ONE audit at a time, so a long list of sites is
  * spread out and the server is never loaded. Nothing here spends credits or
@@ -15,7 +18,7 @@
 import { after } from 'next/server';
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { SITE_AUDIT_RECHECK_DAYS } from './constants';
+import { SITE_AUDIT_RECHECK_DAYS, SITE_AUDIT_RETRY_WAITS_MIN } from './constants';
 import { rawAudit } from './store';
 import { acquireCronLock } from '@/lib/cron-lock';
 import { closeWithWhatItHas, crawlGuardOn, processSiteAudit, runSiteAuditToEnd, type ProcessOptions, type ProcessResult } from './run';
@@ -74,7 +77,7 @@ export function kickSiteAudit(id: string | null): void {
  * `ahead` counts the audits that run before it (the one running now, the
  * ones waiting, and sites that never had an audit and come first).
  */
-export interface AuditLine { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean }
+export interface AuditLine { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean; /** After a failed audit: when the next automatic try is due, and how many are left. */ retry?: RetryPlan }
 
 export async function auditLine(t: AuditTarget): Promise<AuditLine> {
   await ensureSiteAuditSchema();
@@ -99,7 +102,7 @@ export async function auditLine(t: AuditTarget): Promise<AuditLine> {
   if (!live.rows.length) return { auto: 'no_plan', ahead: null, queued: false };
   if (!t.domain.includes('.')) return { auto: 'on', ahead: null, queued: false };
   const had = await pool.query(`SELECT 1 FROM site_audits WHERE ${t.brandId ? 'brand_id' : 'site_id'} = $1 LIMIT 1`, [t.brandId ?? t.siteId]);
-  if (had.rows.length) return { auto: 'on', ahead: null, queued: false };
+  if (had.rows.length) return { auto: 'on', ahead: null, queued: false, retry: retryPlan(await failuresInARow(t)) };
   // Never audited: everything waiting, plus the never-audited sites that come first (clients by age, then own websites by name).
   const queued = Number((await pool.query(`SELECT COUNT(*)::int AS n FROM site_audits WHERE status = 'queued'`)).rows[0].n);
   const NEVER = `NOT EXISTS (SELECT 1 FROM site_audits a WHERE a.brand_id = b.id)`;
@@ -198,6 +201,74 @@ export async function nextDueTarget(onlyAccount?: string): Promise<{ target: Aud
   return null;
 }
 
+/**
+ * Causes that a later try can cure: the site did not answer, answered too
+ * late, or sent a passing error. A wrong address, a site that moved, a
+ * robots.txt that says no and a plain refusal (403) are not tried again by
+ * themselves: asking again would not change the answer, and a site that
+ * refuses a bot must not be asked over and over.
+ */
+const RETRYABLE = /^(network|timeout|dns|tls|http:(429|5\d\d)|challenge|stopped|unknown)/;
+/** A failure from before the cause was kept (null) counts as one a retry can cure. */
+export const retryableCause = (cause: string | null | undefined) => cause == null || RETRYABLE.test(cause);
+
+export interface RetryPlan { tries: number; left: number; nextAt: string | null }
+
+/**
+ * Where a site stands after a failed audit. `failures` are its failed audits
+ * in a row, the newest first (cause and end time). Returns the time of the
+ * next automatic try, or nextAt null when there is none (tries used up, or a
+ * cause a retry cannot cure). Pure.
+ */
+export function retryPlan(failures: { cause: string | null; finishedAt: string | Date | null }[]): RetryPlan {
+  const max = SITE_AUDIT_RETRY_WAITS_MIN.length;
+  const tries = failures.length;
+  const none: RetryPlan = { tries, left: 0, nextAt: null };
+  if (!tries || tries > max) return none;
+  const last = failures[0];
+  if (!retryableCause(last.cause) || !last.finishedAt) return none;
+  const at = new Date(last.finishedAt).getTime() + SITE_AUDIT_RETRY_WAITS_MIN[tries - 1] * 60_000;
+  return { tries, left: max - tries + 1, nextAt: new Date(at).toISOString() };
+}
+
+/** The failed audits a site has in a row, newest first (none when its latest audit did not fail). */
+export async function failuresInARow(t: Pick<AuditTarget, 'brandId' | 'siteId'>): Promise<{ cause: string | null; finishedAt: string | null }[]> {
+  await ensureSiteAuditSchema();
+  const r = await pool.query<{ status: string; cause: string | null; finished_at: Date | null }>(
+    `SELECT status, cause, finished_at FROM site_audits WHERE ${t.brandId ? 'brand_id' : 'site_id'} = $1 ORDER BY created_at DESC LIMIT 8`, [t.brandId ?? t.siteId]);
+  const out: { cause: string | null; finishedAt: string | null }[] = [];
+  for (const x of r.rows) {
+    if (x.status !== 'failed') break;
+    out.push({ cause: x.cause, finishedAt: x.finished_at ? new Date(x.finished_at).toISOString() : null });
+  }
+  return out;
+}
+
+/**
+ * The next site whose failed audit is due another try, or null. Each try is
+ * a new audit, so the failed ones stay in Past audits as they were.
+ */
+export async function nextRetryTarget(onlyAccount?: string): Promise<AuditTarget | null> {
+  await ensureSiteAuditSchema();
+  // The latest audit of each site, when it failed in the last two days.
+  const r = await pool.query<{ user_id: string; brand_id: string | null; site_id: string | null; domain: string }>(
+    `SELECT DISTINCT ON (COALESCE(brand_id, ''), COALESCE(site_id, '')) user_id, brand_id, site_id, domain, status, finished_at
+       FROM site_audits WHERE created_at > NOW() - INTERVAL '2 days' AND ($1::text IS NULL OR user_id = $1)
+      ORDER BY COALESCE(brand_id, ''), COALESCE(site_id, ''), created_at DESC`, [onlyAccount ?? null]);
+  const failed = (r.rows as (typeof r.rows[number] & { status: string; finished_at: Date | null })[])
+    .filter(x => x.status === 'failed').sort((a, b) => +new Date(a.finished_at || 0) - +new Date(b.finished_at || 0));
+  for (const x of failed) {
+    const plan = retryPlan(await failuresInARow({ brandId: x.brand_id, siteId: x.site_id }));
+    if (!plan.nextAt || new Date(plan.nextAt).getTime() > Date.now()) continue;
+    const live = await pool.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${LIVE_ACCOUNT}`, [x.user_id]);
+    if (!live.rows.length) continue;
+    const t = x.brand_id ? await brandTarget(x.user_id, x.brand_id) : x.site_id ? await siteTarget(x.user_id, x.site_id) : null;
+    // Same website as the one that failed: a changed address already got its own new audit.
+    if (t && t.domain.includes('.') && sameWebsite(t.domain, x.domain)) return t;
+  }
+  return null;
+}
+
 /** Stuck-job sweeper: an audit never stays on "running". Returns how many were closed. */
 export async function sweepSiteAudits(): Promise<{ closed: number; resumable: string[] }> {
   const { resume, close } = await findStalled();
@@ -231,7 +302,9 @@ export async function siteAuditTick(opts: ProcessOptions = {}, account?: string)
   }
   let id = resumable[0] ?? await nextQueued(account);
   if (!id) {
-    const due = autoAuditsOn() ? await nextDueTarget(account) : null;
+    // A failed audit that is due another try comes before first audits and monthly re-checks.
+    const again = autoAuditsOn() ? await nextRetryTarget(account) : null;
+    const due = again ? { target: again, startedBy: 'auto_retry' as StartedBy } : autoAuditsOn() ? await nextDueTarget(account) : null;
     if (due) {
       try { id = (await enqueueSiteAudit(due.target, due.startedBy)).audit.id; out.queued = id; }
       catch (e) { logger.warn('site_audit.due_queue_failed', { err: (e as Error).message }); }

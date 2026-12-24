@@ -55,6 +55,11 @@ async function runOne(fixed: boolean): Promise<string> {
     // Name the rows after the client's own domain (the audit read 127.0.0.1 only).
     await pool.query(`UPDATE site_audits SET domain = 'coolbreezehvac.com', summary = replace(summary::text, $2, $3)::jsonb WHERE id = $1`, [audit.id, site.origin, SITE]);
     await pool.query(`UPDATE site_audit_pages SET url = replace(url, $2, $3), report = replace(report::text, $2, $3)::jsonb WHERE audit_id = $1`, [audit.id, site.origin, SITE]);
+    // The first audit stands for one stored before pages had a class and audits a rules version.
+    if (!fixed) {
+      await pool.query(`UPDATE site_audits SET summary = summary - 'rules' WHERE id = $1`, [audit.id]);
+      await pool.query(`UPDATE site_audit_pages SET kind = NULL WHERE audit_id = $1`, [audit.id]);
+    }
     return audit.id;
   } finally { await site.close(); }
 }

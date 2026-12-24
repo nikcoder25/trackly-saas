@@ -85,7 +85,13 @@ describe.skipIf(!DB)('site audit jobs (database)', () => {
     expect(a.summary!.checks.find(c => c.id === 'service_city')!.status).toBe('pass');
     const pages = await store.auditPages(id);
     expect(pages.length).toBe(4);
-    expect(pages[pages.length - 1]).toMatchObject({ url: `${s.origin}/gone`, status: 404, score: null });   // pages that did not load come last
+    // Worst pages first: most errors, then most warnings.
+    expect(pages.map(p => p.errors)).toEqual([...pages.map(p => p.errors)].sort((x, y) => y - x));
+    expect(pages.find(p => p.url === `${s.origin}/gone`)).toMatchObject({ status: 404, score: null });
+    // Each page of a new audit has its class, and the audit says which rules it used.
+    expect(pages.find(p => p.url === `${s.origin}/`)!.kind).toBe('home');
+    expect(pages.every(p => p.kind)).toBe(true);
+    expect(a.summary!.rules).toBe(2);
     const about = pages.find(p => p.url.endsWith('/about'))!;
     expect(about.errors).toBeGreaterThan(0);
     const report = (await store.auditPage(id, about.id))!;
@@ -101,10 +107,10 @@ describe.skipIf(!DB)('site audit jobs (database)', () => {
     const elsewhere = await site({ '/': page() });
     const moved = await site({ '/': (_q, res) => { res.writeHead(301, { location: `${elsewhere.origin}/` }); res.end(); } });
     const cases: [string, RegExp][] = [
-      [down.origin, /^We could not reach .* The site may be down\.$/],
-      ['http://127.0.0.1:1', /^We could not reach /],
+      [down.origin, /refused the connection\. The web server may be down/],
+      ['http://127.0.0.1:1', /^We could not connect to 127\.0\.0\.1:1|refused the connection/],
       [slow.origin, /took longer than \d+ seconds to answer/],
-      [blocks.origin, /blocked our checker \(HTTP 403\)/],
+      [blocks.origin, /refused our checker \(HTTP 403\)/],
       [moved.origin, /sends visitors to 127\.0\.0\.1:\d+\./],
     ];
     for (const [origin, reason] of cases) {
@@ -278,6 +284,108 @@ describe.skipIf(!DB)('site audit jobs (database)', () => {
     expect(await count(b)).toBe(1);
     expect((await pool.query(`SELECT status, started_by FROM site_audits WHERE brand_id = $1`, [b])).rows[0]).toEqual({ status: 'queued', started_by: 'auto_new' });
     await pool.query(`UPDATE site_audits SET status = 'failed', reason = 'test over', finished_at = NOW() WHERE brand_id = $1`, [b]);
+  });
+
+  it('a failed audit keeps its raw cause and is tried again by itself, with a growing wait, as a new audit', async () => {
+    await pool.query(`UPDATE site_audits SET status = 'failed', reason = 'test over', cause = 'guard', finished_at = NOW() WHERE user_id = $1 AND status IN ('queued','running')`, [OWNER]);
+    // Every other test audit of this account is older than the retry window, so only this site is looked at.
+    await pool.query(`UPDATE site_audits SET created_at = NOW() - INTERVAL '5 days' WHERE user_id = $1`, [OWNER]);
+    let up = false;
+    const s = await site({}, (req, res) => {
+      if (!up) return void req.socket.destroy();                       // hangs up on every name, like a firewall
+      if (/\.(txt|xml)$/.test(req.url!)) { res.writeHead(404); return void res.end(); }
+      res.writeHead(200, { 'content-type': 'text/html' }); res.end(page());
+    });
+    const first = await queue(s.origin, 'auto_new');
+    // The brand's saved website is the fixture address, so the retry audits the same site.
+    expect(await run.processSiteAudit(first.id, opts())).toBe('finished');
+    const failed = await row(first.id);
+    expect(failed).toMatchObject({ status: 'failed', pages_done: 0 });
+    expect(failed.cause).toMatch(/^network:/);
+    expect(failed.reason).toContain('closed the connection without answering our checker');
+    expect(failed.reason).not.toContain('may be down');
+    const audits = async () => (await pool.query(`SELECT id, status, started_by, cause FROM site_audits WHERE brand_id = $1 ORDER BY created_at`, [first.brandId])).rows;
+
+    // Not yet: the first wait is 10 minutes.
+    expect(await auto.nextRetryTarget(OWNER)).toBeNull();
+    expect((await auto.auditLine(first.target)).retry).toMatchObject({ tries: 1, left: 3 });
+    const t0 = await auto.siteAuditTick(opts(), OWNER);
+    expect((await audits()).length).toBe(1);
+    expect(t0.queued === null || !(await audits()).some(a => a.id === t0.queued)).toBe(true);
+
+    // 11 minutes later the tick tries again: a new audit, the failed one is kept as it was.
+    const age = (min: number) => pool.query(`UPDATE site_audits SET finished_at = NOW() - make_interval(mins => $2), created_at = created_at - make_interval(mins => $2) WHERE brand_id = $1`, [first.brandId, min]);
+    await age(11);
+    const t1 = await auto.siteAuditTick(opts(), OWNER);
+    expect(t1.result).toBe('finished');
+    let all = await audits();
+    expect(all.map(a => [a.status, a.started_by])).toEqual([['failed', 'auto_new'], ['failed', 'auto_retry']]);
+    expect(all[0].id).toBe(first.id);
+    // The second wait is an hour: 11 minutes is not enough.
+    await age(11);
+    expect(await auto.nextRetryTarget(OWNER)).toBeNull();
+    await age(60);
+    await auto.siteAuditTick(opts(), OWNER);
+    await age(361);
+    await auto.siteAuditTick(opts(), OWNER);
+    all = await audits();
+    expect(all.map(a => a.started_by)).toEqual(['auto_new', 'auto_retry', 'auto_retry', 'auto_retry']);
+    // 1 audit and 3 retries: after that it waits for the monthly re-check.
+    await age(2000);
+    expect(await auto.nextRetryTarget(OWNER)).toBeNull();
+    expect((await auto.auditLine(first.target)).retry).toMatchObject({ tries: 4, nextAt: null });
+
+    // A site that comes back is audited on the next try.
+    up = true;
+    const back = await queue(s.origin, 'auto_new');
+    up = false;
+    expect(await run.processSiteAudit(back.id, opts())).toBe('finished');
+    up = true;
+    await pool.query(`UPDATE site_audits SET finished_at = NOW() - INTERVAL '11 minutes' WHERE brand_id = $1`, [back.brandId]);
+    const t2 = await auto.siteAuditTick(opts(), OWNER);
+    expect(t2.result).toBe('finished');
+    const ok = (await pool.query(`SELECT status, started_by, cause FROM site_audits WHERE brand_id = $1 ORDER BY created_at`, [back.brandId])).rows;
+    expect(ok.map(a => [a.status, a.started_by])).toEqual([['failed', 'auto_new'], ['done', 'auto_retry']]);
+    expect(ok[1].cause).toBeNull();
+  });
+
+  it('a site that refuses the checker (403) is not asked again by itself', async () => {
+    await pool.query(`UPDATE site_audits SET created_at = NOW() - INTERVAL '5 days' WHERE user_id = $1`, [OWNER]);
+    const s = await site({ '/': 403 });
+    const a = await queue(s.origin, 'auto_new');
+    expect(await run.processSiteAudit(a.id, opts())).toBe('finished');
+    expect(await row(a.id)).toMatchObject({ status: 'failed', cause: 'http:403' });
+    await pool.query(`UPDATE site_audits SET finished_at = NOW() - INTERVAL '3 hours' WHERE id = $1`, [a.id]);
+    expect(await auto.nextRetryTarget(OWNER)).toBeNull();
+    expect(s.hits.filter(h => h === 'GET /').length).toBe(1);
+  });
+
+  it('F5: an audit stored before the rule change is served exactly as it was stored', async () => {
+    const brandId = await brand('old-rules.test');
+    const t = (await store.brandTarget(OWNER, brandId))!;
+    const id = (await pool.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+    // A stored audit in the old shape: no rules version, no page classes, a blog post counted as a service page.
+    const oldCheck = { id: 'service_city', group: 'onpage', label: 'Service plus city in the title and H1', weight: 3, status: 'error', summary: '80 of 106 service pages do not name a city in the title and the H1.', why: 'w', fix: 'f', pages: [{ url: 'https://old-rules.test/why-retro-installs/', note: 'No city in the title or the H1' }] };
+    const summary = { score: 63, counts: { errors: 5, warnings: 12, passed: 17, notMeasured: 3 }, subScores: [], groups: [], checks: [oldCheck], fixFirst: ['service_city'], pagesRead: 2, pageCap: 200, sitemapPages: 2 };
+    await pool.query(`INSERT INTO site_audits (id, user_id, brand_id, domain, status, started_by, phase, score, summary, pages_done, pages_total, started_at, finished_at) VALUES ($1, $2, $3, 'old-rules.test', 'done', 'auto_first', 'finished', 63, $4::jsonb, 2, 2, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day')`, [id, OWNER, brandId, JSON.stringify(summary)]);
+    const oldFacts = { url: 'https://old-rules.test/why-retro-installs/', status: 200, firstAnswerAt: 1898 };
+    await pool.query(`INSERT INTO site_audit_pages (audit_id, url, status, score, title, errors, warnings, facts) VALUES ($1, 'https://old-rules.test/why-retro-installs/', 200, 71, 'Why retro installs', 2, 1, $2::jsonb), ($1, 'https://old-rules.test/privacy-policy/', 200, 40, 'Privacy', 0, 0, '{}'::jsonb)`, [id, JSON.stringify(oldFacts)]);
+    const before = (await pool.query(`SELECT score, summary::text AS summary, status, reason, cause FROM site_audits WHERE id = $1`, [id])).rows[0];
+    const pagesBefore = (await pool.query(`SELECT url, score, errors, warnings, kind, facts::text AS facts FROM site_audit_pages WHERE audit_id = $1 ORDER BY url`, [id])).rows;
+
+    // Everything the app does on a deploy and on a page view: set up the tables, read the audit, read its pages, read the line.
+    await store.ensureSiteAuditSchema();
+    const a = (await store.getAudit(t, id))!;
+    const pages = await store.auditPages(id);
+    await store.auditHistory(t);
+    await auto.auditLine(t);
+    expect(a.score).toBe(63);
+    expect(a.summary!.checks).toEqual([oldCheck]);
+    expect(a.summary!.rules).toBeUndefined();                    // the screen then says it used the earlier rules
+    expect(pages.map(p => [new URL(p.url).pathname, p.score, p.errors, p.kind])).toEqual([['/why-retro-installs/', 71, 2, null], ['/privacy-policy/', 40, 0, null]]);
+    // Not one stored value changed.
+    expect((await pool.query(`SELECT score, summary::text AS summary, status, reason, cause FROM site_audits WHERE id = $1`, [id])).rows[0]).toEqual(before);
+    expect((await pool.query(`SELECT url, score, errors, warnings, kind, facts::text AS facts FROM site_audit_pages WHERE audit_id = $1 ORDER BY url`, [id])).rows).toEqual(pagesBefore);
   });
 
   it('a client with a site audit: Reports offers "Site health" and the PDF prints the real score and top fixes', async () => {

@@ -8,6 +8,7 @@
  * address to compare with): it never invents a result.
  */
 import { AI_CRAWLERS, LIMITS, SITE_AUDIT_PAGE_CAP } from './constants';
+import { classifyPage, type PageKind } from './classify';
 import { parseRobotsFile, rulesFor, robotsAllow } from './robots';
 import { digitsOf, pageKey, type PageFacts } from './html';
 import type { CrawlState, ImageInfo } from './crawler';
@@ -43,7 +44,7 @@ export const CHECKS: Def[] = [
   { id: 'h1', group: 'onpage', weight: 2, label: 'One H1 per page, and it matches the topic', why: 'The H1 is the headline. It tells readers and Google what the page is about.', fix: 'Give every page exactly one H1 that says the same thing as its title.', done: 'Fixed the main headings (H1).' },
   { id: 'thin', group: 'onpage', weight: 2, label: 'Thin pages with very little text', why: 'A page with little text gives Google and AI nothing to rank or quote.', fix: `Add useful text to these pages (at least ${LIMITS.thinWords} words), or merge them into a fuller page.`, done: 'Added content to the thin pages.' },
   { id: 'duplicate', group: 'onpage', weight: 2, label: 'Duplicate pages', why: 'Two pages with the same text compete with each other and both rank worse.', fix: 'Keep one of the pages and redirect the others to it, or rewrite them so each is different.', done: 'Removed the duplicate pages.' },
-  { id: 'service_city', group: 'onpage', weight: 3, label: 'Service plus city in title and H1 on service pages', why: 'People search for a service in a place. A page that names both is the one that ranks.', fix: 'Add the city to the title and H1 of each service page, for example "Furnace repair in Billings".', done: 'Added the city to the service page titles and headings.' },
+  { id: 'service_city', group: 'onpage', weight: 3, label: 'Service plus city in title and H1 on service and location pages', why: 'People search for a service in a place. A page that names both is the one that ranks.', fix: 'Add the city to the title and H1 of each service and location page, for example "Furnace repair in Billings".', done: 'Added the city to the service page titles and headings.' },
 
   { id: 'broken_internal', group: 'links', weight: 3, label: 'Broken internal links', why: 'A link to a dead page is a dead end for visitors and for Google.', fix: 'Change each broken link to a live page, or remove it.', done: 'Fixed the broken links inside the site.' },
   { id: 'broken_outbound', group: 'links', weight: 1, label: 'Broken outbound links', why: 'Links to pages that no longer exist make the site look out of date.', fix: 'Update or remove the links that go to pages that no longer exist.', done: 'Fixed the broken links to other sites.' },
@@ -121,6 +122,7 @@ export const CWV_NOT_SET_UP = 'Not measured: the speed check is not set up. It n
 const NO_REASON = 'Not measured: this check could not be run in this audit.';
 
 export { notMeasuredReason } from './reason';
+export { classifyPage, type PageKind } from './classify';
 
 const MAX_PAGES_PER_CHECK = 500;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -131,14 +133,15 @@ const wordsOf = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9\s]/g, '
 const fmtBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 const fileOf = (url: string) => { try { return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || url); } catch { return url; } };
 
-const SERVICE_WORDS = /(^|[-/])(services?|repairs?|installations?|install|replacements?|maintenance|cleaning|tune-?ups?|inspections?|remodel(ing)?|removal|restoration|treatment|plumbing|heating|cooling|hvac|roofing|electrical|drain|furnace|air-conditioning|ac-repair|water-heater|pest-control|landscaping|painting|flooring|paving)([-/]|$)/i;
-const NOT_SERVICE = /\/(blog|news|posts?|articles?|category|tag|author|about|contact|privacy|terms|careers?|reviews?|testimonials?|gallery|faq|sitemap|thank|login|\d{4}\/\d{2})(\/|$|-)/i;
-
-/** A service page: its address names a service and it is not a blog post or a company page. */
+/** A service page (kept for callers that only have an address). The checks use classifyPage. */
 export function isServicePage(url: string, home: string): boolean {
-  if (pageKey(url) === pageKey(home)) return false;
-  const p = pathOf(url).toLowerCase();
-  return SERVICE_WORDS.test(p) && !NOT_SERVICE.test(p + '/');
+  return classifyPage({ url }, home) === 'service';
+}
+
+/** The class of every page read, by address. Stored with the audit and shown on the page row. */
+export function pageKinds(d: Pick<SiteData, 'pages' | 'state' | 'ctx'>): Map<string, PageKind> {
+  const cities = [d.ctx.city, ...d.ctx.areas].map(c => c.trim()).filter(Boolean);
+  return new Map(d.pages.map(p => [p.url, classifyPage(p, d.state.home, cities, d.ctx.city.trim())]));
 }
 
 const worst = (levels: CheckStatus[]): CheckStatus => (levels.includes('error') ? 'error' : levels.includes('warning') ? 'warning' : 'pass');
@@ -215,9 +218,10 @@ export function runChecks(d: SiteData): CheckResult[] {
   {
     const dead = d.pages.filter(p => p.status >= 400 && ![401, 403, 429].includes(p.status));
     const silent = d.pages.filter(p => p.status === 0);
-    const pages = [...dead.map(p => ({ url: p.url, note: `HTTP ${p.status}` })), ...silent.map(p => ({ url: p.url, note: p.error === 'timeout' ? 'Did not answer in time' : 'Did not load' }))];
+    const soft = live.filter(p => p.soft404);
+    const pages = [...dead.map(p => ({ url: p.url, note: `HTTP ${p.status}` })), ...soft.map(p => ({ url: p.url, note: 'Says "page not found" but answers as a normal page (soft 404)' })), ...silent.map(p => ({ url: p.url, note: p.error === 'timeout' ? 'Did not answer in time' : 'Did not load' }))];
     if (!pages.length) set('http_errors', 'pass', 'Every page the site links to loads.');
-    else set('http_errors', dead.length ? 'error' : 'warning', dead.length ? `${plural(dead.length, 'page')} the site links to ${dead.length === 1 ? 'returns' : 'return'} an error.` : `${plural(silent.length, 'page')} did not load during the audit.`, pages);
+    else set('http_errors', dead.length ? 'error' : 'warning', !dead.length && soft.length && !silent.length ? `${plural(soft.length, 'page')} ${soft.length === 1 ? 'says' : 'say'} "page not found" but ${soft.length === 1 ? 'answers' : 'answer'} as a normal page.` : dead.length ? `${plural(dead.length, 'page')} the site links to ${dead.length === 1 ? 'returns' : 'return'} an error.` : `${plural(silent.length, 'page')} did not load during the audit.`, pages);
   }
   {
     const insecure = !state.origin.startsWith('https://');
@@ -289,21 +293,26 @@ export function runChecks(d: SiteData): CheckResult[] {
     if (!pages.length) set('duplicate', 'pass', 'No two pages have the same text.');
     else set('duplicate', 'warning', `${plural(pages.length, 'page')} share the same text with another page.`, pages);
   }
-  const servicePages = indexable.filter(p => isServicePage(p.url, home));
   const cities = [...new Set([ctx.city, ...ctx.areas].map(c => c.trim()).filter(Boolean))];
+  const kindOf = (p: PageFacts) => classifyPage(p, home, cities, ctx.city.trim());
+  // Real service pages, and the pages for one city. Blog posts, legal pages and the rest are left out.
+  const servicePages = indexable.filter(p => kindOf(p) === 'service');
+  const locationPages = indexable.filter(p => kindOf(p) === 'location');
+  const moneyPages = [...servicePages, ...locationPages];
   {
     if (!cities.length) set('service_city', 'not_measured', 'Not measured: no city is saved for this business. Add the city in Settings.');
-    else if (!servicePages.length) set('service_city', 'not_measured', 'Not measured: the audit found no service pages on this site.');
+    else if (!moneyPages.length) set('service_city', 'not_measured', 'Not measured: the audit found no service or location pages on this site.');
     else {
       const has = (s: string) => cities.some(c => s.toLowerCase().includes(c.toLowerCase()));
       const pages: AffectedPage[] = [];
-      for (const p of servicePages) {
+      for (const p of moneyPages) {
         const inTitle = has(p.title);
         const inH1 = p.h1.some(has);
         if (!inTitle || !inH1) pages.push({ url: p.url, note: !inTitle && !inH1 ? 'No city in the title or the H1' : !inTitle ? 'No city in the title' : 'No city in the H1' });
       }
-      if (!pages.length) set('service_city', 'pass', `All ${plural(servicePages.length, 'service page')} name a city in the title and the H1.`);
-      else set('service_city', pages.length > servicePages.length / 2 ? 'error' : 'warning', `${pages.length} of ${plural(servicePages.length, 'service page')} ${pages.length === 1 ? 'does' : 'do'} not name a city in the title and the H1.`, pages);
+      const what = `${plural(servicePages.length, 'service page')} and ${plural(locationPages.length, 'location page')}`;
+      if (!pages.length) set('service_city', 'pass', `All ${what} name a city in the title and the H1.`);
+      else set('service_city', pages.length > moneyPages.length / 2 ? 'error' : 'warning', `${pages.length} of ${moneyPages.length} pages (${what}) ${pages.length === 1 ? 'does' : 'do'} not name a city in the title and the H1. Blog posts are not counted.`, pages);
     }
   }
 
@@ -320,11 +329,16 @@ export function runChecks(d: SiteData): CheckResult[] {
         if (k !== self && !counted.has(k)) { counted.add(k); inlinks.set(k, (inlinks.get(k) || 0) + 1); }
         const target = byKey.get(k);
         if (target && target.status >= 400 && ![401, 403, 429].includes(target.status)) dead.push(`${pathOf(link)} (${target.status})`);
+        else if (target && target.status === 200 && target.soft404) dead.push(`${pathOf(link)} (says "not found")`);
         else if (state.redirects[link]?.loop) dead.push(`${pathOf(link)} (redirect loop)`);
       }
       if (dead.length) pages.push({ url: p.url, note: `Links to ${dead.slice(0, 3).join(', ')}${dead.length > 3 ? ` and ${dead.length - 3} more` : ''}` });
     }
-    if (!pages.length) set('broken_internal', 'pass', 'No page links to a dead page on this site.');
+    // Every link the audit read was opened. On a partial audit the links to pages it did not reach were not.
+    const opened = d.pages.length;
+    if (!pages.length) set('broken_internal', 'pass', complete
+      ? `No page links to a dead page on this site. All ${plural(opened, 'page')} the site links to ${opened === 1 ? 'was' : 'were'} opened.`
+      : `No dead link among the ${plural(opened, 'page')} the audit opened. Links to pages it did not reach were not tested.`);
     else set('broken_internal', 'error', `${plural(pages.length, 'page')} ${pages.length === 1 ? 'links' : 'link'} to a page on this site that does not load.`, pages);
   }
   {
@@ -383,9 +397,14 @@ export function runChecks(d: SiteData): CheckResult[] {
   }
   const imageInfo = d.images;
   const measured = imageInfo ? Object.keys(imageInfo).length : 0;
+  // Images are on the pages, but no size came back. Say which of the two reasons it was.
+  const imageAddresses = live.reduce((n, p) => n + p.imgSrcs.length, 0);
+  const imagesWhy = imageAddresses
+    ? 'Not measured: the server that holds the image files did not tell our checker their size. This often means the image host or its firewall does not answer bots.'
+    : 'Not measured: the pages load their images with a script, so the audit found no image file address to check.';
   {
     if (!imageInfo) set('image_weight', 'not_measured', 'Not measured: image files were not checked in this audit.');
-    else if (!measured) set('image_weight', live.some(p => p.imgs) ? 'not_measured' : 'pass', live.some(p => p.imgs) ? 'Not measured: the image files could not be read.' : 'The site has no images to check.');
+    else if (!measured) set('image_weight', live.some(p => p.imgs) ? 'not_measured' : 'pass', live.some(p => p.imgs) ? imagesWhy : 'The site has no images to check.');
     else {
       const heavy = (u: string) => { const i = imageInfo[u]; return !!i && i.bytes != null && i.bytes > LIMITS.heavyImageBytes && /jpe?g|png|gif|bmp/.test(i.type); };
       const pages: AffectedPage[] = [];
@@ -400,7 +419,9 @@ export function runChecks(d: SiteData): CheckResult[] {
   {
     const pages = live.filter(p => p.blockingScripts > LIMITS.blockingScripts || p.stylesheets > LIMITS.stylesheets)
       .map(p => ({ url: p.url, note: `${plural(p.blockingScripts, 'blocking script')}, ${plural(p.stylesheets, 'style file')}` }));
-    if (!pages.length) set('render_blocking', 'pass', 'No page loads a pile of files before it shows.');
+    const maxScripts = live.reduce((n, p) => Math.max(n, p.blockingScripts), 0);
+    const maxStyles = live.reduce((n, p) => Math.max(n, p.stylesheets), 0);
+    if (!pages.length) set('render_blocking', 'pass', `No page loads a pile of files before it shows. The heaviest page loads ${plural(maxScripts, 'blocking script')} and ${plural(maxStyles, 'style file')}.`);
     else set('render_blocking', 'warning', `${plural(pages.length, 'page')} ${pages.length === 1 ? 'loads' : 'load'} more than ${LIMITS.blockingScripts} blocking scripts or ${LIMITS.stylesheets} style files before showing.`, pages);
   }
 
@@ -447,7 +468,7 @@ export function runChecks(d: SiteData): CheckResult[] {
   const allText = (p: PageFacts) => p.text;
   {
     const nap = ctx.nap;
-    if (!nap || (!nap.phone && !nap.street)) set('nap_match', 'not_measured', 'Not measured: no name, address and phone are saved for this business. Run a Listings check to save them.');
+    if (!nap || (!nap.phone && !nap.street)) set('nap_match', 'not_measured', 'Not measured: no address or phone is saved for this client, so there is nothing to compare the site with. Add them in Settings, or run a Listings check to save them.');
     else {
       const phone = digitsOf(nap.phone);
       const tail = phone.slice(-10);
@@ -501,7 +522,7 @@ export function runChecks(d: SiteData): CheckResult[] {
   }
   {
     if (!imageInfo) set('oversized_images', 'not_measured', 'Not measured: image files were not checked in this audit.');
-    else if (!measured) set('oversized_images', live.some(p => p.imgs) ? 'not_measured' : 'pass', live.some(p => p.imgs) ? 'Not measured: the image files could not be read.' : 'The site has no images to check.');
+    else if (!measured) set('oversized_images', live.some(p => p.imgs) ? 'not_measured' : 'pass', live.some(p => p.imgs) ? imagesWhy : 'The site has no images to check.');
     else {
       const big = (u: string) => (imageInfo[u]?.bytes ?? 0) > LIMITS.oversizedImageBytes;
       const pages: AffectedPage[] = [];
@@ -524,15 +545,16 @@ export function runChecks(d: SiteData): CheckResult[] {
     else set('ai_crawlers', 'error', `robots.txt blocks ${blocked.join(', ')}.`);
   }
   if (state.llms === null) set('llms_txt', 'not_measured', 'Not measured: the llms.txt address did not answer.');
-  else if (state.llms) set('llms_txt', 'pass', 'The site has an llms.txt file.');
+  else if (state.llms) set('llms_txt', 'pass', 'The site has an llms.txt file: plain text with a title and links, not a web page.');
+  else if (state.llmsNote) set('llms_txt', 'warning', state.llmsNote);
   else set('llms_txt', 'warning', 'The site has no llms.txt file.');
   {
-    const key = [homePage, ...servicePages].filter((p): p is PageFacts => !!p);
+    const key = [homePage, ...moneyPages].filter((p): p is PageFacts => !!p);
     const pages = key.filter(p => p.firstAnswerAt == null || p.firstAnswerAt > LIMITS.directAnswerChars)
-      .map(p => ({ url: p.url, note: p.firstAnswerAt == null ? 'No paragraph of 20 words or more' : 'The first real paragraph comes late on the page' }));
+      .map(p => ({ url: p.url, note: p.firstAnswerAt == null ? 'No paragraph of 20 words or more' : `The first real paragraph starts ${p.firstAnswerAt.toLocaleString('en-US')} characters after the main heading` }));
     if (!key.length) set('direct_answers', 'not_measured', 'Not measured: no key page could be read.');
-    else if (!pages.length) set('direct_answers', 'pass', `All ${plural(key.length, 'key page')} open with a clear paragraph.`);
-    else set('direct_answers', pages.some(p => pageKey(p.url) === homeKey) ? 'error' : 'warning', `${pages.length} of ${plural(key.length, 'key page')} (home and service pages) ${pages.length === 1 ? 'does' : 'do'} not open with a clear paragraph.`, pages);
+    else if (!pages.length) set('direct_answers', 'pass', `All ${plural(key.length, 'key page')} (home, service and location pages) have a clear paragraph soon after the main heading.`);
+    else set('direct_answers', pages.some(p => pageKey(p.url) === homeKey) ? 'error' : 'warning', `${pages.length} of ${plural(key.length, 'key page')} (home, service and location pages) ${pages.length === 1 ? 'has' : 'have'} no clear paragraph within ${LIMITS.directAnswerChars.toLocaleString('en-US')} characters of the main heading. The site menu is not counted.`, pages);
   }
   {
     if (!homePage) set('plain_facts', 'not_measured', 'Not measured: the home page could not be read.');

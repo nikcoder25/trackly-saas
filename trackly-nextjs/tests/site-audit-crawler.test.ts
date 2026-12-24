@@ -85,12 +85,12 @@ describe('site audit crawler', () => {
     const s = await site({ '/': page() });
     await s.close();
     const r = await startCrawl(s.origin, testDeps());
-    expect(r).toEqual({ ok: false, reason: `We could not reach ${s.host}. The site may be down.` });
+    expect(r).toEqual({ ok: false, cause: 'network:ECONNREFUSED', reason: `${s.host} refused the connection. The web server may be down, or its firewall blocks our server.` });
   });
 
   it('a domain that does not exist fails with a plain reason', async () => {
     const r = await startCrawl('no-such-site.example', testDeps());
-    expect(r).toEqual({ ok: false, reason: 'We could not find no-such-site.example. Check that the website address is right.' });
+    expect(r).toEqual({ ok: false, cause: 'dns:ENOTFOUND', reason: 'We could not find no-such-site.example. Check that the website address is right.' });
   });
 
   it('a slow site times out instead of hanging', async () => {
@@ -105,7 +105,7 @@ describe('site audit crawler', () => {
   it('a site that blocks bots fails with the status it gave', async () => {
     const s = await site({ '/': 403 });
     const r = await startCrawl(s.origin, testDeps());
-    expect(r).toEqual({ ok: false, reason: `${s.host} blocked our checker (HTTP 403). Ask the site's host or firewall to allow LivesovBot, then run the audit again.` });
+    expect(r).toEqual({ ok: false, cause: 'http:403', reason: `${s.host} refused our checker (HTTP 403). The site is up, but its host or firewall does not let LivesovBot in. Ask the site's host or firewall to allow LivesovBot, then run the audit again.` });
   });
 
   it('a site that starts blocking part way ends the crawl early, with what was read', async () => {
@@ -133,7 +133,7 @@ describe('site audit crawler', () => {
   it('a home page that redirects in a loop fails', async () => {
     const s = await site({ '/': (_q, res) => { res.writeHead(302, { location: '/b' }); res.end(); }, '/b': (_q, res) => { res.writeHead(302, { location: '/' }); res.end(); } });
     const r = await startCrawl(s.origin, testDeps());
-    expect(r).toEqual({ ok: false, reason: `${s.host} redirects in a loop, so the home page never opens.` });
+    expect(r).toEqual({ ok: false, cause: 'redirect_loop', reason: `${s.host} redirects in a loop, so the home page never opens.` });
   });
 
   it('robots.txt that shuts everyone out is obeyed: the audit does not read the site', async () => {

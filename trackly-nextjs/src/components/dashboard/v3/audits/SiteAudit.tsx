@@ -19,6 +19,7 @@ import { useToast } from '@/components/dashboard/Toast';
 import { initials } from '@/lib/initials';
 import { shortDate } from '@/lib/audits-model';
 import { notMeasuredReason } from '@/lib/site-audit/reason';
+import { PAGE_KIND_LABEL, type PageKind } from '@/lib/site-audit/classify';
 import { Ring, Skeleton, LoadError, NoClient, pathOf } from './AuditsV3';
 import './audits.css';
 
@@ -33,21 +34,48 @@ interface Summary {
   subScores: { id: string; label: string; score: number | null }[];
   groups: { id: string; title: string; question: string; score: number | null }[];
   checks: Check[]; fixFirst: string[]; pagesRead: number; pageCap: number;
+  /** Version of the rules that gave these results. Missing on older audits. */
+  rules?: number;
 }
 interface AuditRow {
-  id: string; domain: string; status: Status; startedBy: string; phase: string; reason: string | null; score: number | null;
+  id: string; domain: string; status: Status; startedBy: string; phase: string; reason: string | null; cause?: string | null; score: number | null;
   pagesDone: number; pagesTotal: number; createdAt: string; startedAt: string | null; finishedAt: string | null;
 }
-interface PageItem { id: string; url: string; status: number; score: number | null; title: string | null; errors: number; warnings: number }
+interface PageItem { id: string; url: string; status: number; score: number | null; title: string | null; errors: number; warnings: number; kind?: PageKind | null }
+interface Retry { tries: number; left: number; nextAt: string | null }
 interface FullAudit extends AuditRow { summary: Summary | null; pages: PageItem[] }
 interface Data {
   brandId: string | null; siteId: string | null;
   target: { name: string; domain: string; kind: 'client' | 'own'; hasWebsite: boolean };
-  canRun: boolean; pageCap: number; recheckDays: number; speedMeasured: boolean;
+  canRun: boolean; pageCap: number; recheckDays: number; speedMeasured: boolean; rules?: number;
   active: AuditRow | null; latest: FullAudit | null; previousScore: number | null; lastFailed: AuditRow | null;
   history: AuditRow[]; listings: { id: string; score: number; checkedAt: string } | null; inFixes: string[];
-  line?: { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean } | null;
+  line?: { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean; retry?: Retry } | null;
   catalog?: { id: string; title: string; question: string; checks: { id: string; label: string; why: string }[] }[];
+}
+
+/**
+ * A long page address, shortened in the middle so its end stays readable:
+ * the end of the path is what tells two pages apart. The full address is in
+ * the title (hover).
+ */
+export function midPath(path: string, max = 84): string {
+  if (path.length <= max) return path;
+  const tail = Math.ceil((max - 1) * 0.62);
+  const head = max - 1 - tail;
+  return `${path.slice(0, head)}…${path.slice(-tail)}`;
+}
+
+/** What happens next after a failed audit. Real state only. */
+function retryText(r: Retry | undefined, canRun: boolean): string {
+  if (!r || !r.tries) return '';
+  if (r.nextAt) {
+    const at = new Date(r.nextAt);
+    const soon = at.getTime() - Date.now() < 2 * 60_000;
+    const time = at.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `It will be tried again by itself ${soon ? 'within a few minutes' : `around ${time}`} (${r.left === 1 ? 'the last automatic try' : `${r.left} automatic tries left`}).${canRun ? ' You can also run it with the button.' : ''}`;
+  }
+  return canRun ? 'It will not be tried again by itself before the monthly re-check. Fix the cause, then run it with the button.' : 'It will be tried again at the monthly re-check.';
 }
 
 /** Where the site stands in the line, in plain words. Real state only. */
@@ -176,6 +204,7 @@ const STARTED_BY: Record<string, string> = {
   auto_changed: 'Started by itself when the website address changed',
   auto_first: 'First audit, started by itself',
   auto_monthly: 'Monthly re-check, started by itself',
+  auto_retry: 'Tried again by itself after a failed audit',
 };
 
 /** The affected pages of one check, with what was found on each. */
@@ -275,6 +304,9 @@ function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: D
 
   return (
     <div className="sa3-results" data-testid="audit-results" data-audit={a.id}>
+      {data?.rules != null && (s.rules ?? 1) < data.rules && (
+        <p className="av3-msg" role="status" data-testid="audit-old-rules"><b>This audit used the earlier rules.</b> Its score and results are kept as they were. The next audit uses the current rules.{data.canRun ? ' To check the site again now, press Run site audit on the Site audit tab.' : ''}</p>
+      )}
       {a.status === 'partial' && a.reason && (
         <p className="av3-msg" role="status" data-testid="audit-partial"><b>Part of the site was checked.</b> {a.reason} The score covers what was read.</p>
       )}
@@ -388,7 +420,7 @@ function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: D
 
       <section className="v3-card av3-list v3-rise" aria-label="Pages" data-testid="pages">
         <div className="av3-list-head">
-          <div><h2 className="v3-card-title">Pages</h2><p className="v3-card-sub">Worst pages first. The page report is today&rsquo;s Page check, kept as it is.</p></div>
+          <div><h2 className="v3-card-title">Pages</h2><p className="v3-card-sub">Worst pages first: most errors, then most warnings. Privacy and terms pages are last. Open a page for its full report.</p></div>
           <label className="sa3-search"><span className="v3-sr">Find a page</span>
             <input className="av3-input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a page, for example /service-page" data-testid="page-search" />
           </label>
@@ -397,7 +429,10 @@ function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: D
           <ul className="av3-rows" data-testid="page-rows">
             {shownPages.map(p => (
               <li key={p.id} className="av3-row sa3-prow">
-                <span className="av3-row-main sa3-purl" title={p.url}>{pathOf(p.url)}</span>
+                <span className="av3-row-main sa3-purl" title={p.url}>
+                  <span className="sa3-path">{midPath(pathOf(p.url))}</span>
+                  {p.kind && PAGE_KIND_LABEL[p.kind] && <span className="sa3-kind" data-kind={p.kind} data-testid="page-kind">{PAGE_KIND_LABEL[p.kind]}</span>}
+                </span>
                 <span className="av3-row-score">{p.score == null ? (p.status > 0 ? `HTTP ${p.status}` : 'Did not load') : <><b>{p.score}</b> of 100</>}</span>
                 <span className="av3-row-score sa3-pcount">{p.errors === 0 && p.warnings === 0 ? 'No issues' : `${plural(p.errors, 'error')}, ${plural(p.warnings, 'warning')}`}</span>
                 <Link className="av3-lk" href={`/dashboard/audits/site/${enc(a.id)}/${enc(p.id)}`}>Open page report</Link>
@@ -499,7 +534,9 @@ export function SiteAuditTab({ auditId }: { auditId?: string }) {
               <section className="v3-card sa3-failed v3-rise" role="alert" data-testid="audit-failed">
                 <h2 className="v3-card-title">The last audit could not be finished</h2>
                 <p className="sa3-failed-p">{data.lastFailed.reason || 'The audit stopped.'}</p>
+                {retryText(data.line?.retry, canRun) && <p className="sa3-failed-next" data-testid="audit-retry">{retryText(data.line?.retry, canRun)}</p>}
                 <p className="av3-cost">Tried on {shortDate(when(data.lastFailed))}. Nothing was changed on the site.{shown ? ' The results below are from the audit before it.' : ''}</p>
+                {data.lastFailed.cause && <p className="av3-cost sa3-cause" data-testid="audit-cause">Technical detail: {data.lastFailed.cause}</p>}
               </section>
             )}
 
