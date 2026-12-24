@@ -289,6 +289,40 @@ export async function register() {
         setInterval(tickRank, RANK_TICK_INTERVAL_MS);
       }, RANK_INITIAL_DELAY_MS);
     }
+
+    // ─── Site audit in-process scheduler ────────────────────────────────
+    //
+    // The GitHub Actions */5 schedule for /api/cron/site-audits did not run
+    // at all in the first half hour after it was added, and 5 minute
+    // schedules run late, so first audits sat untouched. Tick in-process
+    // every minute instead, like the rank tracking worker above: no new
+    // secret and no new service. Each tick works on ONE audit for a bounded
+    // time (one at a time for the whole app, behind the cron lock), and
+    // queues the next due site when nothing is waiting. The workflow stays
+    // as a backup. SITE_AUDIT_INPROCESS_WORKER=disabled turns this off;
+    // LIVESOV_CRAWL_GUARD=fail (tests) keeps it off too.
+    if (!isTest && process.env.SITE_AUDIT_INPROCESS_WORKER !== 'disabled' && process.env.LIVESOV_CRAWL_GUARD !== 'fail') {
+      const AUDIT_INITIAL_DELAY_MS = 45_000;
+      const AUDIT_TICK_INTERVAL_MS = 60_000;
+      let auditRunning = false;
+      const tickAudit = async () => {
+        if (auditRunning) return;
+        auditRunning = true;
+        try {
+          const { runSiteAuditCronJob } = await import('./lib/site-audit/auto');
+          await runSiteAuditCronJob();
+        } catch (err) {
+          console.error('[SiteAuditWorker] tick failed:', (err as Error)?.message || String(err));
+        } finally {
+          auditRunning = false;
+        }
+      };
+      console.log(`[SiteAuditWorker] starting in-process scheduler (interval=${AUDIT_TICK_INTERVAL_MS}ms)`);
+      setTimeout(() => {
+        tickAudit();
+        setInterval(tickAudit, AUDIT_TICK_INTERVAL_MS);
+      }, AUDIT_INITIAL_DELAY_MS);
+    }
   }
 
   if (process.env.NEXT_RUNTIME === "edge") {

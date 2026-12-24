@@ -280,6 +280,44 @@ describe.skipIf(!DB)('site audit jobs (database)', () => {
     await pool.query(`UPDATE site_audits SET status = 'failed', reason = 'test over', finished_at = NOW() WHERE brand_id = $1`, [b]);
   });
 
+  it('the line: says where a site stands, from real rows only', async () => {
+    const mine = await brand('line-a.test');
+    const t = (await store.brandTarget(OWNER, mine))!;
+    const base = await auto.auditLine(t);
+    expect(base.auto).toBe('on');
+    expect(base.queued).toBe(false);
+    expect(typeof base.ahead).toBe('number');
+    // One more audit waiting anywhere puts one more site ahead of a never-audited one.
+    const other = await brand('line-b.test');
+    const waiting = (await store.enqueueSiteAudit((await store.brandTarget(OWNER, other))!, 'auto_first')).audit.id;
+    expect((await auto.auditLine(t)).ahead).toBe((base.ahead as number) + 1);
+    // Queued by a new website: it goes before the ones the schedule queued.
+    const id = (await store.enqueueSiteAudit(t, 'auto_new')).audit.id;
+    const q = await auto.auditLine(t);
+    expect(q.queued).toBe(true);
+    const behind = await auto.auditLine((await store.brandTarget(OWNER, other))!);
+    expect(behind.queued).toBe(true);
+    expect(behind.ahead as number).toBeGreaterThan(q.ahead as number);
+    // A free account gets no automatic audit, and the line says so.
+    const free = await brand('line-free.test', {}, FREE);
+    expect(await auto.auditLine((await store.brandTarget(FREE, free))!)).toMatchObject({ auto: 'no_plan', ahead: null });
+    process.env.SITE_AUDIT_AUTO = 'off';
+    const off = await brand('line-off.test');
+    try { expect((await auto.auditLine((await store.brandTarget(OWNER, off))!)).auto).toBe('off'); }
+    finally { delete process.env.SITE_AUDIT_AUTO; }
+    // This test's own rows only, so the next test starts from a clean line.
+    await pool.query(`DELETE FROM site_audits WHERE id = ANY($1)`, [[id, waiting]]);
+    await pool.query(`DELETE FROM brands WHERE id = ANY($1)`, [[mine, other, free, off]]);
+  });
+
+  it('the worker tick runs behind the cron lock and never overlaps', async () => {
+    const { acquireCronLock } = await import('@/lib/cron-lock');
+    const held = await acquireCronLock('site_audits', 4);
+    expect(held).toBeTruthy();
+    try { expect(await auto.runSiteAuditCronJob({ ...opts(), budgetMs: 1000 })).toBeNull(); }
+    finally { await held!.release(); }
+  });
+
   it('first audits and monthly re-checks: one site at a time, live accounts only, not again inside the interval', async () => {
     await pool.query(`UPDATE site_audits SET status = 'failed', reason = 'test over', finished_at = NOW() WHERE user_id = $1 AND status IN ('queued','running')`, [OWNER]);
     // Every client of this suite so far has an audit from today: none is due.

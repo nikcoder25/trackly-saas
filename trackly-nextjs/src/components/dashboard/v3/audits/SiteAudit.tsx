@@ -45,6 +45,53 @@ interface Data {
   canRun: boolean; pageCap: number; recheckDays: number; speedMeasured: boolean;
   active: AuditRow | null; latest: FullAudit | null; previousScore: number | null; lastFailed: AuditRow | null;
   history: AuditRow[]; listings: { id: string; score: number; checkedAt: string } | null; inFixes: string[];
+  line?: { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean } | null;
+  catalog?: { id: string; title: string; question: string; checks: { id: string; label: string; why: string }[] }[];
+}
+
+/** Where the site stands in the line, in plain words. Real state only. */
+function lineText(line: Data['line'], canRun: boolean): string {
+  if (!line) return '';
+  if (line.auto === 'off') return canRun ? 'Automatic audits are switched off on this server. Run it with the button.' : 'Automatic audits are switched off.';
+  if (line.auto === 'no_plan') return canRun ? 'Automatic audits run on a paid plan or a live trial. You can still run one with the button.' : '';
+  if (line.ahead == null) return '';
+  if (line.ahead === 0) return 'It is next in line and starts within a few minutes.';
+  return `${line.ahead === 1 ? '1 website is' : `${line.ahead.toLocaleString()} websites are`} ahead of it in the line. Audits run one at a time, so no site is loaded.`;
+}
+
+/** What an audit checks, before there are results: the 8 groups and their checks, with no scores. */
+function Catalog({ groups }: { groups: NonNullable<Data['catalog']> }) {
+  const [open, setOpen] = React.useState<string | null>(null);
+  const total = groups.reduce((n, g) => n + g.checks.length, 0);
+  return (
+    <section className="sa3-groups-wrap" aria-label="What the audit checks" data-testid="catalog">
+      <div>
+        <h2 className="v3-card-title">What the audit checks</h2>
+        <p className="v3-card-sub">{total} checks in {groups.length} groups. After the first audit each one shows pass, warning or error, the pages it affects and how to fix it.</p>
+      </div>
+      <div className="sa3-groups">
+        {groups.map(g => (
+          <div key={g.id} className="v3-card sa3-group v3-rise" data-testid={`catalog-${g.id}`}>
+            <div className="sa3-group-head">
+              <div><h3 className="sa3-group-t">{g.title}</h3><p className="sa3-group-q">{g.question}</p></div>
+              <span className="sa3-pill sa3-not_measured">{plural(g.checks.length, 'check')}</span>
+            </div>
+            <ul className="sa3-checks">
+              {g.checks.map(c => (
+                <li key={c.id}>
+                  <button type="button" className="sa3-check" aria-expanded={open === c.id} onClick={() => setOpen(o => (o === c.id ? null : c.id))}>
+                    <span className="sa3-dot sa3-not_measured" aria-hidden="true" />
+                    <span className="sa3-check-l">{c.label}</span>
+                  </button>
+                  {open === c.id && <div className="sa3-detail"><p>{c.why}</p></div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 const enc = encodeURIComponent;
@@ -177,7 +224,7 @@ function ScoreLine({ points }: { points: { at: string; score: number }[] }) {
 
 /* ─────────────────────────── running, failed, empty ─────────────────────────── */
 
-function RunningCard({ a }: { a: AuditRow }) {
+function RunningCard({ a, line }: { a: AuditRow; line?: string }) {
   const total = Math.max(a.pagesTotal, a.pagesDone);
   const pct = a.phase === 'reading' || a.phase === 'opening' || a.phase === 'waiting'
     ? (total > 0 ? Math.min(90, Math.round((a.pagesDone / total) * 90)) : 3)
@@ -196,6 +243,7 @@ function RunningCard({ a }: { a: AuditRow }) {
         <b>{PHASE[a.phase] || 'Working'}.</b>{' '}
         {a.pagesDone > 0 ? `${plural(a.pagesDone, 'page')} read${total > a.pagesDone ? ` of about ${total.toLocaleString()} found so far` : ''}.` : 'No page read yet.'}
       </p>
+      {line && <p className="sa3-running-p" data-testid="audit-line">{line}</p>}
       <p className="av3-cost">You can leave or reload this page. The audit keeps running and the results show here when it is done.</p>
     </section>
   );
@@ -440,7 +488,7 @@ export function SiteAuditTab({ auditId }: { auditId?: string }) {
         : state === 'error' ? <LoadError error={main.error || 'Could not load'} retry={main.reload} />
         : (
           <>
-            {data?.active && <RunningCard a={data.active} />}
+            {data?.active && <RunningCard a={data.active} line={data.line?.queued ? lineText(data.line, canRun) : undefined} />}
 
             {!data?.active && data?.lastFailed && !auditId && (
               <section className="v3-card sa3-failed v3-rise" role="alert" data-testid="audit-failed">
@@ -465,9 +513,13 @@ export function SiteAuditTab({ auditId }: { auditId?: string }) {
             ) : !data?.active && !auditId && !data?.lastFailed ? (
               <section className="v3-card sa3-empty v3-rise" data-testid="audit-empty">
                 <p className="sa3-empty-t">No site audit yet for this {isClient && !clientLogin ? 'client' : 'website'}.</p>
-                <p className="sa3-empty-p">{canRun ? 'Run the first one to set the starting score.' : 'The first audit has not been run yet.'}</p>
+                <p className="sa3-empty-p" data-testid="empty-auto">{data?.line?.auto === 'on' ? 'The first audit starts by itself. It sets the starting score.' : canRun ? 'Run the first one to set the starting score.' : 'The first audit has not been run yet.'}</p>
+                {lineText(data?.line, canRun) && <p className="sa3-empty-p" data-testid="audit-line">{lineText(data?.line, canRun)}</p>}
+                <p className="av3-cost">It reads up to {(data?.pageCap ?? 200).toLocaleString()} public pages of {data?.target.domain || 'the site'}, uses no AI credits and changes nothing on the site.</p>
               </section>
             ) : null}
+
+            {!shown?.summary && !auditId && data?.catalog && data.catalog.length > 0 && <Catalog groups={data.catalog} />}
 
             {!auditId && history.length > 0 && (
               <section className="v3-card av3-list v3-rise" aria-label="Past audits" data-testid="past-audits">
