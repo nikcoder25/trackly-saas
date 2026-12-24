@@ -22,7 +22,7 @@ import { V3Icon, type V3IconName } from './icons';
 import { v3FontVars } from './fonts';
 import AccountMenu from './AccountMenu';
 import ClientSwitcher from './ClientSwitcher';
-import { OpenRecsProvider, useOpenRecommendations, lastRunMs, agoLabel, nextScanMs, untilLabel } from './hooks';
+import { OpenRecsProvider, useOpenRecommendations, lastScanMs, agoLabel, nextScanMs, untilLabel } from './hooks';
 import './v3.css';
 // Page styles load with the shell: a CSS file imported by a page makes React
 // hold that page's first paint until the sheet is in (about 300 ms here).
@@ -205,7 +205,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
   const { selectedBrand, loading: brandsLoading, selectedSite } = useBrands();
   const { live } = useRun();
   useMinuteTick();
-  const last = lastRunMs(selectedBrand as Record<string, unknown> | null);
+  const last = lastScanMs(selectedBrand as Record<string, unknown> | null);
   const client = useClientAccess();
   const [scrolled, setScrolled] = React.useState(false);
   React.useEffect(() => {

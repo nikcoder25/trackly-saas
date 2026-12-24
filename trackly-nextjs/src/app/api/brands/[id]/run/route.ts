@@ -22,7 +22,7 @@ import { mergeCitations, persistCitations, type CitationBatchRow } from '@/lib/c
 import { persistFanout, type FanoutBatchRow } from '@/lib/fanout';
 import { refreshRecommendationsAfterRun } from '@/lib/recommendations-engine';
 import { after } from 'next/server';
-import { mergeRetryIntoRun } from '@/lib/run-merge';
+import { mergeRetryIntoRun, stillFailedPairs } from '@/lib/run-merge';
 
 // runId -> id of the earlier scan a retry run should be merged into
 // (Prompts & answers "Rerun" on failed rows). Retry runs always execute
@@ -437,11 +437,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // so two concurrent clicks can't both pass the check and overspend
   // the monthly cap. Refunded in the worker's terminal handler if any
   // sub-tasks didn't actually dispatch (failed acquisition, breaker open).
-  const runPairs = requestedPairs
+  const activePairs = requestedPairs
     ? requestedPairs.filter(pr => activePlatforms.includes(pr.platform) && queries.includes(pr.query))
     : null;
-  if (runPairs && !runPairs.length) {
+  if (activePairs && !activePairs.length) {
     return Response.json({ error: 'Nothing to rerun: those engines or prompts are no longer active for this brand.' }, { status: 400 });
+  }
+  // Retry of failed rows: only rows the scan still shows as failed are run
+  // (and charged). A duplicate request that lands after an earlier retry
+  // already fixed them (double click, stale tab) is refused before any
+  // credit is reserved. A duplicate that lands while the first retry is
+  // still running is stopped by the per-brand run lock below.
+  const retryTargetId = typeof body.mergeIntoRunId === 'string' && /^[a-z0-9_-]{1,64}$/i.test(body.mergeIntoRunId)
+    ? body.mergeIntoRunId : null;
+  const runPairs = activePairs && retryTargetId ? stillFailedPairs(brand.runs, retryTargetId, activePairs) : activePairs;
+  if (runPairs && !runPairs.length) {
+    return Response.json(
+      { error: 'These answers were already retried. Nothing is left to retry.', code: 'retry.nothing_failed' },
+      { status: 409 },
+    );
   }
   const totalCredits = runPairs ? runPairs.length : queries.length * activePlatforms.length;
   const reserveKind: 'auto' | 'manual' = isCronCall ? 'auto' : 'manual';

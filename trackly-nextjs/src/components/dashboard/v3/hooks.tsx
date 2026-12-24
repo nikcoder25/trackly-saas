@@ -91,7 +91,7 @@ export function useOpenRecommendations(): OpenRecs {
   return ctx || { recs: [], count: 0, loaded: false, failed: false, available: false, reload: async () => {} };
 }
 
-type RunLike = { time?: string; date?: string; created_at?: string; watchdogReap?: boolean; emergencySave?: boolean };
+type RunLike = { retriedAt?: string; time?: string; date?: string; created_at?: string; watchdogReap?: boolean; emergencySave?: boolean };
 
 /** Newest real run timestamp (ms) on a brand, skipping reaper stamps. */
 export function lastRunMs(brand: Record<string, unknown> | null | undefined): number | null {
@@ -103,6 +103,23 @@ export function lastRunMs(brand: Record<string, unknown> | null | undefined): nu
     if (!isNaN(t) && t > 0) return t;
   }
   return null;
+}
+
+/**
+ * When the brand was last scanned, counting a "Retry failed" too: a retry is
+ * saved into the scan it fixes (stamped `retriedAt`), so the scan keeps its
+ * own time. Used for the top bar's "Last scan"; the next automatic scan is
+ * still timed from lastRunMs.
+ */
+export function lastScanMs(brand: Record<string, unknown> | null | undefined): number | null {
+  const last = lastRunMs(brand);
+  let best = last;
+  for (const r of (brand?.runs as RunLike[] | undefined) || []) {
+    if (!r || !r.retriedAt) continue;
+    const t = new Date(r.retriedAt).getTime();
+    if (!isNaN(t) && t > (best ?? 0)) best = t;
+  }
+  return best;
 }
 
 /** "3m ago", "5h ago", "2d ago". */
