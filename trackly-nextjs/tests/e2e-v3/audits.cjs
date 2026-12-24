@@ -1,5 +1,6 @@
 /**
  * Audits (v3): Page check, By city and Listings at 1440x900, 1024 and 390.
+ * (The first tab, Site audit, has its own suite: site-audit.cjs.)
  *
  * Same setup as run.cjs (seeded local database, production build on :3000):
  *   NODE_PATH=$(npm root -g) node tests/e2e-v3/audits.cjs
@@ -117,12 +118,12 @@ async function ready(page, tab, brand) {
 }
 
 async function common(page, tag, tab) {
-  await check(`${tag} title, three sticky tabs, h1 clear of the tab bar`, async () => {
+  await check(`${tag} title, four sticky tabs, h1 clear of the tab bar`, async () => {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(150);
     expect((await page.locator('.v3-main h1').first().innerText()).trim() === 'Audits', 'h1');
     const labels = (await page.locator('.v3-tabs-wrap a').allInnerTexts()).map(s => s.trim());
-    expect(JSON.stringify(labels) === JSON.stringify(['Page check', 'By city', 'Listings']), `tabs ${labels}`);
+    expect(JSON.stringify(labels) === JSON.stringify(['Site audit', 'Page check', 'By city', 'Listings']), `tabs ${labels}`);
     const sticky = await page.locator('.v3-tabs-wrap').evaluate(el => getComputedStyle(el).position);
     expect(sticky === 'sticky', `tab bar ${sticky}`);
     const cover = await page.evaluate(() => {
@@ -188,7 +189,7 @@ async function main() {
     console.log(`\n== ${w}x${vp.height}`);
 
     /* ── Page check ── */
-    let { ctx, page, calls } = await open(browser, vp, `/dashboard/audits?brand=${A}`);
+    let { ctx, page, calls } = await open(browser, vp, `/dashboard/audits/page?brand=${A}`);
     await ready(page, 'page', A);
     await common(page, `[${w}] Page check`, 'page');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `audits-page-${w}.png`), fullPage: true });
@@ -240,7 +241,7 @@ async function main() {
 
     /* ── switcher swaps every number ── */
     await check(`[${w}] switching the client in the sidebar swaps every number`, async () => {
-      await page.goto(`${BASE}/dashboard/audits?brand=${A}`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE}/dashboard/audits/page?brand=${A}`, { waitUntil: 'domcontentloaded' });
       await ready(page, 'page', A);
       calls.length = 0;
       await page.locator('.v3-brand-btn:visible').first().click();
@@ -363,7 +364,7 @@ async function main() {
   /* ── old URLs ── */
   console.log('\n== redirects');
   for (const [from, to] of [
-    ['/dashboard/geo-audit', '/dashboard/audits'],
+    ['/dashboard/geo-audit', '/dashboard/audits/page'],
     ['/dashboard/geo-audits', '/dashboard/audits/city'],
     ['/dashboard/nap-audits', '/dashboard/audits/listings'],
   ]) {

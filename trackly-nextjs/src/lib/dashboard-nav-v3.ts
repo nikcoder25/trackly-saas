@@ -75,7 +75,9 @@ export const V3_SECTIONS: V3Section[] = [
   {
     id: 'audits', label: 'Audits',
     tabs: [
-      { href: '/dashboard/audits', label: 'Page check', also: ['/dashboard/audits/page'] },
+      // Site audit is the first tab and owns /dashboard/audits. Page check moved to /dashboard/audits/page.
+      { href: '/dashboard/audits', label: 'Site audit', also: ['/dashboard/audits/site'] },
+      { href: '/dashboard/audits/page', label: 'Page check' },
       { href: '/dashboard/audits/city', label: 'By city', also: ['/dashboard/geo-audits'] },
       { href: '/dashboard/audits/listings', label: 'Listings', also: ['/dashboard/nap-audits'] },
     ],
@@ -111,7 +113,7 @@ export const V3_REDIRECTS: Record<string, string> = {
   '/dashboard/trends': '/dashboard/competitors/trend',
   '/dashboard/volatility': '/dashboard/competitors/trend',
   '/dashboard/platforms': '/dashboard/competitors/engines',
-  '/dashboard/geo-audit': '/dashboard/audits',
+  '/dashboard/geo-audit': '/dashboard/audits/page',
   '/dashboard/geo-audits': '/dashboard/audits/city',
   '/dashboard/nap-audits': '/dashboard/audits/listings',
   // Settings: the old tabs land on their new section.
@@ -208,7 +210,8 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/geo-audit': 'Check how ready one web page is to be quoted by AI engines.',
   '/dashboard/geo-audits': 'See how AI engines answer in different cities and regions.',
   '/dashboard/nap-audits': 'Check that your name, address and phone match across the web.',
-  '/dashboard/audits': 'See how ready one page is for AI answers.',
+  '/dashboard/audits': 'A full SEO and AI check of the whole website.',
+  '/dashboard/audits/page': 'See how ready one page is for AI answers.',
   '/dashboard/audits/city': 'See what AI answers in each city you serve.',
   '/dashboard/audits/listings': 'Is your name, address and phone the same everywhere?',
   '/dashboard/setup': 'Your brand details, competitors and the engines we scan.',
@@ -237,6 +240,7 @@ const V3_EXTRA_BLURBS: Record<string, { eyebrow: string; blurb: string }> = {
   '/dashboard/geo-audits/': { eyebrow: 'Audits · By city', blurb: 'One city check, question by question.' },
   '/dashboard/nap-audits/': { eyebrow: 'Audits · Listings', blurb: 'Where your name, address and phone match, and where they do not.' },
   '/dashboard/audits/page/': { eyebrow: 'Audits · Page check', blurb: 'One page check and what to fix on the page.' },
+  '/dashboard/audits/site/': { eyebrow: 'Audits · Site audit', blurb: 'One site audit and its pages.' },
 };
 
 /** Eyebrow (section label) and one-sentence blurb for a page header. */
@@ -261,8 +265,12 @@ export function v3PageMeta(path: string | null | undefined): { eyebrow: string; 
 const V3_NO_CLIENT_NEEDED = [/^\/dashboard\/rank-tracking(\/|$)/, /^\/dashboard\/settings(\/|$)/, /^\/dashboard\/admin(\/|$)/,
   /^\/dashboard\/billing(\/|$)/, /^\/dashboard\/account$/, /^\/dashboard\/activity$/];
 
+/** The Site audit tab also works for one of the owner's own websites. */
+const V3_OWN_SITE_PAGES = [/^\/dashboard\/audits$/, /^\/dashboard\/audits\/site(\/|$)/];
+
 export function v3NeedsClient(path: string | null | undefined): boolean {
   const p = (path || '').replace(/\/+$/, '') || '/';
+  if (V3_OWN_SITE_PAGES.some(r => r.test(p))) return false;
   return p.startsWith('/dashboard') && !V3_NO_CLIENT_NEEDED.some(r => r.test(p));
 }
 

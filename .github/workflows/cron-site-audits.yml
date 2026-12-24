@@ -1,0 +1,36 @@
+# Site audit worker (full-site SEO audits on the Audits page).
+#
+# Every 5 minutes: closes audits that stopped moving, then works on ONE
+# audit for a bounded time. When nothing is waiting, the next site that is
+# due gets queued: a client or own website that never had an audit, or one
+# whose last audit is older than SITE_AUDIT_RECHECK_DAYS (30 days, see
+# trackly-nextjs/src/lib/site-audit/constants.ts).
+#
+# It reads the sites' own public pages only: no AI engine, no credits, no
+# email. An audit started in the app runs from the request itself; this
+# tick finishes anything that was cut off.
+#
+# Required repository secrets: CRON_SECRET (matches the env var on
+# DigitalOcean).
+
+name: Site audits cron
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    name: Site audits tick
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Call /api/cron/site-audits
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --show-error --silent \
+            --max-time 320 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://livesov.com/api/cron/site-audits"

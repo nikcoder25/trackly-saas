@@ -53,6 +53,8 @@ const CLIENT_BRAND_DOWNLOADS: readonly string[] = ['report/pdf'];
 /** GET routes that take the client as `?brandId=`. `true`: also with one id after it. */
 const CLIENT_BRANDID_READS: Readonly<Record<string, boolean>> = {
   '/api/page-audits': true, '/api/geo-audits': true, '/api/nap-audits': true,
+  // Site audit results: read only. Starting an audit (POST) is refused.
+  '/api/site-audits': true,
 };
 /** GET routes that take the client as `?brand=` (rank tracking). */
 const CLIENT_RANK_READS: readonly RegExp[] = [
@@ -84,6 +86,7 @@ export function clientRouteList(): string[] {
     ...CLIENT_BRAND_POSTS.map(s => `POST /api/brands/:own/${s}`),
     ...Object.keys(CLIENT_BRANDID_READS).flatMap(p => [`GET ${p}?brandId=:own`, `GET ${p}/:id?brandId=:own`]),
     'GET /api/nap-audits/:id/pdf?brandId=:own',
+    'GET /api/site-audits/:id/pages/:id?brandId=:own',
     'GET /api/rank/sites?brand=:own', 'GET /api/rank/sites/:id/keywords?brand=:own', 'GET /api/rank/keywords/:id/history?brand=:own',
     'GET /api/rank-tracking/websites?brand=:own', 'GET /api/rank-tracking/websites/:id?brand=:own', 'GET /api/rank-tracking/overview?brand=:own',
     'GET /api/rank-tracking/keywords/:id/history?brand=:own',
@@ -123,9 +126,11 @@ export function clientApiAllowed(method: string, pathname: string, search: URLSe
   for (const [base, byId] of Object.entries(CLIENT_BRANDID_READS)) {
     if (path === base || (byId && path.startsWith(base + '/') && /^[^/]+$/.test(path.slice(base.length + 1)))) {
       // Its own client and nothing wider: never the unlinked list.
-      return one(search, 'brandId') === brandId && !search.has('unlinked');
+      return one(search, 'brandId') === brandId && !search.has('unlinked') && !search.has('siteId');
     }
   }
+  // One page of a site audit.
+  if (/^\/api\/site-audits\/[^/]+\/pages\/[^/]+$/.test(path)) return one(search, 'brandId') === brandId && !search.has('siteId');
   // The listings audit as a PDF.
   if (/^\/api\/nap-audits\/[^/]+\/pdf$/.test(path)) return one(search, 'brandId') === brandId;
   if (CLIENT_RANK_READS.some(r => r.test(path))) {
@@ -148,6 +153,8 @@ const CLIENT_PAGES: readonly RegExp[] = [
   // The two old list addresses only forward to the Audits tabs above.
   /^\/dashboard\/(geo-audits|nap-audits)(\/[^/]+)?$/,
   /^\/dashboard\/audits\/page\/[^/]+$/,
+  // A past site audit and the report of one of its pages.
+  /^\/dashboard\/audits\/site\/[^/]+(\/[^/]+)?$/,
 ];
 
 /** True when a client login may open this page. Pages outside the app (marketing, login) are not its concern. */

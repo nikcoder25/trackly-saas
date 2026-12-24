@@ -39,6 +39,7 @@ interface PageData {
   prompts: PromptRate[];
   quotes: Quote[];
   fixesDone: { action: string; at: string }[];
+  siteHealth?: { score: number; checkedAt: string } | null;
   branding: { agencyName: string; logoSrc: string };
   progress: Progress;
   positive?: string | null;
@@ -82,6 +83,7 @@ function sectionState(d: PageData): Record<SectionKey, { ok: boolean; why?: stri
     quotes: d.quotes.length ? { ok: true } : { ok: false, why: 'None saved yet. Add them from Proof.' },
     rivals: { ok: true },
     fixes: d.fixesDone.length ? { ok: true } : { ok: false, why: `None marked done in the last ${d.days} days.` },
+    site: d.siteHealth ? { ok: true } : { ok: false, why: 'No site audit yet. It runs from Audits.' },
   };
 }
 

@@ -23,13 +23,13 @@ describe('v3 dashboard nav', () => {
     // Settings sections and the Audits tabs are v3 only: their classic
     // pages redirect here in v3.
     expect(v3Only).toEqual([
-      '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
+      '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings', '/dashboard/audits/page',
       '/dashboard/competitors/engines', '/dashboard/competitors/trend',
       '/dashboard/settings/access', '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
       '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts',
     ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(27);
+    expect(V3_ALL_HREFS.length).toBe(28);
   });
 
   it('shows Prompts & answers as 4 tabs in order', () => {
@@ -53,8 +53,9 @@ describe('v3 dashboard nav', () => {
   it('folds the three audit pages into one Audits area and redirects the old URLs with their query', () => {
     const audits = V3_SECTIONS.find(s => s.id === 'audits')!;
     expect(audits.label).toBe('Audits');
-    expect(audits.tabs.map(t => t.label)).toEqual(['Page check', 'By city', 'Listings']);
-    expect(v3RedirectFor('/dashboard/geo-audit', '?brand=b1')).toBe('/dashboard/audits?brand=b1');
+    expect(audits.tabs.map(t => t.label)).toEqual(['Site audit', 'Page check', 'By city', 'Listings']);
+    expect(audits.tabs.map(t => t.href)).toEqual(['/dashboard/audits', '/dashboard/audits/page', '/dashboard/audits/city', '/dashboard/audits/listings']);
+    expect(v3RedirectFor('/dashboard/geo-audit', '?brand=b1')).toBe('/dashboard/audits/page?brand=b1');
     expect(v3RedirectFor('/dashboard/geo-audits', 'brand=b2')).toBe('/dashboard/audits/city?brand=b2');
     expect(v3RedirectFor('/dashboard/nap-audits/', '')).toBe('/dashboard/audits/listings');
     // Detail pages keep their own URL.
@@ -68,7 +69,11 @@ describe('v3 dashboard nav', () => {
     expect(v3SectionForPath('/dashboard/geo-audits/abc')?.id).toBe('audits');
     expect(v3TabForPath('/dashboard/geo-audits/abc')?.tab.href).toBe('/dashboard/audits/city');
     expect(v3TabForPath('/dashboard/nap-audits/abc')?.tab.href).toBe('/dashboard/audits/listings');
-    expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.href).toBe('/dashboard/audits');
+    expect(v3TabForPath('/dashboard/audits/page/abc')?.tab.label).toBe('Page check');
+    expect(v3TabForPath('/dashboard/audits/page')?.tab.label).toBe('Page check');
+    expect(v3TabForPath('/dashboard/audits')?.tab.label).toBe('Site audit');
+    expect(v3TabForPath('/dashboard/audits/site/a1')?.tab.label).toBe('Site audit');
+    expect(v3TabForPath('/dashboard/audits/site/a1/7')?.tab.label).toBe('Site audit');
     expect(v3TabForPath('/dashboard/audits/city')?.tab.label).toBe('By city');
     expect(v3TabForPath('/dashboard/prompt-details')?.tab.href).toBe('/dashboard/prompts');
     expect(v3TabForPath('/dashboard/billing/ledger')?.tab.href).toBe('/dashboard/settings/plan');
@@ -140,11 +145,13 @@ describe('own website picked: which pages need a client', () => {
   it('AI visibility pages need a client; rank tracking, settings and account pages do not', async () => {
     const { v3NeedsClient, v3SectionTitle } = await import('@/lib/dashboard-nav-v3');
     for (const p of ['/dashboard', '/dashboard/prompts', '/dashboard/mentions', '/dashboard/competitors/trend', '/dashboard/citations',
-      '/dashboard/recommendations', '/dashboard/accuracy', '/dashboard/reports', '/dashboard/audits', '/dashboard/audits/city', '/dashboard/geo-audits/abc']) {
+      '/dashboard/recommendations', '/dashboard/accuracy', '/dashboard/reports', '/dashboard/audits/page', '/dashboard/audits/page/abc', '/dashboard/audits/city', '/dashboard/audits/listings', '/dashboard/geo-audits/abc']) {
       expect(v3NeedsClient(p), p).toBe(true);
     }
     for (const p of ['/dashboard/rank-tracking', '/dashboard/rank-tracking/overview', '/dashboard/rank-tracking/clients', '/dashboard/settings/plan',
-      '/dashboard/settings/client', '/dashboard/admin', '/dashboard/admin/runs', '/dashboard/billing/ledger', '/dashboard/activity']) {
+      '/dashboard/settings/client', '/dashboard/admin', '/dashboard/admin/runs', '/dashboard/billing/ledger', '/dashboard/activity',
+      // The Site audit tab also audits one of the owner's own websites.
+      '/dashboard/audits', '/dashboard/audits/', '/dashboard/audits/site/a1', '/dashboard/audits/site/a1/7']) {
       expect(v3NeedsClient(p), p).toBe(false);
     }
     expect(v3SectionTitle('/dashboard')).toBe('Overview');

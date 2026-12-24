@@ -1,5 +1,6 @@
 'use client';
-// v3 Audits area: three tabs (Page check, By city, Listings) under the
+// v3 Audits area: the Page check, By city and Listings tabs (the first tab,
+// Site audit, lives in SiteAudit.tsx) under the
 // shell's sticky tab row. Every audit, score, list and action is the
 // selected client's only: the client is the one picked in the sidebar
 // switcher, every request carries its id, and an answer for any other
@@ -169,7 +170,7 @@ function Head({ sub }: { sub: string }) {
   );
 }
 
-function Ring({ value, size = 56, label, big }: { value: number | null; size?: number; label: string; big?: boolean }) {
+export function Ring({ value, size = 56, label, big }: { value: number | null; size?: number; label: string; big?: boolean }) {
   const r = big ? 42 : 23;
   const sw = big ? 10 : 6;
   const vb = big ? 100 : 56;
@@ -192,7 +193,7 @@ function Ring({ value, size = 56, label, big }: { value: number | null; size?: n
   );
 }
 
-function Skeleton({ rows = 2 }: { rows?: number }) {
+export function Skeleton({ rows = 2 }: { rows?: number }) {
   return (
     <div className="av3-skel" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => <div key={i} className="v3-skel av3-skel-row" />)}
@@ -200,7 +201,7 @@ function Skeleton({ rows = 2 }: { rows?: number }) {
   );
 }
 
-function LoadError({ error, retry }: { error: string; retry: () => void }) {
+export function LoadError({ error, retry }: { error: string; retry: () => void }) {
   return (
     <div className="v3-card av3-empty" role="alert">
       <p>{error}</p>
@@ -305,7 +306,7 @@ function useAllAudits() {
  * No client is picked. While the client list is still loading this is a
  * skeleton: never the "pick a client" note or a check of another site.
  */
-function NoClient() {
+export function NoClient() {
   const { loading } = useBrands();
   if (loading) return <div data-testid="av3-client-loading"><Skeleton rows={3} /></div>;
   return <NoClientNote />;
@@ -317,7 +318,7 @@ function NoClientNote() {
 
 /* ─────────────────────────── Page check ─────────────────────────── */
 
-function pathOf(url: string) {
+export function pathOf(url: string) {
   try { const u = new URL(url); return (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)); } catch { return url; }
 }
 
@@ -828,12 +829,12 @@ export function PageCheckDetail({ id }: { id: string }) {
   return (
     <div className="av3-page">
       <header className="av3-head">
-        <Link className="av3-back" href="/dashboard/audits">← Page check</Link>
+        <Link className="av3-back" href="/dashboard/audits/page">← Page check</Link>
         <h1 className="av3-title">Page check</h1>
         <ClientChip />
       </header>
       {!brandId ? <NoClient /> : !mine ? <Skeleton rows={2} /> : mine.error || !mine.check ? (
-        <div className="v3-card av3-empty" role="alert"><p>{mine.error}</p><Link className="v3-btn v3-btn-secondary v3-btn-sm" href="/dashboard/audits">Back to Page check</Link></div>
+        <div className="v3-card av3-empty" role="alert"><p>{mine.error}</p><Link className="v3-btn v3-btn-secondary v3-btn-sm" href="/dashboard/audits/page">Back to Page check</Link></div>
       ) : (
         <>
           <section className="v3-card av3-score v3-rise" aria-label="Page score">

@@ -56,6 +56,8 @@ export const DELETE_STATEMENTS: ReadonlyArray<readonly [string, string]> = [
   ['geo_audits', 'DELETE FROM geo_audits WHERE user_id = $1'],
   // page_audits.brand_id is ON DELETE SET NULL (a check outlives its client).
   ['page_audits', 'DELETE FROM page_audits WHERE user_id = $1'],
+  // Site audits of the account's clients and own websites; their pages go with them (cascade).
+  ['site_audits', 'DELETE FROM site_audits WHERE user_id = $1'],
 
   // Rank tracking. account_id is the user id and has no FK to users.
   // rt_groups / rt_keywords / rt_checks cascade off rt_websites.

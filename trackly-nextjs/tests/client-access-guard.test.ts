@@ -71,6 +71,8 @@ const ALLOWED = new Set<string>([
   'POST /api/brands/[id]/report/pdf',
   'GET /api/page-audits', 'GET /api/page-audits/[id]', 'GET /api/geo-audits', 'GET /api/geo-audits/[id]',
   'GET /api/nap-audits', 'GET /api/nap-audits/[id]', 'GET /api/nap-audits/[id]/pdf',
+  // Site audit: results only. Starting one and "Add to fixes" are not here, so they are refused.
+  'GET /api/site-audits', 'GET /api/site-audits/[id]', 'GET /api/site-audits/[id]/pages/[pageId]',
   'GET /api/rank/sites', 'GET /api/rank/sites/[id]/keywords', 'GET /api/rank/keywords/[id]/history',
   'GET /api/rank-tracking/websites', 'GET /api/rank-tracking/websites/[id]', 'GET /api/rank-tracking/overview', 'GET /api/rank-tracking/keywords/[id]/history',
   'GET /api/auth/me', 'POST /api/auth/logout', 'POST /api/auth/refresh', 'GET /api/auth/resume',
@@ -176,6 +178,15 @@ describe('client access: every API route, as a client login', () => {
     expect(allow('GET', '/api/page-audits', `brandId=${OWN}`)).toBe(true);
     expect(allow('GET', '/api/page-audits', `brandId=${OWN}&unlinked=1`)).toBe(false);
     expect(allow('GET', '/api/page-audits', 'unlinked=1')).toBe(false);
+    // Site audit: its own client's results, never an own website, never a run.
+    expect(allow('GET', '/api/site-audits', `brandId=${OWN}`)).toBe(true);
+    expect(allow('GET', '/api/site-audits/a1/pages/7', `brandId=${OWN}`)).toBe(true);
+    expect(allow('GET', '/api/site-audits', 'siteId=w1')).toBe(false);
+    expect(allow('GET', '/api/site-audits', `brandId=${OWN}&siteId=w1`)).toBe(false);
+    expect(allow('GET', '/api/site-audits/a1/pages/7', 'siteId=w1')).toBe(false);
+    expect(allow('POST', '/api/site-audits', `brandId=${OWN}`)).toBe(false);
+    expect(allow('POST', '/api/site-audits/a1/fixes', `brandId=${OWN}`)).toBe(false);
+    expect(allow('GET', '/api/cron/site-audits', '')).toBe(false);
     expect(allow('GET', '/api/nap-audits/a1')).toBe(false);
     expect(allow('GET', '/api/nap-audits/a1', `brandId=${OWN}&brandId=${OTHER}`)).toBe(false);
     expect(allow('GET', '/api/rank/sites', `brand=${OWN}`)).toBe(true);
@@ -204,7 +215,8 @@ describe('client access: every API route, as a client login', () => {
         expect(verifyRequestAuth(bearer('GET', `${ORIGIN}/api/brands/${other}${tail}`, token))).toBeNull();
       }
     }
-    for (const p of ['/api/page-audits', '/api/geo-audits', '/api/nap-audits', '/api/page-audits/x', '/api/geo-audits/x', '/api/nap-audits/x']) {
+    for (const p of ['/api/page-audits', '/api/geo-audits', '/api/nap-audits', '/api/page-audits/x', '/api/geo-audits/x', '/api/nap-audits/x',
+      '/api/site-audits', '/api/site-audits/x', '/api/site-audits/x/pages/1']) {
       expect((await middleware(request('GET', `${ORIGIN}${p}?brandId=client_b`, a))).status).toBe(403);
       expect((await middleware(request('GET', `${ORIGIN}${p}?brandId=client_a`, a))).status).not.toBe(403);
     }
@@ -255,7 +267,7 @@ describe('client access: pages', () => {
     for (const p of ['/dashboard', '/dashboard/rank-tracking', '/dashboard/rank-tracking/overview', '/dashboard/prompts', '/dashboard/mentions', '/dashboard/proof',
       '/dashboard/fanout', '/dashboard/competitors', '/dashboard/competitors/trend', '/dashboard/competitors/engines', '/dashboard/citations',
       '/dashboard/recommendations', '/dashboard/accuracy', '/dashboard/reports', '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
-      '/dashboard/audits/page/a1', '/dashboard/geo-audits/a1', '/dashboard/nap-audits/a1', '/dashboard/geo-audits', '/dashboard/nap-audits']) expect(clientPageAllowed(p), p).toBe(true);
+      '/dashboard/audits/page', '/dashboard/audits/page/a1', '/dashboard/audits/site/a1', '/dashboard/audits/site/a1/7', '/dashboard/geo-audits/a1', '/dashboard/nap-audits/a1', '/dashboard/geo-audits', '/dashboard/nap-audits']) expect(clientPageAllowed(p), p).toBe(true);
     for (const p of ['/dashboard/settings/client', '/dashboard/settings/access', '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/billing',
       '/dashboard/account', '/dashboard/setup', '/dashboard/admin', '/dashboard/rank-tracking/alerts', '/dashboard/rank-tracking/reports',
       '/dashboard/rank-tracking/clients', '/dashboard/rank-tracking/add', '/dashboard/connect', '/dashboard/fixes', '/dashboard/activity', '/onboarding',
