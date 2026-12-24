@@ -8,6 +8,7 @@ import { shownPeriods } from '@/lib/progress-report';
 import { mergeHosts, siteOf } from '@/lib/source-type';
 import { RIVALS_CHANGED, rivalRulesKey, sameRivalRules } from '@/lib/rival-compare';
 import { fixDoneAction } from '@/lib/report/fix-done';
+import { moveLine } from '@/lib/report/ai-visibility-render';
 import { plural, points, pts } from '@/lib/plural';
 import { competitorSummary } from '@/lib/mcp/summarize';
 import { buildRivalRows } from '@/lib/rival-standing';
@@ -15,7 +16,7 @@ import { MIN_ENGINE_ANSWERS } from '@/lib/progress-report';
 import { cleanCitationCounts } from '@/lib/citation-hosts';
 import { PT_PER_MM, readPdf, type PdfDoc, type PdfPage, type TextBox } from './helpers/report-pdf-read';
 import {
-  CASES, JOHN, LONG_NAME, LIVE_DONE_RECS, allFailed, doneFixes, eightMonths, eightMonthsLive, fullOptions, hundredScans, oneScan, progressOf, zeroNamed, type Brand,
+  CASES, JOHN, LONG_NAME, LIVE_DONE_RECS, allFailed, doneFixes, eightMonths, eightMonthsLive, eightMonthsLoss, fullOptions, hundredScans, oneScan, progressOf, zeroNamed, type Brand,
 } from './helpers/report-cases';
 
 /**
@@ -78,12 +79,18 @@ function checkLayout(pdf: PdfDoc, d: ReportData, paper: Paper) {
       expect(t === mark || d.brand.startsWith(t), `page ${p.n}: "${b.str}" is drawn in the header band`).toBe(true);
       expect(b.bottom, `page ${p.n}: header text "${b.str}" runs into the content`).toBeLessThan(headBottom + TOL);
     }
-    // No page but the last is more than about half empty.
+    // No page but the last is more than about half empty. One exception: a
+    // section whose first unit is never split (the engine chart with its
+    // legend and cards, the share bar with its legend) starts the next page
+    // when it did not fit, so the page before it can end early.
+    const next = pdf.pages[p.n];
+    const first = next?.boxes.filter(b => b.top > headBottom - TOL).sort((x, y) => x.top - y.top)[0];
+    const beforeUnit = !!first && first.size >= 18;
     if (p.n < total) {
       const body = p.boxes.filter(b => !inFoot.includes(b) && !inHead.includes(b));
       const lowest = Math.max(...body.map(b => b.bottom));
       const room = footTop(p) - headBottom;
-      expect((lowest - headBottom) / room, `page ${p.n} is more than half empty`).toBeGreaterThan(0.45);
+      expect((lowest - headBottom) / room, `page ${p.n} is more than half empty`).toBeGreaterThan(beforeUnit ? 0.2 : 0.45);
     }
   }
 
@@ -429,6 +436,124 @@ describe('real PDFs: the content of the 8-month client that showed the defects',
     expect(d.competitors.every(c => typeof c.change === 'number')).toBe(true);
     expect(norm(pdf.text)).not.toContain(RIVALS_CHANGED);
   }, 120_000);
+});
+
+describe('real PDFs: the engine unit, calm loss lines and continued headers', () => {
+  let logs: ReturnType<typeof vi.spyOn>;
+  beforeAll(() => { logs = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterAll(() => { logs.mockRestore(); });
+  const cache = new Map<string, Promise<{ data: ReportData; pdf: PdfDoc }>>();
+  const get = (name: 'live' | 'loss', paper: Paper) => {
+    const k = `${name}-${paper}`;
+    if (!cache.has(k)) cache.set(k, make(name === 'live' ? eightMonthsLive() : eightMonthsLoss(), paper));
+    return cache.get(k)!;
+  };
+  const LEGEND = ['Strong, 60% and up', 'Good, 40 to 59%', 'Weak, 20 to 39%', 'Very low, under 20%'];
+
+  for (const paper of ['a4', 'letter'] as const) {
+    for (const name of ['live', 'loss'] as const) {
+      it(`${paper}, ${name}: (1) heading, chart, legend and insight cards share one page, in that order`, async () => {
+        const { data: d, pdf } = await get(name, paper);
+        if (name === 'loss') checkLayout(pdf, d, paper);
+        expect(d.engineNotes).toHaveLength(3);
+        const pages = pdf.pages.filter(p => p.boxes.some(b => b.str.trim() === 'Where AI names you'));
+        expect(pages).toHaveLength(1);
+        const page = pages[0];
+        const top = (str: string, exact = false) => {
+          const b = page.boxes.find(x => x.str.trim() === str || (!exact && x.str.trim().startsWith(str)));
+          expect(b, `"${str}" is not on the page of the engine chart (page ${page.n})`).toBeTruthy();
+          return b!.top;
+        };
+        const head = top('Where AI names you');
+        const rows = d.engines.map(x => top(x.engine, true));
+        const key = LEGEND.map(top);
+        // A card title can wrap: its first words are enough to find it.
+        const cards = d.engineNotes.map(n => top(n.title.split(' ').slice(0, 2).join(' ')));
+        expect(Math.min(...rows)).toBeGreaterThan(head);
+        expect(Math.min(...key)).toBeGreaterThan(Math.max(...rows));
+        expect(Math.min(...cards)).toBeGreaterThan(Math.max(...key));
+        // No other page holds a part of the unit.
+        for (const p of pdf.pages) {
+          if (p === page) continue;
+          for (const l of LEGEND) expect(norm(p.text)).not.toContain(l);
+          for (const n of d.engineNotes) expect(norm(p.text), `card "${n.title}" on page ${p.n}`).not.toContain(norm(n.text));
+        }
+      }, 120_000);
+    }
+
+    it(`${paper}: (2) gains first, then the loss, said calmly with both figures and the plan move`, async () => {
+      const { data: d, pdf } = await get('loss', paper);
+      const moves = d.progress!.engineMoves;
+      const signs = moves.map(m => Math.sign(m.delta));
+      expect(signs).toContain(1);
+      expect(signs.filter(x => x < 0)).toHaveLength(1);
+      expect(signs).toEqual([...signs].sort((a, b) => b - a));
+      const loss = moves[moves.length - 1];
+      expect(loss).toMatchObject({ engine: 'ChatGPT', from: 80 });
+      expect(loss.delta).toBeLessThan(-50);
+      // The plan really has a move for ChatGPT, and the line names that move.
+      const n = d.steps.findIndex(x => x.engines?.includes('ChatGPT'));
+      expect(n).toBeGreaterThanOrEqual(0);
+      expect(d.steps[n].title).toBe('Close the ChatGPT gap');
+      const line = `ChatGPT now names Summit Ridge Plumbing less often than at the start (${loss.to}% in month 8 so far, was 80% in the baseline week). Winning it back is move ${n + 1} of the plan at the end of this report.`;
+      const text = norm(pdf.text);
+      expect(text).toContain(line);
+      expect(text).not.toMatch(/ChatGPT named Summit Ridge Plumbing in \d+% of answers in month 8 so far, down/);
+      expect(text).not.toMatch(/down \d+ points from/);
+      // The step is printed under that number on the plan page.
+      const plan = pdf.pages.find(p => norm(p.text).includes('Close the ChatGPT gap'))!;
+      const title = plan.boxes.find(b => b.str.includes('Close the ChatGPT gap'))!;
+      const num = plan.boxes.find(b => b.str.trim() === String(n + 1) && Math.abs(b.top - title.top) < 12 && b.x < title.x);
+      expect(num, `the number ${n + 1} beside the plan step`).toBeTruthy();
+      // On the page, every gain line is above the loss line.
+      const page = pdf.pages.find(p => p.boxes.some(b => b.str.trim() === 'Engines that moved 5 points or more'))!;
+      const at = (start: string) => page.boxes.find(b => b.str.startsWith(start))!.top;
+      const lossTop = at('ChatGPT now names');
+      for (const m of moves.slice(0, -1)) expect(at(`${m.engine} named`)).toBeLessThan(lossTop);
+    }, 120_000);
+
+    it(`${paper}: (3) a continued group header drops the count badge, the first header keeps it`, async () => {
+      for (const name of ['live', 'loss'] as const) {
+        const { data: d, pdf } = await get(name, paper);
+        const counts = { Winning: 0, Weak: 0, Missing: 0 } as Record<string, number>;
+        d.questions.forEach(q => { if (q.group === 'win') counts.Winning++; else if (q.group === 'weak') counts.Weak++; else if (q.group === 'miss') counts.Missing++; });
+        let continued = 0;
+        for (const g of Object.keys(counts)) {
+          let first = 0;
+          for (const page of pdf.pages) {
+            for (const h of page.boxes.filter(b => b.str.trim() === g || b.str.trim() === `${g}, continued`)) {
+              // The badge sits on the header's line, right of the name.
+              const badge = page.boxes.filter(b => /^\d+$/.test(b.str.trim()) && Math.abs((b.top + b.bottom) / 2 - (h.top + h.bottom) / 2) < 6 && b.x > h.x);
+              if (h.str.includes('continued')) {
+                continued++;
+                expect(badge.map(b => b.str), `"${h.str}" on page ${page.n} repeats a count`).toEqual([]);
+              } else {
+                first++;
+                expect(badge.map(b => b.str.trim())).toEqual([String(counts[g])]);
+              }
+            }
+          }
+          if (counts[g]) expect(first, `"${g}" header`).toBe(1);
+        }
+        expect(continued, 'the fixture has continued headers').toBeGreaterThan(1);
+      }
+      const { pdf } = await get('loss', paper);
+      expect(norm(pdf.text)).toContain('Weak, continued Named, but by under 30% of the engines');
+    }, 120_000);
+  }
+
+  it('a loss the plan has no move for: the facts only, no claim', () => {
+    const d = buildReportData(eightMonthsLoss(), fullOptions(eightMonthsLoss(), 'a4'));
+    const loss = d.progress!.engineMoves.find(m => m.delta < 0)!;
+    const bare = `ChatGPT now names Summit Ridge Plumbing less often than at the start (${loss.to}% in month 8 so far, was 80% in the baseline week).`;
+    expect(moveLine({ ...d, steps: d.steps.filter(s => !s.engines) }, loss)).toBe(bare);
+    // A step about another engine is not this engine's step.
+    expect(moveLine({ ...d, steps: [{ title: 'Close the Grok gap', why: '', todo: '', engines: ['Grok'] }] }, loss)).toBe(bare);
+    // A gain is said as it was.
+    const gain = d.progress!.engineMoves[0];
+    expect(gain.delta).toBeGreaterThan(0);
+    expect(moveLine(d, gain)).toBe(gain.text.replace('the client', d.brand));
+  });
 });
 
 describe('content rules behind the PDF', () => {

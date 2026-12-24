@@ -95,7 +95,11 @@ export interface CompetitorRow { name: string; you: boolean; share: number; ment
 export interface SourceRow { domain: string; citations: number; type: 'own' | 'list' | ''; merged?: string[] }
 export type Paper = 'a4' | 'letter';
 export interface Note { title: string; text: string; alert?: boolean }
-export interface Step { title: string; why: string; todo: string }
+export interface Step {
+  title: string; why: string; todo: string;
+  /** The engines this move is about (full names), when it is about engines. */
+  engines?: string[];
+}
 
 export interface ReportData {
   brand: string;
@@ -574,6 +578,7 @@ function planSteps(d: ReportData, ok: AnyObj[], allSources: SourceRow[], brand: 
     const parts = w.map((e, i) => (i === 0 ? `${S(e.engine)} named ${d.brand} in ${e.sov}% of its answers` : `${S(e.engine)} in ${e.sov}%`));
     steps.push({
       title: `Close the ${joinAnd(w.map(e => S(e.engine)))} gap`,
+      engines: w.map(e => e.engine),
       why: `${joinAnd(parts)}, against ${d.sov}% overall.`,
       todo: `Ask ${w.length === 1 ? 'this engine' : 'these engines'} the tracked questions and note the businesses and sites ${w.length === 1 ? 'it names' : 'they name'}. Then earn a mention on those sites: local “best of” articles, trade associations and local news.`,
     });

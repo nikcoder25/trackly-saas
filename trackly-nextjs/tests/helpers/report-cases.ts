@@ -173,6 +173,32 @@ export function eightMonthsLive(): Brand {
     runs,
   };
 }
+/**
+ * 8 months where one engine really fell: ChatGPT named the client in 80% of
+ * its answers in the baseline week (100 answers per scan, so a fair
+ * baseline) and in 9% ever since. It is under 20% now, so the plan has a
+ * move for it. Rivals are the same in every scan.
+ */
+export function eightMonthsLoss(): Brand {
+  const base = seed.THIN_QUERIES as string[];
+  const queries = [...base, ...Array.from({ length: 80 }, (_, i) => `Who is the best plumber near ${TOWNS[i % TOWNS.length]} ${Math.floor(i / TOWNS.length) + 1}?`)];
+  const name = 'Summit Ridge Plumbing';
+  const rivals = ['Thompson Family Plumbing', 'Clemmer Services', '855 Got Clog'];
+  const runs: any[] = [];
+  const days = 232;
+  for (let d = days, i = 0; d >= 0; d -= 6, i++) {
+    const run = patternRun(`s${i}`, iso(d + 0.2), queries, name, rivals, 18 + Math.round(((days - d) / days) * 30));
+    for (const r of run.allResults) {
+      if (r.platform !== 'ChatGPT') continue;
+      const qi = queries.indexOf(r.query);
+      r.error = false; delete r.errorMessage;
+      r.mentioned = i < 2 ? qi % 5 !== 0 : qi % 11 === 0;
+      r.competitorMentions = r.mentioned ? [] : [rivals[qi % rivals.length]];
+    }
+    runs.push(restat(run, queries));
+  }
+  return { id: 'b_8m_loss', name, website: 'https://example-client.com', city: 'Boise', country: 'United Kingdom', industry: 'plumber', goal: 60, queries, competitors: rivals, runs };
+}
 const TOWNS = ['Meridian', 'Nampa', 'Caldwell', 'Eagle', 'Kuna', 'Star', 'Garden City', 'Emmett'];
 
 /** Recount a scan's stored totals after its answers were edited. */
@@ -213,4 +239,4 @@ export function fullOptions(b: Brand, paper?: Paper): ReportOptions {
   return { sections: ALL_SECTIONS, progress: progressOf(b), rangeDays: 30, paper, ...(b.doneRecs ? { fixesDone: doneFixes(b) } : {}) };
 }
 
-export const CASES: Record<string, () => Brand> = { 'one-scan': oneScan, 'hundred-scans': hundredScans, 'zero-named': zeroNamed, 'all-failed': allFailed, 'eight-months': eightMonths, 'eight-months-live': eightMonthsLive };
+export const CASES: Record<string, () => Brand> = { 'one-scan': oneScan, 'hundred-scans': hundredScans, 'zero-named': zeroNamed, 'all-failed': allFailed, 'eight-months': eightMonths, 'eight-months-live': eightMonthsLive, 'eight-months-loss': eightMonthsLoss };

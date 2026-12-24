@@ -15,7 +15,7 @@ import path from 'node:path';
 import { WINNING_RATE } from '@/lib/prompt-status';
 import { SHORT_ENGINE, band, joinAnd, fmtReportDate, type Paper, type ReportData, type QuestionRow } from './ai-visibility-data';
 import { direction } from '@/lib/client-report';
-import { ENGINE_MOVE_POINTS, MIN_ENGINE_ANSWERS, changeText, shownPeriods } from '@/lib/progress-report';
+import { ENGINE_MOVE_POINTS, MIN_ENGINE_ANSWERS, changeText, shownPeriods, type EngineMove } from '@/lib/progress-report';
 import { RIVALS_CHANGED } from '@/lib/rival-compare';
 
 const e = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -195,10 +195,13 @@ ${x.answered === 0 ? '<div class="ev na">No answers</div>' : `<div class="ev">${
   const silent = d.engines.filter(x => x.answered === 0).length;
   const sub = `Share of answers that named ${d.brand}, by AI engine. ${d.noAnswers ? 'No engine answered in this scan.'
     : `The black line marks the ${d.sov}% average.${silent ? ` ${silent === 1 ? 'One engine' : `${silent} engines`} gave no answers in this scan and ${silent === 1 ? 'has' : 'have'} no score.` : ''}`}`;
+  // One unit: the heading, the chart, its legend and the insight cards share a page.
   return section('engines', `${sh('Where AI names you', sub)}
+<div class="unit">
 ${rows}
 <div class="key"><span><i style="background:var(--mint)"></i>Strong, 60% and up</span><span><i style="background:var(--iris)"></i>Good, 40 to 59%</span><span><i style="background:var(--amber)"></i>Weak, 20 to 39%</span><span><i style="background:var(--coral)"></i>Very low, under 20%</span></div>
-${notes ? `<div class="notes">${notes}</div>` : ''}`);
+${notes ? `<div class="notes">${notes}</div>` : ''}
+</div>`);
 }
 
 const GROUPS: Record<QuestionRow['group'], (d: ReportData) => [string, string]> = {
@@ -260,6 +263,19 @@ function progressNote(d: ReportData): string {
 }
 
 /**
+ * One engine line. A gain is said as it is. A loss keeps both figures but
+ * is said calmly, and when the plan at the end of the report has a move for
+ * that engine the line says which one. Nothing is promised that the plan
+ * does not hold.
+ */
+export function moveLine(d: ReportData, m: EngineMove): string {
+  if (m.delta > 0) return m.text.replace('the client', d.brand);
+  const fact = `${m.engine} now names ${d.brand} less often than at the start (${m.to}% in ${m.period || 'the latest month'}, was ${m.from}% in the baseline week).`;
+  const n = d.steps.findIndex(s => Array.isArray(s.engines) && s.engines.includes(m.engine));
+  return n < 0 ? fact : `${fact} Winning it back is move ${n + 1} of the plan at the end of this report.`;
+}
+
+/**
  * "Progress since the start": the same headline, bars and table as the
  * card on the Reports page (lib/progress-report), plus one line per engine
  * that moved 5 points or more from its baseline.
@@ -287,7 +303,7 @@ function progressSection(d: ReportData): string {
     ? `<p class="small" style="margin-top:3mm">${e(joinAnd(out))} ${out.length === 1 ? 'is' : 'are'} not compared: fewer than ${MIN_ENGINE_ANSWERS} answers in the baseline week or the latest month, too few for a fair change.</p>`
     : '';
   const moves = p.engineMoves.length
-    ? `<h4 data-keep>Engines that moved ${ENGINE_MOVE_POINTS} points or more</h4>\n${p.engineMoves.map(m => `<p class="mv ${m.delta > 0 ? 'up' : 'dn'}" data-li>${e(m.text.replace('the client', d.brand))}</p>`).join('\n')}\n${thin}`
+    ? `<h4 data-keep>Engines that moved ${ENGINE_MOVE_POINTS} points or more</h4>\n${p.engineMoves.map(m => `<p class="mv ${m.delta > 0 ? 'up' : 'dn'}" data-li>${e(moveLine(d, m))}</p>`).join('\n')}\n${thin}`
     : thin;
   return section('progress', `${sh(PROGRESS_TITLE, p.detail)}
 <p class="pline" data-keep>${e(p.headline)}</p>

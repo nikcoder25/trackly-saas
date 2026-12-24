@@ -70,8 +70,8 @@ h1,h2,h3,h4,.lg,.big,.pline,.gn,.notes b,.callout b,.goal b,blockquote{word-spac
 .chg{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap}
 .chg.up{background:#E2F6EF;color:#087A58} .chg.dn{background:#FDE8E8;color:#B4262B} .chg.fl{background:var(--paper);color:var(--mute)}
 /* engines */
-.eng{display:grid;grid-template-columns:44mm 1fr 22mm 24mm;align-items:center;gap:6mm;padding:3.8mm 0;border-bottom:1px solid var(--fog)}
-.sh+.eng{margin-top:7mm}
+.eng{display:grid;grid-template-columns:44mm 1fr 22mm 24mm;align-items:center;gap:6mm;padding:3.3mm 0;border-bottom:1px solid var(--fog)}
+.sh+.eng,.sh+.unit{margin-top:5.5mm}
 .en{font-weight:600;font-size:13px;overflow-wrap:anywhere}
 .eseg{display:grid;grid-template-columns:repeat(20,1fr);gap:2px;position:relative;height:16px}
 .eseg b{background:var(--fog);border-radius:2px}
@@ -83,7 +83,7 @@ h1,h2,h3,h4,.lg,.big,.pline,.gn,.notes b,.callout b,.goal b,blockquote{word-spac
 .ec{text-align:right}
 .key{display:flex;flex-wrap:wrap;gap:2mm 6mm;font-size:10px;color:var(--mute);margin-top:4mm;align-items:center}
 .key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;margin-top:9mm}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;margin-top:6.5mm}
 .notes div{border-top:3px solid var(--ink);padding-top:3mm}
 .notes b{font-family:Bric;font-size:16px;font-weight:700;display:block;line-height:1.2;margin-bottom:2mm;letter-spacing:-.01em}
 .notes p{color:var(--mute);font-size:11px}
@@ -175,7 +175,7 @@ h3{font-family:Bric;font-weight:700;font-size:17px;letter-spacing:-.012em;line-h
 #src{display:none}
 /* only if the script could not run: Chrome cuts the pages itself */
 html.native #src{display:block;padding:0 16mm}
-html.native #src section{break-before:page} html.native tr,html.native .st,html.native .qt,html.native .eng{break-inside:avoid}
+html.native #src section{break-before:page} html.native tr,html.native .unit,html.native .st,html.native .qt,html.native .eng{break-inside:avoid}
 html.native thead{display:table-header-group}
 </style></head><body>
 {{COVER}}
@@ -270,6 +270,9 @@ html.native thead{display:table-header-group}
       var c = gh.cloneNode(true);
       var gn = c.querySelector('.gn');
       if (gn) gn.textContent = (gh.getAttribute('data-g') || gn.textContent) + ', continued';
+      // The count is the whole group's, not the rows that follow here: not repeated.
+      var gc = c.querySelector('.gc');
+      if (gc) gc.parentNode.removeChild(gc);
       return c;
     }
     /* A list of lines. A short one stays whole with its heading and moves
