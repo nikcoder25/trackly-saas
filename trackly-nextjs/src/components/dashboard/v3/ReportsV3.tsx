@@ -83,7 +83,7 @@ function sectionState(d: PageData): Record<SectionKey, { ok: boolean; why?: stri
     quotes: d.quotes.length ? { ok: true } : { ok: false, why: 'None saved yet. Add them from Proof.' },
     rivals: { ok: true },
     fixes: d.fixesDone.length ? { ok: true } : { ok: false, why: `None marked done in the last ${d.days} days.` },
-    site: d.siteHealth ? { ok: true } : { ok: false, why: 'No site audit yet. It runs from Audits.' },
+    site: d.siteHealth ? { ok: true, why: `Site audit of ${shortDate(d.siteHealth.checkedAt)}: ${d.siteHealth.score} of 100, with the top fixes.` } : { ok: false, why: 'No site audit yet. It runs from Audits.' },
   };
 }
 
@@ -161,6 +161,7 @@ function Preview({ d, sections }: { d: PageData; sections: SectionKey[] }) {
       ) : (
         <span className="v3-rep-pnone">{now == null ? 'No score yet' : 'Score left out'}</span>
       )}
+      {sections.includes('site') && d.siteHealth && <span className="v3-rep-pk" data-testid="preview-site">Site health {d.siteHealth.score} of 100</span>}
       <span className="v3-rep-pcount" data-testid="preview-count">{sections.length} of {REPORT_SECTIONS.length} sections</span>
     </div>
   );

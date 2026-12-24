@@ -8,15 +8,18 @@
  */
 import { randomUUID } from 'crypto';
 import { pool } from './db';
+import { schemaOnce } from './schema-once';
 import { cleanStoredQuote } from './quote';
 
 export type ReportItemKind = 'mention' | 'query';
 export interface ReportItem { id: string; kind: ReportItemKind; payload: Record<string, unknown>; position: number }
 export interface ReportDraft { title: string; note: string; items: ReportItem[] }
 
-let schemaEnsured = false;
-export async function ensureReportSchema(): Promise<void> {
-  if (schemaEnsured) return;
+// Several loaders of one Reports request call this at the same moment. On a
+// database where the tables do not exist yet, the plain CREATE TABLE IF NOT
+// EXISTS raced and the loser failed with 23505. schemaOnce runs it once per
+// process and retries the lost race.
+export const ensureReportSchema: () => Promise<void> = schemaOnce(async () => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS report_drafts (
       brand_id   TEXT PRIMARY KEY,
@@ -76,8 +79,7 @@ export async function ensureReportSchema(): Promise<void> {
   // nullable column with no default: no existing row is rewritten, and NULL
   // means "count from the first stored scan".
   await pool.query(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS progress_start DATE`);
-  schemaEnsured = true;
-}
+});
 
 export type ReportFrequency = 'off' | 'weekly' | 'monthly';
 

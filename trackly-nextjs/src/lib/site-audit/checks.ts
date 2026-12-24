@@ -7,7 +7,7 @@
  * when the audit could not know (no key for Core Web Vitals, no saved
  * address to compare with): it never invents a result.
  */
-import { AI_CRAWLERS, LIMITS } from './constants';
+import { AI_CRAWLERS, LIMITS, SITE_AUDIT_PAGE_CAP } from './constants';
 import { parseRobotsFile, rulesFor, robotsAllow } from './robots';
 import { digitsOf, pageKey, type PageFacts } from './html';
 import type { CrawlState, ImageInfo } from './crawler';
@@ -114,6 +114,13 @@ export interface SiteData {
   cwv: CwvResult | null;
   cwvNote?: string;
 }
+
+/** Core Web Vitals without a PageSpeed key: the plain reason shown on the row. */
+export const CWV_NOT_SET_UP = 'Not measured: the speed check is not set up. It needs a Google PageSpeed key (PAGESPEED_API_KEY) on the server.';
+/** A check with no result at all still says why. */
+const NO_REASON = 'Not measured: this check could not be run in this audit.';
+
+export { notMeasuredReason } from './reason';
 
 const MAX_PAGES_PER_CHECK = 500;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -336,7 +343,9 @@ export function runChecks(d: SiteData): CheckResult[] {
   }
   {
     if (!state.sitemap.found) set('orphans', 'not_measured', 'Not measured: without a sitemap the audit cannot know about pages nothing links to.');
-    else if (!complete) set('orphans', 'not_measured', 'Not measured: this needs every page of the site, and the audit stopped early.');
+    else if (!complete) set('orphans', 'not_measured', /more than [\d,]+ pages/.test(state.stop || '')
+      ? `Not measured: the site has more pages than the audit reads (${SITE_AUDIT_PAGE_CAP.toLocaleString('en-US')}). A page that looks unlinked may be linked from a page that was not read.`
+      : 'Not measured: the audit stopped before it read every page. A page that looks unlinked may be linked from a page that was not read.');
     else {
       const pages = live.filter(p => p.inSitemap && pageKey(p.url) !== homeKey && !inlinks.get(pageKey(p.url))).map(p => ({ url: p.url, note: 'In the sitemap, but no page links to it' }));
       if (!pages.length) set('orphans', 'pass', 'Every page in the sitemap is linked from another page.');
@@ -352,7 +361,7 @@ export function runChecks(d: SiteData): CheckResult[] {
   /* ── Speed and mobile ── */
   {
     const c = d.cwv;
-    if (!c || (c.lcpMs == null && c.inpMs == null && c.cls == null)) set('cwv', 'not_measured', d.cwvNote || 'Not measured.');
+    if (!c || (c.lcpMs == null && c.inpMs == null && c.cls == null)) set('cwv', 'not_measured', d.cwvNote || CWV_NOT_SET_UP);
     else {
       const levels: CheckStatus[] = [];
       const parts: string[] = [];
@@ -552,7 +561,7 @@ export function runChecks(d: SiteData): CheckResult[] {
   }
 
   return CHECKS.map(def => {
-    const r = out.get(def.id) || { status: 'not_measured' as CheckStatus, summary: 'Not measured.', pages: [] };
+    const r = out.get(def.id) || { status: 'not_measured' as CheckStatus, summary: NO_REASON, pages: [] };
     return { id: def.id, group: def.group, label: def.label, weight: def.weight, why: def.why, fix: def.fix, ...r };
   });
 }

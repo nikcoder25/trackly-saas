@@ -7,11 +7,11 @@
  * Report) is used when Google has it; otherwise the lab test, where INP
  * cannot be measured and stays "not measured".
  */
-import type { CwvResult } from './checks';
+import { CWV_NOT_SET_UP, type CwvResult } from './checks';
 
 export const pageSpeedEnabled = () => !!process.env.PAGESPEED_API_KEY;
 
-export const CWV_NO_KEY = 'Not measured. Core Web Vitals need a Google PageSpeed key (PAGESPEED_API_KEY), which is not set.';
+export const CWV_NO_KEY = CWV_NOT_SET_UP;
 
 type Json = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

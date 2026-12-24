@@ -215,10 +215,24 @@ async function main() {
     await check(`${tag} results: Core Web Vitals say "Not measured" (no PageSpeed key), never a number`, async () => {
       const b = page.locator('[data-testid="check-cwv"]');
       expect(norm(await b.innerText()).endsWith('Not measured'), 'pill');
+      expect(norm(await page.locator('[data-testid="why-cwv"]').innerText()) === 'The speed check is not set up. It needs a Google PageSpeed key (PAGESPEED_API_KEY) on the server.', 'the reason beside the row');
       await b.click();
       const d = norm(await page.locator('[data-testid="check-detail-cwv"]').innerText());
-      expect(/^Not measured\./.test(d) && !/\d+(\.\d+)? ?(s|ms)\b/.test(d), `detail "${d}"`);
+      expect(/^Not measured: the speed check is not set up\./.test(d) && !/\d+(\.\d+)? ?(s|ms)\b/.test(d), `detail "${d}"`);
       await b.click();
+    });
+    await check(`${tag} results: every "Not measured" row says why, beside the row`, async () => {
+      const rows = page.locator('[data-testid="groups"] [data-status="not_measured"]');
+      const n = await rows.count();
+      expect(n > 0, 'no row to check');
+      for (let i = 0; i < n; i++) {
+        const id = (await rows.nth(i).getAttribute('data-testid')).replace('check-', '');
+        const why = norm(await rows.nth(i).locator(`[data-testid="why-${id}"]`).innerText());
+        expect(why.length > 20 && !/^not measured/i.test(why), `${id}: "${why}"`);
+      }
+      // A measured row carries no reason line.
+      expect(await page.locator('[data-testid="groups"] [data-status="pass"] .sa3-check-why').count() === 0, 'a reason on a passed row');
+      await noOverflow(page);
     });
     await check(`${tag} results: Pages are listed worst first, with search`, async () => {
       const rows = page.locator('[data-testid="page-rows"] li');
