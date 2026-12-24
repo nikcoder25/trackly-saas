@@ -7,7 +7,7 @@
  * changes.
  */
 import { describe, expect, it } from 'vitest';
-import { CHECKS, GROUPS, runChecks, isServicePage, type CheckResult, type SiteData } from '@/lib/site-audit/checks';
+import { CHECKS, CWV_NOT_SET_UP, GROUPS, notMeasuredReason, runChecks, isServicePage, type CheckResult, type SiteData } from '@/lib/site-audit/checks';
 import { emptyFacts, extractPage, normalizeUrl, crawlable, pageKey, phonesIn, scanSchema, type PageFacts } from '@/lib/site-audit/html';
 import { parseRobotsFile, rulesFor, robotsAllow } from '@/lib/site-audit/robots';
 import type { CrawlState } from '@/lib/site-audit/crawler';
@@ -72,6 +72,51 @@ const paths = (c: CheckResult) => c.pages.map(p => new URL(p.url).pathname);
 const svc = (o: Parameters<typeof page>[0]) => page({ title: 'Furnace Repair in Billings MT | Platinum HVAC', description: 'Furnace repair in Billings, same day.', h1: 'Furnace Repair in Billings', canonical: `${O}/services/furnace-repair-billings`, links: NAV, seed: 'furnace', head: ld({ '@context': 'https://schema.org', '@type': 'Service' }), ...o });
 
 describe('site audit checks', () => {
+  describe('a "Not measured" row always says why', () => {
+    const CAP = 'This site has more than 200 pages. The first 200 were checked.';
+    it('orphan pages on a site over the page cap: the reason is the cap, in plain words', () => {
+      const c = get(runChecks(data({ state: state({ stop: CAP }) })), 'orphans');
+      expect(c.status).toBe('not_measured');
+      expect(c.summary).toBe('Not measured: the site has more pages than the audit reads (200). A page that looks unlinked may be linked from a page that was not read.');
+      expect(c.pages).toEqual([]);
+    });
+    it('orphan pages when the audit stopped for another reason, or the site has no sitemap', () => {
+      expect(get(runChecks(data({ state: state({ stop: 'The site stopped answering after 12 pages, so the rest could not be read.' }) })), 'orphans').summary)
+        .toBe('Not measured: the audit stopped before it read every page. A page that looks unlinked may be linked from a page that was not read.');
+      expect(get(runChecks(data({ state: state({ sitemap: { found: false, listedInRobots: false, count: 0, sources: [] } }) })), 'orphans').summary)
+        .toBe('Not measured: without a sitemap the audit cannot know about pages nothing links to.');
+    });
+    it('Core Web Vitals with no key: the speed check is not set up', () => {
+      for (const d of [data({ cwv: null, cwvNote: CWV_NOT_SET_UP }), data({ cwv: null })]) {
+        expect(get(runChecks(d), 'cwv').summary).toBe('Not measured: the speed check is not set up. It needs a Google PageSpeed key (PAGESPEED_API_KEY) on the server.');
+      }
+    });
+    it('every check that can be left unmeasured carries a reason, in every case tried', () => {
+      const bare = { name: 'Platinum HVAC LLC', city: '', areas: [], nap: null };
+      const cases: SiteData[] = [
+        data({ cwv: null }),
+        data({ cwv: null, outbound: null, images: null, state: state({ stop: CAP }) }),
+        data({ cwv: null, outbound: null, images: {}, ctx: bare, state: state({ llms: null, sitemap: { found: false, listedInRobots: false, count: 0, sources: [] } }) }),
+        data({ cwv: null, ctx: bare, pages: facts({ '/about': good()['/about'] }) }),
+        data({ cwv: null, pages: [] }),
+      ];
+      const seen = new Set<string>();
+      for (const d of cases) for (const c of runChecks(d)) {
+        if (c.status !== 'not_measured') continue;
+        seen.add(c.id);
+        expect(c.summary, c.id).toMatch(/^Not measured: \S.{20,}\.$/);
+        expect(notMeasuredReason(c.summary).length, c.id).toBeGreaterThan(20);
+      }
+      for (const id of ['cwv', 'orphans', 'broken_outbound', 'image_weight', 'oversized_images', 'nap_match', 'city_pages', 'service_city', 'llms_txt']) expect([...seen], id).toContain(id);
+    });
+    it('the reason shown on the row: the summary without "Not measured", never empty', () => {
+      expect(notMeasuredReason('Not measured: the site has more pages than the audit reads (200).')).toBe('The site has more pages than the audit reads (200).');
+      // Audits stored before this change.
+      expect(notMeasuredReason('Not measured. Core Web Vitals need a Google PageSpeed key (PAGESPEED_API_KEY), which is not set.')).toBe('Core Web Vitals need a Google PageSpeed key (PAGESPEED_API_KEY), which is not set.');
+      for (const bare of ['Not measured.', 'Not measured', '', null, undefined]) expect(notMeasuredReason(bare)).toBe('This check could not be run in this audit.');
+    });
+  });
+
   it('there are 37 checks in 8 groups, each with a plain why and how to fix', () => {
     expect(CHECKS.length).toBe(37);
     expect(GROUPS.map(g => g.title)).toEqual(['Crawl and indexing', 'On-page', 'Links', 'Speed and mobile', 'Schema', 'Local SEO', 'Images', 'AI readiness']);
@@ -217,7 +262,7 @@ describe('site audit checks', () => {
 
   describe('Speed and mobile', () => {
     it('Core Web Vitals: not measured without a key, never a made-up value', () => {
-      const c = get(runChecks(data({ cwv: null, cwvNote: 'Not measured. Core Web Vitals need a Google PageSpeed key (PAGESPEED_API_KEY), which is not set.' })), 'cwv');
+      const c = get(runChecks(data({ cwv: null, cwvNote: CWV_NOT_SET_UP })), 'cwv');
       expect(c.status).toBe('not_measured');
       expect(c.summary).toContain('Not measured');
       expect(c.summary).not.toMatch(/\d+(\.\d+)? ?(s|ms)\b/);

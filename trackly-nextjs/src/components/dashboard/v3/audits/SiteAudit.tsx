@@ -18,6 +18,7 @@ import { useClientAccess } from '@/contexts/AuthContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { initials } from '@/lib/initials';
 import { shortDate } from '@/lib/audits-model';
+import { notMeasuredReason } from '@/lib/site-audit/reason';
 import { Ring, Skeleton, LoadError, NoClient, pathOf } from './AuditsV3';
 import './audits.css';
 
@@ -369,7 +370,11 @@ function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: D
                   <li key={c.id}>
                     <button type="button" className="sa3-check" aria-expanded={open === `g:${c.id}`} onClick={() => toggle(`g:${c.id}`)} data-testid={`check-${c.id}`} data-status={c.status}>
                       <span className={`sa3-dot sa3-${c.status}`} aria-hidden="true" />
-                      <span className="sa3-check-l">{c.label}</span>
+                      <span className="sa3-check-l">
+                        {c.label}
+                        {/* A row never says "Not measured" without the reason beside it. */}
+                        {c.status === 'not_measured' && <span className="sa3-check-why" data-testid={`why-${c.id}`}>{notMeasuredReason(c.summary)}</span>}
+                      </span>
                       <StatusPill status={c.status} />
                     </button>
                     {open === `g:${c.id}` && <CheckPages check={c} pageIds={pageIds} auditId={a.id} />}

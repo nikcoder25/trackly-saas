@@ -170,6 +170,7 @@ async function api(page, brand, q = 'days=30') {
   expect(r.ok(), `api ${r.status()}`);
   return r.json();
 }
+const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 const sectionsOf = (url) => decodeURIComponent(new URL(url).searchParams.get('sections') || '').split(',').filter(Boolean);
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), fullPage: true }); } };
 
@@ -260,6 +261,36 @@ const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursiv
         expect(await fixes.isDisabled(), 'Fixes done enabled with no data');
         expect(/None marked done/.test(await page.locator('[data-testid="sections"]').innerText()), 'no reason given');
       } else expect(!(await fixes.isDisabled()), 'Fixes done disabled with data');
+    });
+
+    await check(`${tag} Site health: offered with the real score when a site audit exists, and its toggle reaches the download`, async () => {
+      const sw = page.locator('[role="switch"][data-section="Site health"]');
+      const db = new Client({ connectionString: DB_URL });
+      await db.connect();
+      const audit = (await db.query(`SELECT score FROM site_audits WHERE brand_id = $1 AND status IN ('done','partial') AND score IS NOT NULL ORDER BY finished_at DESC NULLS LAST LIMIT 1`, [A]).catch(() => ({ rows: [] }))).rows[0];
+      await db.end();
+      const box = norm(await page.locator('[data-testid="sections"]').innerText());
+      if (!audit) {
+        expect(rep.siteHealth == null, 'the API offers a site health with no audit');
+        expect(await sw.isDisabled() && /No site audit yet/.test(box), 'off, with the reason');
+        expect(await page.locator('[data-testid="preview-site"]').count() === 0, 'preview shows a site health with no audit');
+        return;
+      }
+      expect(rep.siteHealth && rep.siteHealth.score === Number(audit.score), `API score ${JSON.stringify(rep.siteHealth)} vs audit ${audit.score}`);
+      expect(!(await sw.isDisabled()), 'the toggle is offered');
+      expect(new RegExp(`${audit.score} of 100, with the top fixes`).test(box), `what it adds: ${box}`);
+      if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+      const line = norm(await page.locator('[data-testid="preview-site"]').textContent());
+      expect(line === `Site health ${audit.score} of 100`, `preview line "${line}"`);
+      await page.locator('.v3-rep-main').click();
+      await page.waitForTimeout(500);
+      expect(sectionsOf(seen.pdf.at(-1)).includes('site'), `download with the section on: ${sectionsOf(seen.pdf.at(-1))}`);
+      await sw.click();
+      expect(await page.locator('[data-testid="preview-site"]').count() === 0, 'preview line stays when off');
+      await page.locator('.v3-rep-main').click();
+      await page.waitForTimeout(500);
+      expect(!sectionsOf(seen.pdf.at(-1)).includes('site'), `download with the section off: ${sectionsOf(seen.pdf.at(-1))}`);
+      await sw.click();
     });
 
     await check(`${tag} custom panel: this client's prompts and quotes, picks reach the POST`, async () => {

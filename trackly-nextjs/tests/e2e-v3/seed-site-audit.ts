@@ -11,6 +11,7 @@
  */
 import { pool } from '@/lib/db';
 import { ensureSiteAuditSchema, enqueueSiteAudit, brandTarget } from '@/lib/site-audit/store';
+import { CWV_NOT_SET_UP } from '@/lib/site-audit/checks';
 import { processSiteAudit } from '@/lib/site-audit/run';
 import { page, startSite, testDeps } from '../site-audit/fixture-site';
 
@@ -49,7 +50,7 @@ async function runOne(fixed: boolean): Promise<string> {
   try {
     const t = (await brandTarget(USER, BRAND))!;
     const { audit } = await enqueueSiteAudit({ ...t, domain: site.origin }, fixed ? 'manual' : 'auto_first');
-    const r = await processSiteAudit(audit.id, { deps: testDeps(), measureSpeed: async () => ({ cwv: null, note: 'Not measured. Core Web Vitals need a Google PageSpeed key (PAGESPEED_API_KEY), which is not set.' }) });
+    const r = await processSiteAudit(audit.id, { deps: testDeps(), measureSpeed: async () => ({ cwv: null, note: CWV_NOT_SET_UP }) });
     if (r !== 'finished') throw new Error(`seed audit ended as ${r}`);
     // Name the rows after the client's own domain (the audit read 127.0.0.1 only).
     await pool.query(`UPDATE site_audits SET domain = 'coolbreezehvac.com', summary = replace(summary::text, $2, $3)::jsonb WHERE id = $1`, [audit.id, site.origin, SITE]);

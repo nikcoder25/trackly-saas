@@ -241,6 +241,7 @@
 .v3 .sa3-check:hover { background: var(--v3-subtle); }
 .v3 .sa3-check:focus-visible { outline: 3px solid var(--v3-accent-ring); outline-offset: 1px; }
 .v3 .sa3-check-l { flex: 1 1 auto; min-width: 0; }
+.v3 .sa3-check-why { display: block; margin-top: 2px; font: 400 12.5px/1.4 var(--v3-sans); color: var(--v3-text-3); }
 .v3 .sa3-checks .sa3-detail { margin-bottom: 8px; }
 
 /* Pages */

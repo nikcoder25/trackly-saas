@@ -280,6 +280,56 @@ describe.skipIf(!DB)('site audit jobs (database)', () => {
     await pool.query(`UPDATE site_audits SET status = 'failed', reason = 'test over', finished_at = NOW() WHERE brand_id = $1`, [b]);
   });
 
+  it('a client with a site audit: Reports offers "Site health" and the PDF prints the real score and top fixes', async () => {
+    const { reportPageData } = await import('@/lib/client-report-data');
+    const { buildReportData } = await import('@/lib/report/ai-visibility-data');
+    const { renderReportHtml } = await import('@/lib/report/ai-visibility-render');
+    const { nestadu } = await import('../scripts/report-fixtures/fixtures');
+    const s = await site({
+      '/': page({ links: ['/services/furnace-repair', '/about'], canonical: '{ORIGIN}/' }),
+      '/services/furnace-repair': page({ links: ['/'], title: 'Furnace Repair in Billings by Platinum HVAC LLC', canonical: '{ORIGIN}/services/furnace-repair', seed: 'svc' }),
+      '/about': page({ links: ['/gone'], title: 'About Platinum HVAC LLC of Billings Montana', h1: 'About Platinum HVAC', canonical: '{ORIGIN}/about', seed: 'about' }),
+      '/robots.txt': 'User-agent: *\nAllow: /\nSitemap: {ORIGIN}/sitemap.xml\n',
+      '/sitemap.xml': '<urlset><url><loc>{ORIGIN}/</loc></url><url><loc>{ORIGIN}/about</loc></url></urlset>',
+    });
+    const { id, brandId, target } = await queue(s.origin);
+    // Before the audit: nothing to offer, and asking for the section prints nothing.
+    expect(await store.reportSiteHealth(brandId)).toBeNull();
+    const brandRow = { id: brandId, userId: OWNER, name: 'Platinum HVAC LLC', website: s.origin };
+    expect((await reportPageData(brandRow, 'owner', 30)).siteHealth).toBeNull();
+
+    expect(await run.processSiteAudit(id, opts())).toBe('finished');
+    const audit = (await store.getAudit(target, id))!;
+    const health = (await store.reportSiteHealth(brandId))!;
+    // The Reports page: the toggle is offered, with the audit's own score.
+    const pageData = await reportPageData(brandRow, 'owner', 30);
+    expect(pageData.siteHealth).toEqual({ score: audit.score, checkedAt: health.checkedAt });
+    // The numbers are the audit's own.
+    expect(health.score).toBe(audit.score);
+    expect(health.pagesRead).toBe(audit.summary!.pagesRead);
+    expect(health.counts).toEqual({ errors: audit.summary!.counts.errors, warnings: audit.summary!.counts.warnings, passed: audit.summary!.counts.passed });
+    expect(health.previousScore).toBeNull();
+    const top = audit.summary!.fixFirst.slice(0, 5).map(cid => audit.summary!.checks.find(c => c.id === cid)!);
+    expect(top.length).toBeGreaterThan(0);
+    expect(health.fixes.map(f => f.title)).toEqual(top.map(c => c.summary));
+    expect(top.every(c => c.status === 'error' || c.status === 'warning')).toBe(true);
+
+    // The PDF, with the section switched on.
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const html = renderReportHtml(buildReportData(nestadu(), { sections: ['score', 'site'], siteHealth: health }));
+    const sec = html.slice(html.indexOf('data-sec="site"'), html.indexOf('data-sec="plan"'));
+    expect(html).toContain('data-sec="site"');
+    expect(sec).toContain(`${audit.score} of 100`);
+    expect(sec).toContain(`${health.counts.errors} error`);
+    for (const c of top) {
+      const title = esc(c.summary);
+      expect(sec.includes(title) || sec.includes(c.summary), c.summary).toBe(true);
+    }
+    // Switched off (or the old default PDF): not printed.
+    expect(renderReportHtml(buildReportData(nestadu(), { sections: ['score'], siteHealth: health }))).not.toContain('data-sec="site"');
+    expect(renderReportHtml(buildReportData(nestadu(), { siteHealth: health }))).not.toContain('data-sec="site"');
+  });
+
   it('the line: says where a site stands, from real rows only', async () => {
     const mine = await brand('line-a.test');
     const t = (await store.brandTarget(OWNER, mine))!;
