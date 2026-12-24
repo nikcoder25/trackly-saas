@@ -18,6 +18,7 @@
  *                                    "Couldn't load recommendations" UI
  *                                    from PR #472, with Try-again
  */
+import { refreshSession } from '@/lib/fetch-client';
 
 export interface RecommendationRow {
   id: string;
@@ -129,10 +130,5 @@ export async function loadRecsWithRetry(
  * just like the rest of the dashboard.
  */
 export async function defaultRefresh(): Promise<boolean> {
-  try {
-    const r = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
-    return r.ok;
-  } catch {
-    return false;
-  }
+  return refreshSession();
 }

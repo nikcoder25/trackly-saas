@@ -33,6 +33,20 @@ export function rivalName(value: string, names: Record<string, string> | null | 
   return n;
 }
 
+/**
+ * What a tracked rival is called everywhere: the saved business name exactly
+ * as typed, else the plain web address. A name is never guessed from a domain.
+ */
+export function rivalDisplay(value: string, names: Record<string, string> | null | undefined): string {
+  return rivalName(value, names) || cleanRivalValue(value);
+}
+
+/** Saved names from a brand object, or {} when none are stored. */
+export function savedRivalNames(brand: unknown): Record<string, string> {
+  const n = (brand as { competitorNames?: unknown } | null | undefined)?.competitorNames;
+  return n && typeof n === 'object' && !Array.isArray(n) ? n as Record<string, string> : {};
+}
+
 /** Saved as a web address and no business name given yet. */
 export function needsName(value: string, names: Record<string, string> | null | undefined): boolean {
   return isWebAddress(value) && !rivalName(value, names);

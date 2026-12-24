@@ -185,8 +185,13 @@ async function badges(browser, vp) {
       await el.waitFor({ timeout: 30000 });
       const t = norm(await el.innerText());
       expect(t === 'CB', `badge "${t}"`);
-      const box = await el.boundingBox();
-      const fits = await el.evaluate(n => n.scrollWidth <= n.clientWidth + 1);
+      // The header is drawn again when the page data arrives: measure the badge that is on screen.
+      let box = null, fits = false;
+      for (let i = 0; i < 20 && !box; i++) {
+        box = await el.boundingBox().catch(() => null);
+        if (box) fits = await el.evaluate(n => n.scrollWidth <= n.clientWidth + 1).catch(() => { box = null; return false; });
+        if (!box) await page.waitForTimeout(150);
+      }
       expect(box && box.width >= 16 && fits, `two letters do not fit (${box && box.width}px)`);
     });
   }
@@ -374,7 +379,9 @@ async function reportsHero(browser, vp) {
     } else {
       await check(`${tag} real data: the heading follows the real progress, and the page data carries the new fields`, async () => {
         expect(real && 'positive' in real && typeof real.progress.likeForLike === 'string', 'positive or likeForLike missing in the page data');
-        const down = real.progress.state === 'ready' && real.progress.delta < 0;
+        // "A win" needs a real gain: up on the baseline once it is set, else up since the scan before.
+        const gain = real.progress.state === 'ready' && real.progress.delta != null ? real.progress.delta > 0 : real.lastChange != null && real.lastChange > 0;
+        const down = !gain;
         const h = norm(await title.innerText());
         expect(h === (down ? 'Send your client this month’s report' : 'Send your client a win'), `heading "${h}" with delta ${real.progress.delta}`);
         if (real.progress.state === 'ready' && real.progress.likeForLike) expect(norm(await page.locator('[data-testid="progress-like"]').innerText()) === real.progress.likeForLike, 'line differs from the data');

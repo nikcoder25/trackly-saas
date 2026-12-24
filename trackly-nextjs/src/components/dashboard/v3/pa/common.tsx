@@ -2,6 +2,7 @@
 // Shared parts of the four Prompts & answers tabs: page header with the
 // client chip, brand-scoped data loading, dialogs, pagination, skeleton.
 
+import { refreshSession } from '@/lib/fetch-client';
 import * as React from 'react';
 import { useBrands } from '@/contexts/BrandContext';
 import { V3Icon } from '../icons';
@@ -35,8 +36,8 @@ export function useScopedJson<T>(url: string | null): Scoped<T> {
       try {
         let res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: ac.signal });
         if (res.status === 401) {
-          const r = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include', signal: ac.signal });
-          if (r.ok) res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: ac.signal });
+          await refreshSession();
+          res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: ac.signal });
         }
         const body = await res.json().catch(() => ({}));
         if (ac.signal.aborted) return;

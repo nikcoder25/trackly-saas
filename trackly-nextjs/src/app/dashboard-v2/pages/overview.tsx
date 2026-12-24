@@ -21,7 +21,7 @@ import { scoreAnswers, scoreRun, normalizeRunScores, isFailedAnswer, failedAnswe
 import { summarizeEngines, canonicalEngine, type EngineSummary } from '@/lib/engine-status';
 import { buildRivalRows, cleanCompetitorList, leadsRivals } from '@/lib/rival-standing';
 import { RIVALS_CHANGED, sameRivalRules } from '@/lib/rival-compare';
-import { friendlyCompetitorName } from '@/lib/parser';
+import { rivalDisplay, savedRivalNames } from '@/lib/rivals';
 import { useAuth } from '@/contexts/AuthContext';
 import { KpiCardsSkeleton, CardsSkeleton, ChartSkeleton } from '@/components/dashboard/Skeleton';
 import { highlightBrand as highlightBrandText, sanitizeHtml } from '@/lib/sanitize';
@@ -530,7 +530,8 @@ export function buildFromBrand(brand: any, accData?: any, filters: OverviewFilte
     prevResults: prevFiltered,
     fallbackCounts: filtersActive ? null : lastRun.competitors,
     prevFallbackCounts: filtersActive ? null : prevRun?.competitors,
-    displayName: friendlyCompetitorName,
+    // The saved business name, as the Rivals leaderboard shows it; else the plain domain.
+    displayName: (c: string) => rivalDisplay(c, savedRivalNames(brand)),
     likeForLike: prevRun ? sameRivalRules(prevRun, lastRun) : undefined,
   });
   let rivalIdx = 0;

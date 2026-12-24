@@ -24,7 +24,7 @@ import {
 } from '@/lib/engine-status';
 import {
   type Range, type HistoryPoint, type MoveRec,
-  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, xTickIndexes, cleanDomain, rivalLabel, todaysMoves, listShort, moveTitle, failedEngineOrder,
+  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, xTickIndexes, cleanDomain, rankLabel, todaysMoves, listShort, moveTitle, failedEngineOrder,
 } from './overview-model';
 
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
@@ -568,7 +568,7 @@ function RankCard({ rows, website }: { rows: RivalRowIn[]; website?: string }) {
   const meIdx = rows.findIndex(r => r.me);
   const ahead = meIdx > 0 ? rows[meIdx - 1] : null;
   const leading = leadsRivals(rows);
-  const labeled = rows.map(r => (r.me ? { name: r.name, domain: cleanDomain(website) } : rivalLabel(r.raw || r.name, r.name)));
+  const labeled = rows.map(r => (r.me ? { name: r.name, domain: cleanDomain(website) } : rankLabel(r.raw || r.name, r.name)));
   return (
     <section className="v3-card v3-rise" aria-labelledby="v3-rivals-t">
       <div className="v3-block-head">

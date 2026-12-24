@@ -153,9 +153,15 @@ export interface Progress {
 export const HERO_WIN = 'Send your client a win';
 export const HERO_NEUTRAL = 'Send your client this month\u2019s report';
 
-/** The Reports page heading: never "a win" while progress since the baseline is down. */
-export function heroHeading(p: Pick<Progress, 'state' | 'delta'> | null | undefined): string {
-  return p && p.state === 'ready' && p.delta != null && p.delta < 0 ? HERO_NEUTRAL : HERO_WIN;
+/**
+ * The Reports page heading. "A win" only with a real gain: up against the
+ * baseline once it is set, else up since the scan before. Down, flat, one
+ * scan or no scan reads the neutral heading. `lastChange` is the last
+ * scan's score minus the one before (null: nothing to compare).
+ */
+export function heroHeading(p: Pick<Progress, 'state' | 'delta'> | null | undefined, lastChange?: number | null): string {
+  const gain = p && p.state === 'ready' && p.delta != null ? p.delta > 0 : lastChange != null && lastChange > 0;
+  return gain ? HERO_WIN : HERO_NEUTRAL;
 }
 
 /** A baseline of this many scans or fewer is said to be thin. */
