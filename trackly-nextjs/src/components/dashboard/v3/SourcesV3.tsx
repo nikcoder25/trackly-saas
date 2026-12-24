@@ -202,7 +202,7 @@ function TopPlaces({ report, onAdded }: { report: Report; onAdded: () => void })
           <h2 id="v3-src-places-t" className="v3-card-title">Top places to get listed</h2>
           <p className="v3-card-sub">Directories AI cites most for this client&apos;s prompts.</p>
         </div>
-        <button type="button" className="v3-btn v3-btn-primary" onClick={() => setConfirm(true)} disabled={!!disabledWhy} title={disabledWhy || undefined}>
+        <button type="button" data-owner-only="" className="v3-btn v3-btn-primary" onClick={() => setConfirm(true)} disabled={!!disabledWhy} title={disabledWhy || undefined}>
           <V3Icon name="plus" size={16} />Add to fixes
         </button>
       </div>

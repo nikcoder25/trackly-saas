@@ -1,5 +1,6 @@
 import { pool, ensureColumns } from '@/lib/db';
 import { verifyRequestAuth, requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { uid } from '@/lib/helpers';
 import { getPlanLimits, getEffectivePlan } from '@/lib/constants';
 import { countTrackedPromptsForOwner } from '@/lib/prompt-quota';
@@ -128,6 +129,13 @@ export async function GET(request: Request) {
       ...b,
       lockedByPlan: overLimit && i >= brandLimit,
     }));
+
+    // A client login gets its one client, read-only, and nothing about the rest of the account.
+    const clientBrand = clientBrandOf(user);
+    if (clientBrand) {
+      const own = brandsWithStatus.filter((b: Record<string, unknown>) => b.id === clientBrand).map((b: Record<string, unknown>) => ({ ...b, lockedByPlan: false, teamRole: 'viewer' }));
+      return Response.json({ brands: own, sharedBrands: [], plan, brandLimit: own.length, overLimit: false });
+    }
 
     return Response.json({ brands: brandsWithStatus, sharedBrands, plan, brandLimit, overLimit });
   } catch (e) {

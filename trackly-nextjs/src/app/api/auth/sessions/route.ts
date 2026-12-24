@@ -17,6 +17,8 @@ export async function GET(request: Request) {
       `SELECT id, user_agent, ip, created_at, last_used_at, refresh_token_hash
          FROM user_sessions
         WHERE user_id = $1
+          -- Client logins (lib/client-access) are managed in Settings > Client access, not here.
+          AND (to_jsonb(user_sessions)->>'client_access_id') IS NULL
         ORDER BY last_used_at DESC`,
       [user.id]
     );

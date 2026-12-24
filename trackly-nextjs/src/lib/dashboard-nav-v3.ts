@@ -41,7 +41,6 @@ export const V3_SECTIONS: V3Section[] = [
       { href: '/dashboard/rank-tracking/overview', label: 'Overview' },
       { href: '/dashboard/rank-tracking/alerts', label: 'Alerts' },
       { href: '/dashboard/rank-tracking/reports', label: 'Reports' },
-      { href: '/dashboard/rank-tracking/clients', label: 'Client access' },
     ],
   },
   {
@@ -91,6 +90,8 @@ export const V3_SECTIONS: V3Section[] = [
       { href: '/dashboard/settings/client', label: 'Client details' },
       { href: '/dashboard/settings/prompts', label: 'Prompts' },
       { href: '/dashboard/settings/alerts', label: 'Alerts' },
+      // Who can sign in to see this client. The old Rank tracking tab lands here.
+      { href: '/dashboard/settings/access', label: 'Client access', also: ['/dashboard/rank-tracking/clients'] },
       { href: '/dashboard/settings/profile', label: 'Profile and security' },
       { href: '/dashboard/settings/plan', label: 'Plan and usage', also: ['/dashboard/billing/ledger'] },
       { href: '/dashboard/settings/apps', label: 'Connected apps' },
@@ -119,6 +120,8 @@ export const V3_REDIRECTS: Record<string, string> = {
   '/dashboard/billing': '/dashboard/settings/plan',
   '/dashboard/alerts': '/dashboard/settings/alerts',
   '/dashboard/settings': '/dashboard/settings/client',
+  // Client access moved out of Rank tracking into Settings.
+  '/dashboard/rank-tracking/clients': '/dashboard/settings/access',
 };
 
 /**
@@ -129,6 +132,7 @@ export const CLASSIC_SETTINGS_FALLBACK: Record<string, string> = {
   client: '/dashboard/setup',
   prompts: '/dashboard/setup',
   alerts: '/dashboard/alerts',
+  access: '/dashboard/rank-tracking/clients',
   profile: '/dashboard/account',
   plan: '/dashboard/billing',
   apps: '/dashboard/account',
@@ -214,6 +218,7 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/settings/client': 'What Livesov tracks for this client.',
   '/dashboard/settings/prompts': 'The prompts Livesov asks the AI engines for this client.',
   '/dashboard/settings/alerts': 'Messages about this client only.',
+  '/dashboard/settings/access': 'Who can sign in to see this client.',
   '/dashboard/settings/profile': 'For your whole account, all clients.',
   '/dashboard/settings/plan': 'For your whole account, all clients.',
   '/dashboard/settings/apps': 'Apps linked to your Livesov account.',

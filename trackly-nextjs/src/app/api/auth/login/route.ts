@@ -9,6 +9,8 @@ import { decryptValue } from '@/lib/helpers';
 import { rateLimit, rateLimitResponse, getClientIp } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
+import { clientLoginByEmail, clientLoginLocked, clientSessionUser, recordClientLogin, recordClientLoginFailure } from '@/lib/client-access/store';
+import { clientAccessToken, ownerPlan } from '@/lib/client-access/session';
 
 const DUMMY_HASH = '$2a$12$000000000000000000000uGiltNn9J1kOXqSqMpNQHCbSZkHm5mZS';
 
@@ -46,6 +48,27 @@ export async function POST(request: NextRequest) {
       : await pool.query(`SELECT ${loginCols} FROM users WHERE LOWER(username) = LOWER($1)`, [email]);
 
     const user = result.rows[0];
+
+    // No account with this email: it may be a client login (an agency's
+    // customer invited to one client). Same form, same errors, same limits.
+    if (!user && isEmail) {
+      const client = await clientLoginByEmail(email.trim());
+      if (client) {
+        const wait = clientLoginLocked(client);
+        if (wait) return Response.json({ error: 'Invalid email or password', locked: true, retryAfter: wait }, { status: 429 });
+        if (!(await bcrypt.compare(password, client.password_hash || DUMMY_HASH))) {
+          await recordClientLoginFailure(client.id);
+          auditLog(client.owner_id, 'client_access_login_failed', 'client_access', client.id, { ip }, ip);
+          return Response.json({ error: 'Invalid email or password' }, { status: 400 });
+        }
+        const plan = await ownerPlan(client.owner_id);
+        const { refreshToken, sessionId } = await issueSession(pool, client.owner_id, sessionContextFromRequest(request), client.id);
+        const accessToken = clientAccessToken(client, plan, sessionId);
+        await recordClientLogin(client.id);
+        auditLog(client.owner_id, 'client_access_login', 'client_access', client.id, {}, ip);
+        return jsonWithCookies({ token: accessToken, user: await clientSessionUser(client, plan) }, createTokenCookieHeaders(accessToken, refreshToken));
+      }
+    }
 
     // Check account lockout (5 failed attempts = 15 min lock)
     if (user) {

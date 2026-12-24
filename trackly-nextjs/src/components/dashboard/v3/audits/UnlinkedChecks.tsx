@@ -4,6 +4,7 @@
 // page shows that client's checks only, so these rows are listed here, in
 // the own websites view and when no client is picked. Every row is kept;
 // nothing is deleted or re-linked.
+import { useClientAccess } from '@/contexts/AuthContext';
 import * as React from 'react';
 import { useBrands } from '@/contexts/BrandContext';
 import { linkByDomain, shortDate } from '@/lib/audits-model';
@@ -30,15 +31,18 @@ function legacyRows(brands: { id: string; website?: unknown }[]): PageRow[] {
 
 export default function UnlinkedChecks() {
   const { brands } = useBrands();
+  // Checks linked to no client are the agency's: a client login never loads them.
+  const clientLogin = !!useClientAccess();
   const [pages, setPages] = React.useState<PageRow[]>([]);
   const [naps, setNaps] = React.useState<NapRow[]>([]);
   React.useEffect(() => {
+    if (clientLogin) return;
     const ac = new AbortController();
     const get = (url: string): Promise<{ unlinked?: unknown }> => fetch(url, { credentials: 'include', cache: 'no-store', signal: ac.signal }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
     get('/api/page-audits?unlinked=1').then(b => { if (!ac.signal.aborted && Array.isArray(b.unlinked)) setPages(b.unlinked as PageRow[]); });
     get('/api/nap-audits?unlinked=1').then(b => { if (!ac.signal.aborted && Array.isArray(b.unlinked)) setNaps(b.unlinked as NapRow[]); });
     return () => ac.abort();
-  }, []);
+  }, [clientLogin]);
   const local = React.useMemo(() => legacyRows(brands), [brands]);
   const pageRows = [...pages, ...local].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   const when = (a: NapRow) => a.lastRunAt || a.createdAt;

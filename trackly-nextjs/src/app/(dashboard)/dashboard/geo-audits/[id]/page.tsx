@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useClientAccess } from '@/contexts/AuthContext';
 import { useBrands } from '@/contexts/BrandContext';
 import { useUiFlag } from '@/contexts/UiFlagContext';
 import AuditCreditConfirmModal, {
@@ -46,7 +47,8 @@ export default function AuditDetailPage() {
   const { isV3 } = useUiFlag();
   // v3: only the client picked in the sidebar switcher. The API answers
   // 404 for another client's audit.
-  const scopeBrandId = isV3 ? selectedBrand?.id ?? null : null;
+  const clientLogin = useClientAccess();
+  const scopeBrandId = clientLogin ? clientLogin.brandId : isV3 ? selectedBrand?.id ?? null : null;
   const scopeQs = scopeBrandId ? `?brandId=${encodeURIComponent(scopeBrandId)}` : '';
 
   const [audit, setAudit] = useState<AuditDetail | null>(null);

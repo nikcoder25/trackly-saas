@@ -299,9 +299,9 @@ function SiteCard({ site, onAdd, onShare, onDelete, onSettings, busy }: { site: 
         <div className="rk-move-legend"><span>{site.improved} up</span><span>{site.unchanged} no change</span><span>{site.dropped} down</span></div>
       </div>
       <div className="rk-site-acts" ref={ref}>
-        <button type="button" className="v3-icon-btn" onClick={onAdd} aria-label={`Add keywords to ${site.domain}`} title="Add keywords"><V3Icon name="plus" size={18} /></button>
-        <button type="button" className="v3-icon-btn" onClick={onShare} disabled={busy} aria-label={`Copy share link for ${site.domain}`} title="Copy share link"><LinkIcon /></button>
-        <button type="button" className="v3-icon-btn" onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" title="More actions"><DotsIcon /></button>
+        <button type="button" data-owner-only="" className="v3-icon-btn" onClick={onAdd} aria-label={`Add keywords to ${site.domain}`} title="Add keywords"><V3Icon name="plus" size={18} /></button>
+        <button type="button" data-owner-only="" className="v3-icon-btn" onClick={onShare} disabled={busy} aria-label={`Copy share link for ${site.domain}`} title="Copy share link"><LinkIcon /></button>
+        <button type="button" data-owner-only="" className="v3-icon-btn" onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" title="More actions"><DotsIcon /></button>
         {menu && (
           <div className="v3-menu" role="menu" style={{ top: 'calc(100% + 6px)', right: 0, minWidth: 200 }}>
             <button type="button" role="menuitem" className="v3-menu-item" onClick={() => { setMenu(false); onSettings(); }}>Website settings</button>
@@ -389,7 +389,7 @@ function KeywordSection({ detail, api, chip, setChip, onChanged, onNotice }: {
             <span className="v3-sr">Filter keywords</span>
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter keywords" />
           </label>
-          <button type="button" className="v3-btn v3-btn-secondary v3-btn-sm" style={{ height: 36 }} onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} disabled={!rows.length}>
+          <button type="button" data-owner-only="" className="v3-btn v3-btn-secondary v3-btn-sm" style={{ height: 36 }} onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} disabled={!rows.length}>
             Bulk actions<V3Icon name="chevron-down" size={14} />
           </button>
           {menu && (
@@ -552,7 +552,7 @@ export default function WebsitesV3() {
           <button type="button" className="v3-btn v3-btn-secondary" disabled={!detail?.keywords.length} onClick={() => detail && downloadCsv(detail.website.domain, detail.keywords)}>
             <V3Icon name="download" size={16} />Export
           </button>
-          <button type="button" className="v3-btn v3-btn-primary" onClick={() => setDialog('keywords')}><V3Icon name="plus" size={16} />Add keywords</button>
+          <button type="button" data-owner-only="" className="v3-btn v3-btn-primary" onClick={() => setDialog('keywords')}><V3Icon name="plus" size={16} />Add keywords</button>
         </> : undefined} />
 
       {notice && (

@@ -6,7 +6,8 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, useClientAccess } from '@/contexts/AuthContext';
+import { clientPageAllowed } from '@/lib/client-access/guard';
 import { useBrands } from '@/contexts/BrandContext';
 import { useRun, markPendingFirstRun } from '@/contexts/RunContext';
 import AddBrandModal from '@/components/dashboard/AddBrandModal';
@@ -39,6 +40,47 @@ function useIsAdmin() {
   return user?.role === 'admin' || user?.plan === 'owner';
 }
 
+/**
+ * The tabs of a section this login may open. A client login (read-only, one
+ * client) gets the pages it can read: no Settings, no rank alerts or reports.
+ */
+function useTabs() {
+  const isAdmin = useIsAdmin();
+  const client = useClientAccess();
+  return React.useCallback((s: V3Section) => {
+    const tabs = v3VisibleTabs(s, isAdmin && !client);
+    return client ? tabs.filter(t => clientPageAllowed(t.href)) : tabs;
+  }, [isAdmin, client]);
+}
+
+/** Client login: the agency's logo, name and color in place of the Livesov mark. */
+function AgencyMark({ onNavigate }: { onNavigate?: () => void }) {
+  const client = useClientAccess();
+  if (!client) return null;
+  const name = client.agency.name || 'Your results';
+  return (
+    <Link href="/dashboard" className="v3-logo v3-agency" onClick={onNavigate} aria-label={`${name} home`} data-testid="v3-agency">
+      {client.agency.logoSrc
+        // eslint-disable-next-line @next/next/no-img-element -- the agency's own uploaded logo
+        ? <img src={client.agency.logoSrc} alt="" className="v3-agency-logo" />
+        : <span className="v3-logo-mark" aria-hidden="true" style={{ background: client.agency.color }}>{name.charAt(0).toUpperCase()}</span>}
+      <span className="v3-agency-name">{name}</span>
+    </Link>
+  );
+}
+
+/** Client login: the one client it sees, as plain text. There is no switcher. */
+function FixedClient({ compact = false }: { compact?: boolean }) {
+  const client = useClientAccess();
+  if (!client) return null;
+  return (
+    <div className={'v3-client-fixed' + (compact ? ' compact' : '')} data-testid="v3-client-fixed">
+      {!compact && <span className="v3-client-fixed-k">Results for</span>}
+      <b>{client.clientName}</b>
+    </div>
+  );
+}
+
 /** Re-render once a minute so "X ago" labels stay current. */
 function useMinuteTick() {
   const [, set] = React.useState(0);
@@ -52,14 +94,14 @@ function useMinuteTick() {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const isAdmin = useIsAdmin();
+  const tabsOf = useTabs();
   const { count, available } = useOpenRecommendations();
   const current = v3TabForPath(pathname)?.section.id;
 
   // Sub-pages live in the tab strip above the content, so the sidebar
   // stays one line per section.
   const row = (s: V3Section) => {
-    const tabs = v3VisibleTabs(s, isAdmin);
+    const tabs = tabsOf(s);
     if (tabs.length === 0) return null;
     const on = current === s.id;
     return (
@@ -128,6 +170,17 @@ function ScanCard({ onNavigate }: { onNavigate?: () => void }) {
 function Sidebar({ onNavigate, onAddBrand, clientsOpen = false, onClientsOpenChange }: {
   onNavigate?: () => void; onAddBrand: () => void; clientsOpen?: boolean; onClientsOpenChange?: (open: boolean) => void;
 }) {
+  const client = useClientAccess();
+  // A client login: agency branding, its one client, the pages it can read. No switcher, no Scan now.
+  if (client) {
+    return (
+      <aside className="v3-sidebar" data-client-login="">
+        <AgencyMark onNavigate={onNavigate} />
+        <FixedClient />
+        <SidebarNav onNavigate={onNavigate} />
+      </aside>
+    );
+  }
   return (
     <aside className="v3-sidebar">
       <Link href="/dashboard" className="v3-logo" onClick={onNavigate} aria-label="Livesov home">
@@ -153,6 +206,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
   const { live } = useRun();
   useMinuteTick();
   const last = lastRunMs(selectedBrand as Record<string, unknown> | null);
+  const client = useClientAccess();
   const [scrolled, setScrolled] = React.useState(false);
   React.useEffect(() => {
     const main = document.querySelector<HTMLElement>('.v3-main');
@@ -168,13 +222,15 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
         aria-expanded={menuOpen} aria-controls="v3-drawer">
         <V3Icon name="menu" size={20} />
       </button>
-      <div className="v3-only-phone v3-top-brand"><ClientSwitcher onAddClient={onAddBrand} compact onOpenSheet={onClients} sheetOpen={clientsOpen} /></div>
+      <div className="v3-only-phone v3-top-brand">{client ? <FixedClient compact /> : <ClientSwitcher onAddClient={onAddBrand} compact onOpenSheet={onClients} sheetOpen={clientsOpen} />}</div>
+      {client ? <span className="v3-top-grow" /> : (
       <button type="button" className="v3-search v3-hide-phone" onClick={onSearch} aria-label="Search prompts, mentions and sources"
         aria-keyshortcuts="Meta+K Control+K">
         <V3Icon name="search" size={18} />
         <span className="v3-search-ph">Search prompts, mentions, sources</span>
         <kbd>⌘K</kbd>
       </button>
+      )}
       <div className="v3-top-right">
         {!selectedSite && (
           <span className="v3-last-scan v3-hide-phone" title={last ? new Date(last).toLocaleString() : undefined}>
@@ -182,12 +238,14 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
             {live.running ? 'Scanning now' : last ? `Last scan ${agoLabel(last)}` : brandsLoading ? '\u00a0' : 'No scans yet'}
           </span>
         )}
+        {!client && <>
         <button type="button" className="v3-icon-btn v3-only-phone" onClick={onSearch} aria-label="Search">
           <V3Icon name="search" size={20} />
         </button>
         <Link href="/dashboard/settings/alerts" className="v3-icon-btn v3-hide-phone" aria-label="Alerts" title="Alerts">
           <V3Icon name="bell" size={20} />
         </Link>
+        </>}
         <AccountMenu variant="v3" />
       </div>
     </header>
@@ -198,7 +256,7 @@ function Topbar({ onMenu, menuOpen, onSearch, onAddBrand, onClients, clientsOpen
 
 function SectionTabs() {
   const pathname = usePathname();
-  const isAdmin = useIsAdmin();
+  const tabsOf = useTabs();
   const match = v3TabForPath(pathname);
   const wrapRef = React.useRef<HTMLDivElement>(null);
   // On narrow screens the strip scrolls; bring the current tab into view.
@@ -211,7 +269,7 @@ function SectionTabs() {
   }, [pathname]);
   // Settings has its own left nav (SettingsV3), so no tab strip there.
   if (!match || match.section.id === 'settings') return null;
-  const tabs = v3VisibleTabs(match.section, isAdmin);
+  const tabs = tabsOf(match.section);
   if (tabs.length < 2) return null;
   return (
     // Rank tracking, Prompts & answers, Competitors, Fixes to make and Audits
@@ -323,6 +381,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
   // The website the Add client flow starts with ("Track AI visibility for this site").
   const [addWebsite, setAddWebsite] = React.useState('');
   const { setSelectedBrand, refreshBrands, selectedBrand, selectedSite, siteHint } = useBrands();
+  const clientLogin = !!useClientAccess();
   const pathname = usePathname();
   const close = React.useCallback(() => setDrawer(false), []);
   const menuBtnRef = React.useRef<HTMLButtonElement>(null);
@@ -408,7 +467,7 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
 
   return (
     <OpenRecsProvider brandId={selectedBrand?.id}>
-    <div className={`v3 ${v3FontVars}`} data-ui="v3">
+    <div className={`v3 ${v3FontVars}`} data-ui="v3" data-client-login={clientLogin ? '' : undefined}>
       <div className="v3-shell">
         <div className="v3-side-col"><Sidebar onAddBrand={openAddBrand} /></div>
         <div className="v3-main-col">
@@ -438,8 +497,8 @@ export default function ShellV3({ banners, children }: { banners?: React.ReactNo
             change and run its own minute timers. */}
         {drawer && <Sidebar onNavigate={close} onAddBrand={openAddBrand} clientsOpen={clientSheet} onClientsOpenChange={setClientSheet} />}
       </div>
-      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
-      {showAddBrand && (
+      {!clientLogin && <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />}
+      {showAddBrand && !clientLogin && (
         <AddBrandModal
           initialWebsite={addWebsite || undefined}
           onClose={() => setShowAddBrand(false)}

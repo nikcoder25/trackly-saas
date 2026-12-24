@@ -127,7 +127,7 @@ function Ring({ done, total }: { done: number; total: number }) {
 function FindFixes({ onRun, canEdit, busy }: { onRun: () => void; canEdit: boolean; busy: boolean }) {
   return (
     <div className="fx-find">
-      <button type="button" className="v3-btn v3-btn-secondary" onClick={onRun} disabled={!canEdit || busy} data-testid="fx-find">
+      <button type="button" data-owner-only="" className="v3-btn v3-btn-secondary" onClick={onRun} disabled={!canEdit || busy} data-testid="fx-find">
         <V3Icon name="search" size={16} />{busy ? 'Looking for fixes…' : 'Find new fixes'}
       </button>
       <span className="fx-cost">Free: uses no credits</span>
@@ -380,7 +380,7 @@ export default function ToDoV3() {
             <span className="fx-hero-n">{prog.done} of {prog.total} done</span>
             <span className="fx-hero-s">{prog.left} left to finish this list</span>
           </div>
-          <button type="button" className="v3-btn v3-btn-primary fx-start" onClick={startNext} data-testid="fx-start">
+          <button type="button" data-owner-only="" className="v3-btn v3-btn-primary fx-start" onClick={startNext} data-testid="fx-start">
             Start next fix<V3Icon name="arrow-right" size={16} />
           </button>
         </section>

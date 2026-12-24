@@ -27,6 +27,9 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const verified = searchParams.get('verified');
+  // A client coming from their invite link lands here with their email filled in.
+  const emailHint = searchParams.get('email');
+  useEffect(() => { if (emailHint) setEmail(e => e || emailHint.slice(0, 200)); }, [emailHint]);
   // Hardened redirect validation. The previous check allowed "/\evil.com",
   // which Chrome/Firefox normalise to "//evil.com" on navigation - an
   // open-redirect that also pairs with "javascript:..." tricks.

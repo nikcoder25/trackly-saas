@@ -25,7 +25,7 @@ describe('v3 dashboard nav', () => {
     expect(v3Only).toEqual([
       '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings',
       '/dashboard/competitors/engines', '/dashboard/competitors/trend',
-      '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
+      '/dashboard/settings/access', '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
       '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts',
     ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
@@ -79,7 +79,7 @@ describe('v3 dashboard nav', () => {
   it('splits Settings into This client and Your account, plus the owner link', () => {
     const settings = V3_SECTIONS.find(s => s.id === 'settings')!;
     expect(settings.tabs.map(t => t.href)).toEqual([
-      '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts',
+      '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts', '/dashboard/settings/access',
       '/dashboard/settings/profile', '/dashboard/settings/plan', '/dashboard/settings/apps', '/dashboard/admin',
     ]);
     expect(settings.tabs.find(t => t.href === '/dashboard/admin')).toMatchObject({ label: 'Owner area', adminOnly: true });
@@ -100,7 +100,15 @@ describe('v3 dashboard nav', () => {
     expect(CLASSIC_SETTINGS_FALLBACK).toEqual({
       client: '/dashboard/setup', prompts: '/dashboard/setup', alerts: '/dashboard/alerts',
       profile: '/dashboard/account', plan: '/dashboard/billing', apps: '/dashboard/account',
+      access: '/dashboard/rank-tracking/clients',
     });
+  });
+
+  it('Client access lives in Settings; the old Rank tracking address lands there', () => {
+    const rank = V3_SECTIONS.find(s => s.id === 'rankings')!;
+    expect(rank.tabs.some(t => t.href === '/dashboard/rank-tracking/clients')).toBe(false);
+    expect(v3RedirectFor('/dashboard/rank-tracking/clients', '?brand=b1')).toBe('/dashboard/settings/access?brand=b1');
+    expect(v3TabForPath('/dashboard/rank-tracking/clients')?.tab.href).toBe('/dashboard/settings/access');
   });
 
   it('hides the admin tab from non-admins', () => {

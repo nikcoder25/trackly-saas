@@ -541,8 +541,11 @@ export default function DashboardLayoutClient({ children, initialUi = DEFAULT_UI
 
 function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const { isV3 } = useUiFlag();
-  const Shell = isV3 ? ShellV3 : LvxShell;
   const { user, loading } = useAuth();
+  // A client login always gets the v3 shell in its read-only form: no
+  // account banners, no first-scan or add-client flows.
+  const clientLogin = !!user?.clientAccess;
+  const Shell = isV3 || clientLogin ? ShellV3 : LvxShell;
   const router = useRouter();
   const pathname = usePathname();
 
@@ -576,13 +579,13 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     <CreditsProvider>
     <RunProvider>
     <ToastProvider>
-    <OnboardingModal />
-    <AutoFirstRun />
+    {!clientLogin && <OnboardingModal />}
+    {!clientLogin && <AutoFirstRun />}
     <BackgroundRunPoller />
     <SkeletonStyles />
     <>
       <Shell
-        banners={<>
+        banners={clientLogin ? undefined : <>
           <Suspense fallback={null}><PaymentSuccessBanner /></Suspense>
           <LockedBrandBanner />
           <TrialBanner />
@@ -597,7 +600,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
       >
         {children}
       </Shell>
-      <GlobalLiveToasts />
+      {!clientLogin && <GlobalLiveToasts />}
     </>
     </ToastProvider>
     </RunProvider>

@@ -4,6 +4,7 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { AUTH } from './constants';
+import { clientApiAllowed, clientClaims } from './client-access/guard';
 
 // Hash opaque bearer tokens (refresh, password-reset) before storing them at
 // rest so a DB read-only breach can't be replayed. The plaintext token is
@@ -28,11 +29,19 @@ export interface JWTPayload {
   email: string;
   /** user_sessions.id this access token belongs to. Absent on internal (MCP) tokens. */
   sid?: string;
+  /**
+   * A client login (lib/client-access): `ca` is its client_access_users.id
+   * and `cb` the one client it may read. `id` is then the account that owns
+   * that client, so read routes return its data; lib/client-access/guard
+   * keeps the session to that one client's read routes.
+   */
+  ca?: string;
+  cb?: string;
   iat?: number;
   exp?: number;
 }
 
-export function signAccessToken(payload: { id: string; email: string; role?: string; plan?: string; sid?: string }): string {
+export function signAccessToken(payload: { id: string; email: string; role?: string; plan?: string; sid?: string; ca?: string; cb?: string }): string {
   return jwt.sign(payload, getSecret(), { expiresIn: '15m', algorithm: 'HS256' });
 }
 
@@ -156,7 +165,28 @@ export function getTokenFromRequest(request: Request): string | null {
 export function verifyRequestAuth(request: Request): JWTPayload | null {
   const token = getTokenFromRequest(request);
   if (!token) return null;
-  return verifyToken(token);
+  const user = verifyToken(token);
+  if (!user) return null;
+  // A client login reaches its one client's read routes and nothing else.
+  // The edge middleware answers 403 first; this is the same rule again, so
+  // no route handler can serve a client login a request it may not make.
+  const client = clientClaims(user);
+  if (client) {
+    let url: URL;
+    try { url = new URL(request.url); } catch { return null; }
+    if (!clientApiAllowed(request.method, url.pathname, url.searchParams, client.cb)) return null;
+  }
+  return user;
+}
+
+/** 403 for a request a client login may not make; null otherwise (or when the caller is not a client login). */
+export function clientForbidden(request: Request): Response | null {
+  const token = getTokenFromRequest(request);
+  const client = token ? clientClaims(verifyToken(token)) : null;
+  if (!client) return null;
+  let url: URL;
+  try { url = new URL(request.url); } catch { return Response.json({ error: 'Forbidden' }, { status: 403 }); }
+  return clientApiAllowed(request.method, url.pathname, url.searchParams, client.cb) ? null : Response.json({ error: 'Not available with client access' }, { status: 403 });
 }
 
 /**
@@ -164,6 +194,8 @@ export function verifyRequestAuth(request: Request): JWTPayload | null {
  * Returns the user payload if authenticated and verified, or a Response error.
  */
 export async function requireVerifiedAuth(request: Request, pool: { query: (text: string, values?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> }): Promise<JWTPayload | Response> {
+  const denied = clientForbidden(request);
+  if (denied) return denied;
   const user = verifyRequestAuth(request);
   if (!user) return Response.json({ error: 'Authentication required' }, { status: 401 });
 
@@ -186,6 +218,19 @@ export async function requireVerifiedAuth(request: Request, pool: { query: (text
  * internal server-minted tokens (MCP) and pass.
  */
 export async function isSessionLive(pool: PoolLike, user: JWTPayload): Promise<boolean> {
+  const client = clientClaims(user);
+  if (client) {
+    // A client login: its session row must exist and its access must still
+    // be active for that client. Removing access deletes the rows, so this
+    // ends every open session at once. No session id is never accepted.
+    if (!user.sid || !client.ca || !client.cb) return false;
+    const r = await pool.query(
+      `SELECT 1 FROM user_sessions s JOIN client_access_users c ON c.id = s.client_access_id
+        WHERE s.id = $1 AND s.user_id = $2 AND c.id = $3 AND c.brand_id = $4 AND c.owner_id = $2 AND c.status = 'active'`,
+      [user.sid, user.id, client.ca, client.cb]
+    );
+    return r.rows.length > 0;
+  }
   if (!user.sid) return true;
   const r = await pool.query(
     'SELECT 1 FROM user_sessions WHERE id = $1 AND user_id = $2',
@@ -274,10 +319,20 @@ export function getCsrfCookieFromRequest(request: Request): string | null {
 export async function issueSession(
   pool: PoolLike,
   userId: string,
-  ctx: SessionContext = {}
+  ctx: SessionContext = {},
+  /** A client login's session: its client_access_users.id (lib/client-access). */
+  clientAccessId: string | null = null,
 ): Promise<{ refreshToken: string; sessionId: string }> {
   const refreshToken = crypto.randomBytes(40).toString('hex');
   const sessionId = newSessionId();
+  if (clientAccessId) {
+    await pool.query(
+      `INSERT INTO user_sessions (id, user_id, refresh_token_hash, user_agent, ip, client_access_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [sessionId, userId, hashToken(refreshToken), ctx.userAgent || null, ctx.ip || null, clientAccessId]
+    );
+    return { refreshToken, sessionId };
+  }
   await pool.query(
     `INSERT INTO user_sessions (id, user_id, refresh_token_hash, user_agent, ip)
      VALUES ($1, $2, $3, $4, $5)`,
@@ -296,7 +351,7 @@ export async function rotateSession(
   pool: PoolLike & { connect?: () => Promise<unknown> },
   oldToken: string,
   ctx: SessionContext = {}
-): Promise<{ userId: string; refreshToken: string; sessionId: string } | null> {
+): Promise<{ userId: string; refreshToken: string; sessionId: string; clientAccessId?: string | null } | null> {
   const oldHash = hashToken(oldToken);
   const newToken = crypto.randomBytes(40).toString('hex');
   const result = await pool.query(
@@ -306,14 +361,14 @@ export async function rotateSession(
             user_agent = COALESCE($2, user_agent),
             ip = COALESCE($3, ip)
       WHERE refresh_token_hash = $4
-      RETURNING id, user_id`,
+      RETURNING *`,
     [hashToken(newToken), ctx.userAgent || null, ctx.ip || null, oldHash]
   );
   if (!result.rows.length) return null;
   const userId = result.rows[0].user_id as string;
   const sessionId = result.rows[0].id as string;
   await pruneExpiredSessionsForUser(pool, userId);
-  return { userId, refreshToken: newToken, sessionId };
+  return { userId, refreshToken: newToken, sessionId, clientAccessId: (result.rows[0].client_access_id as string | null | undefined) ?? null };
 }
 
 /** Revoke a single session by its current refresh token (logout on one device). */

@@ -6,6 +6,7 @@
  * POST /api/rank-tracking/websites[?brand=] {domain} - add a website (with a brand: linked to it; the
  *      brand's own website when no domain is sent).
  */
+import { requestClientBrand } from '@/lib/client-access/request';
 import { pool } from '@/lib/db';
 import { rankCaller, jsonBody, noStore, str, brandScope } from '@/lib/rank-tracking/http';
 import { getOrCreateWebsite } from '@/lib/rank-tracking/keywords';
@@ -22,7 +23,8 @@ export async function GET(request: Request): Promise<Response> {
   const g = await pool.query(
     `SELECT g.id, g.name, g.website_id AS "websiteId" FROM rt_groups g JOIN rt_websites w ON w.id = g.website_id
       WHERE w.account_id = $1 AND ($2::text[] IS NULL OR w.id = ANY($2::text[])) ORDER BY g.name`, [c.accountId, ids]);
-  const unlinked = scope && !scope.own ? await linkableSites(c.accountId, scope) : undefined;
+  // Websites not linked to a client are the agency's to link, not a client login's to see.
+  const unlinked = scope && !scope.own && !(await requestClientBrand()) ? await linkableSites(c.accountId, scope) : undefined;
   return Response.json({ websites: w.rows, groups: g.rows, ...(unlinked ? { unlinked } : {}) }, noStore);
 }
 

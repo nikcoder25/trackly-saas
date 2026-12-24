@@ -63,6 +63,8 @@ export const DELETE_STATEMENTS: ReadonlyArray<readonly [string, string]> = [
   ['rt_alert_rules', 'DELETE FROM rt_alert_rules WHERE account_id = $1'],
   ['rt_reports', 'DELETE FROM rt_reports WHERE account_id = $1'],
   ['rt_client_users', 'DELETE FROM rt_client_users WHERE account_id = $1'],
+  // Client access logins this account invited (their sessions are user_sessions rows of this account).
+  ['client_access_users', 'DELETE FROM client_access_users WHERE owner_id = $1'],
   ['rt_spend', 'DELETE FROM rt_spend WHERE account_id = $1'],
   ['rt_websites', 'DELETE FROM rt_websites WHERE account_id = $1'],
 

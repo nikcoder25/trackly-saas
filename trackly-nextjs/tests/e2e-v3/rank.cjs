@@ -1,5 +1,6 @@
 /**
- * Rank tracking (v3) checks for all 5 tabs at 1440x900, 1024 and 390.
+ * Rank tracking (v3) checks for all 4 tabs at 1440x900, 1024 and 390.
+ * (Client access moved to Settings: see client-access.cjs.)
  *
  * Same setup as run.cjs (seeded local database, production build on :3000):
  *   NODE_PATH=$(npm root -g) node tests/e2e-v3/rank.cjs
@@ -38,7 +39,6 @@ const TABS = [
   { path: '/dashboard/rank-tracking/overview', title: 'Overview', id: 'rk-overview' },
   { path: '/dashboard/rank-tracking/alerts', title: 'Alerts', id: 'rk-alerts' },
   { path: '/dashboard/rank-tracking/reports', title: 'Reports', id: 'rk-reports' },
-  { path: '/dashboard/rank-tracking/clients', title: 'Client access', id: 'rk-clients' },
 ];
 
 const failures = [];
@@ -355,7 +355,6 @@ const mainText = (page) => page.locator('.v3-main').innerText();
           const text = await mainText(page);
           expect(!/coolbreezehvac|Cool Breeze/.test(text), 'Cool Breeze data still shown');
           if (tab.id === 'rk-websites') expect(/aspenplumbing\.com/.test(text), 'Aspen site missing');
-          if (tab.id === 'rk-clients') expect(/Aspen office/.test(text), 'Aspen login missing');
           if (tab.id === 'rk-reports') expect(/Aspen monthly/.test(text), 'Aspen report missing');
         });
       }

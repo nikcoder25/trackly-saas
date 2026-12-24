@@ -1,6 +1,7 @@
 /**
  * Shared utility helpers - ported from Express app's lib/helpers.js
  */
+import { requestClientBrand } from './client-access/request';
 import crypto from 'crypto';
 import { pool } from './db';
 import { getPlanLimits, getEffectivePlan } from './constants';
@@ -205,10 +206,14 @@ export async function loadTenantFairnessSettings(userId: string): Promise<Tenant
 }
 
 export async function getBrandWithAccess(brandId: string, userId: string) {
+  // A client login (lib/client-access) reads its one client, as a viewer.
+  const clientBrand = await requestClientBrand();
+  if (clientBrand && clientBrand !== brandId) return null;
   const ownResult = await pool.query('SELECT * FROM brands WHERE id = $1 AND user_id = $2', [brandId, userId]);
   if (ownResult.rows.length) {
     const row = ownResult.rows[0];
     const { shared: _sh, teamRole: _tr, ...ownData } = (row.data || {}) as Record<string, unknown>;
+    if (clientBrand) return { brand: { id: row.id, userId: row.user_id, ...ownData, createdAt: row.created_at, updatedAt: row.updated_at, teamRole: 'viewer' }, role: 'viewer' };
     return { brand: { id: row.id, userId: row.user_id, ...ownData, createdAt: row.created_at, updatedAt: row.updated_at }, role: 'owner' };
   }
   const teamResult = await pool.query(
@@ -231,6 +236,8 @@ export async function getBrandWithAccess(brandId: string, userId: string) {
  * several MB and dominated the Competitors and Fan-out load times.
  */
 export async function getBrandLiteWithAccess(brandId: string, userId: string) {
+  const clientBrand = await requestClientBrand();
+  if (clientBrand && clientBrand !== brandId) return null;
   const result = await pool.query(
     `SELECT b.id, b.user_id, b.created_at, b.updated_at,
             (b.data - 'runs' - 'mentions' - 'sovHistory') AS data,
@@ -247,6 +254,7 @@ export async function getBrandLiteWithAccess(brandId: string, userId: string) {
   const base: Record<string, unknown> & { id: string; userId: string } = {
     id: row.id, userId: row.user_id, ...data, createdAt: row.created_at, updatedAt: row.updated_at,
   };
+  if (clientBrand) return row.user_id === userId ? { brand: { ...base, teamRole: 'viewer' }, role: 'viewer' } : null;
   if (row.user_id === userId) return { brand: base, role: 'owner' };
   const shared: typeof base = { ...base, shared: true, teamRole: row.team_role };
   return { brand: shared, role: row.team_role };

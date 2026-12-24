@@ -190,7 +190,10 @@ function Branding({ b, onSaved }: { b: BrandingResp | null; onSaved: () => void 
   );
 }
 
-export default function ClientAccessV3() {
+/** `embedded`: drawn inside Settings > Client access, under the people with full access. */
+const hasSiteNow = (d: SitesResp | null | undefined) => !!d?.websites.length;
+
+export default function ClientAccessV3({ embedded = false }: { embedded?: boolean } = {}) {
   const { ready, brand, api } = useRankBrand();
   const q = useScopedLoad<{ clients: ClientDto[] }>(ready && brand ? api('/api/rank-tracking/clients') : null, [brand?.id]);
   const sq = useScopedLoad<SitesResp>(ready && brand ? api('/api/rank-tracking/websites') : null, [brand?.id]);
@@ -205,8 +208,10 @@ export default function ClientAccessV3() {
 
   React.useEffect(() => { setAdding(false); setMsg(null); }, [brand?.id]);
 
+  if (embedded && (!brand || (q.error && /client not found/i.test(q.error)))) return null;
   if (ready && !brand) return <NoClient title={TITLE} lede={LEDE} />;
   if (q.error && /client not found/i.test(q.error)) return <NoClient title={TITLE} lede={LEDE} shared />;
+  const addBtn = <button type="button" className={embedded && !brand?.own ? 'v3-btn v3-btn-secondary' : 'v3-btn v3-btn-primary'} onClick={() => setAdding(true)} disabled={!hasSiteNow(sq.data)} title={hasSiteNow(sq.data) ? undefined : 'Add this client\'s website first'}><V3Icon name="plus" size={16} />Add login</button>;
   const hasSite = !!sq.data?.websites.length;
 
   async function revoke(c: ClientDto) {
@@ -225,8 +230,17 @@ export default function ClientAccessV3() {
 
   return (
     <div className="v3-page v3-ov" data-testid="rk-clients">
-      <RankHeader title={TITLE} brand={brand} lede={brand?.own ? 'Give someone a read-only login with your branding, showing only this website\'s keywords.' : LEDE}
-        actions={<button type="button" className="v3-btn v3-btn-primary" onClick={() => setAdding(true)} disabled={!hasSite} title={hasSite ? undefined : 'Add this client\'s website first'}><V3Icon name="plus" size={16} />Add login</button>} />
+      {embedded && !brand?.own ? (
+        <header className="rk-head" data-testid="rk-clients-head">
+          <div className="rk-head-copy">
+            <h2 className="st-h2" style={{ margin: 0 }}>Keyword-only links</h2>
+            <p className="rk-lede">The older kind of access: a private link, no password, that shows Google rank keywords only. Links you already sent keep working.</p>
+          </div>
+          <div className="rk-actions">{addBtn}</div>
+        </header>
+      ) : (
+        <RankHeader title={TITLE} brand={brand} lede={brand?.own ? 'Give someone a read-only login with your branding, showing only this website\'s keywords.' : LEDE} actions={addBtn} />
+      )}
       {msg && <p role={msg.bad ? 'alert' : 'status'} className={'rk-msg ' + (msg.bad ? 'bad' : 'good')}>{msg.text}</p>}
       {q.error && <ErrorCard text={q.error} onRetry={q.reload} />}
       {!q.data && !q.error && <Skeleton rows={1} />}
@@ -235,7 +249,7 @@ export default function ClientAccessV3() {
           <div className="v3-card-head"><div><h2 id="rk-logins" className="v3-card-title">Logins and share links</h2></div></div>
           {!hasSite && sq.data && <p className="rk-empty-line">Add this client&apos;s website on the Websites tab first. Logins show its rankings.</p>}
           {q.data.clients.length ? (
-            <div className="rk-table-wrap">
+            <div className="rk-table-wrap" style={embedded ? { overflowX: 'auto', maxWidth: '100%', position: 'relative' } : undefined}>
               <table className="rk-table rk-table-sm v3-table">
                 <thead><tr><th>Client</th><th>Can see</th><th>Last login</th><th>Access</th><th><span className="v3-sr">Revoke</span></th></tr></thead>
                 <tbody>

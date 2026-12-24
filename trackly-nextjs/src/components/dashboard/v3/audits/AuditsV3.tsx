@@ -393,7 +393,7 @@ export function PageCheckTab() {
       <HealthStrip page={page} city={city} nap={nap} legacy={legacy.mine} />
       {page.error ? <LoadError error={page.error} retry={page.reload} /> : !d ? <Skeleton rows={2} /> : (
         <>
-          <section className="v3-card av3-check v3-rise" aria-label="Check a page">
+          <section data-owner-only="" className="v3-card av3-check v3-rise" aria-label="Check a page">
             <h2 className="v3-card-title">Check a page</h2>
             <form className="av3-check-form" onSubmit={e => { e.preventDefault(); if (url.trim() && !none) setConfirm(true); }}>
               <label className="av3-field">
@@ -517,7 +517,7 @@ export function CityTab() {
       <HealthStrip page={page} city={city} nap={nap} legacy={legacy.mine} />
       {city.error ? <LoadError error={city.error} retry={city.reload} /> : !city.data ? <Skeleton rows={2} /> : (
         <>
-          <section className="v3-card av3-city v3-rise" aria-label="City check">
+          <section data-owner-only="" className="v3-card av3-city v3-rise" aria-label="City check">
             <span className="av3-city-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
             </span>

@@ -8,6 +8,7 @@
  */
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { logger } from '@/lib/logger';
 import { visibleToClient } from '@/lib/audits-model';
 import { accountBrands, getPageAudit } from '@/lib/page-audits';
@@ -22,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const brands = await accountBrands(auth.id);
     if (!brands.some((b) => b.id === brandId)) return Response.json({ error: 'Not found' }, { status: 404 });
     const audit = await getPageAudit(auth.id, id);
-    if (!audit || !visibleToClient(audit, brandId, brands)) return Response.json({ error: 'Not found' }, { status: 404 });
+    if (!audit || !visibleToClient(audit, brandId, brands, !!clientBrandOf(auth))) return Response.json({ error: 'Not found' }, { status: 404 });
     return Response.json({ brandId, audit }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     logger.error('page_audits.get_failed', { err: (e as Error).message, id });

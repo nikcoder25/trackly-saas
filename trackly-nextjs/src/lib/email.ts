@@ -101,8 +101,27 @@ function assertEmailAllowed(templateKey: string): void {
   }
 }
 
+/**
+ * Test capture: with LIVESOV_EMAIL_GUARD=capture and LIVESOV_EMAIL_CAPTURE_FILE
+ * pointing into the system temp folder, the message is appended to that file
+ * as one JSON line and NOTHING is sent or queued. The local e2e server uses
+ * it to follow an invite link without any mail leaving the machine.
+ */
+async function captureEmail(input: EnqueueEmailInput): Promise<boolean> {
+  if (process.env.LIVESOV_EMAIL_GUARD !== 'capture') return false;
+  const file = process.env.LIVESOV_EMAIL_CAPTURE_FILE || '';
+  const os = await import('os');
+  const path = await import('path');
+  const fs = await import('fs/promises');
+  const inTmp = !!file && path.resolve(file).startsWith(path.resolve(os.tmpdir()) + path.sep);
+  if (!inTmp) throw new Error(`Email send attempted while LIVESOV_EMAIL_GUARD=capture without a capture file in the temp folder (template ${input.templateKey})`);
+  await fs.appendFile(file, JSON.stringify({ to: input.to, subject: input.subject, html: input.html, text: input.text ?? null, templateKey: input.templateKey }) + '\n');
+  return true;
+}
+
 export async function enqueueEmail(input: EnqueueEmailInput): Promise<EmailResult> {
   assertEmailAllowed(input.templateKey);
+  if (await captureEmail(input)) return { sent: true };
   if (!EMAIL_API_KEY) {
     console.log(
       `[Email] DEV MODE - would enqueue ${input.templateKey} to ${input.to} `
