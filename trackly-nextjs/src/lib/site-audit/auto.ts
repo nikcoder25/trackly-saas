@@ -17,6 +17,7 @@ import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { SITE_AUDIT_RECHECK_DAYS } from './constants';
 import { rawAudit } from './store';
+import { acquireCronLock } from '@/lib/cron-lock';
 import { closeWithWhatItHas, crawlGuardOn, processSiteAudit, runSiteAuditToEnd, type ProcessOptions, type ProcessResult } from './run';
 import {
   anyRunningFresh, brandTarget, enqueueSiteAudit, ensureSiteAuditSchema, findOverdueQueued, findStalled, nextQueued, siteTarget,
@@ -61,7 +62,63 @@ export const autoAuditsOn = () => String(process.env.SITE_AUDIT_AUTO || '').trim
 
 export function kickSiteAudit(id: string | null): void {
   if (!id || crawlGuardOn()) return;
-  try { after(() => runSiteAuditToEnd(id)); } catch { /* no request scope: the cron tick starts it */ }
+  const go = () => runSiteAuditToEnd(id).catch(e => { logger.warn('site_audit.kick_failed', { id, err: (e as Error).message }); });
+  // Inside a request: start once the answer has been sent. Outside one (a
+  // background job): start now, without waiting for the next worker tick.
+  try { after(go); } catch { void go(); }
+}
+
+/**
+ * Where a website stands in the line for its automatic audit. Real state
+ * only: `auto` says whether an audit will start by itself for this site, and
+ * `ahead` counts the audits that run before it (the one running now, the
+ * ones waiting, and sites that never had an audit and come first).
+ */
+export interface AuditLine { auto: 'on' | 'off' | 'no_plan'; ahead: number | null; queued: boolean }
+
+export async function auditLine(t: AuditTarget): Promise<AuditLine> {
+  await ensureSiteAuditSchema();
+  const mine = (await pool.query<{ id: string; status: string; started_by: string; started_at: Date | null; created_at: Date }>(
+    `SELECT id, status, started_by, started_at, created_at FROM site_audits
+      WHERE ${t.brandId ? 'brand_id' : 'site_id'} = $1 AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 1`, [t.brandId ?? t.siteId])).rows[0];
+  const running = Number((await pool.query(`SELECT COUNT(*)::int AS n FROM site_audits WHERE status = 'running' AND ($1::uuid IS NULL OR id <> $1)`, [mine?.id ?? null])).rows[0].n);
+  if (mine) {
+    if (mine.status === 'running' || mine.started_at) return { auto: 'on', ahead: 0, queued: false };
+    // Same order as nextQueued: started by a person or a new website first, then the oldest.
+    const first = ['manual', 'auto_new', 'auto_changed'].includes(mine.started_by);
+    const q = await pool.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM site_audits
+        WHERE status = 'queued' AND id <> $1 AND (
+              (started_by IN ('manual','auto_new','auto_changed')) AND NOT $2::boolean
+           OR (started_by IN ('manual','auto_new','auto_changed')) = $2::boolean AND (started_at IS NOT NULL OR created_at < $3))`,
+      [mine.id, first, mine.created_at]);
+    return { auto: 'on', ahead: running + Number(q.rows[0].n), queued: true };
+  }
+  if (!autoAuditsOn()) return { auto: 'off', ahead: null, queued: false };
+  const live = await pool.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${LIVE_ACCOUNT}`, [t.userId]);
+  if (!live.rows.length) return { auto: 'no_plan', ahead: null, queued: false };
+  if (!t.domain.includes('.')) return { auto: 'on', ahead: null, queued: false };
+  const had = await pool.query(`SELECT 1 FROM site_audits WHERE ${t.brandId ? 'brand_id' : 'site_id'} = $1 LIMIT 1`, [t.brandId ?? t.siteId]);
+  if (had.rows.length) return { auto: 'on', ahead: null, queued: false };
+  // Never audited: everything waiting, plus the never-audited sites that come first (clients by age, then own websites by name).
+  const queued = Number((await pool.query(`SELECT COUNT(*)::int AS n FROM site_audits WHERE status = 'queued'`)).rows[0].n);
+  const NEVER = `NOT EXISTS (SELECT 1 FROM site_audits a WHERE a.brand_id = b.id)`;
+  let before = 0;
+  if (t.brandId) {
+    before = Number((await pool.query(
+      `SELECT COUNT(*)::int AS n FROM brands b JOIN users u ON u.id = b.user_id
+        WHERE COALESCE(b.data->>'website', '') LIKE '%.%' AND ${LIVE_ACCOUNT} AND ${NEVER}
+          AND b.created_at < (SELECT created_at FROM brands WHERE id = $1)`, [t.brandId])).rows[0].n);
+  } else {
+    before = Number((await pool.query(
+      `SELECT COUNT(*)::int AS n FROM brands b JOIN users u ON u.id = b.user_id
+        WHERE COALESCE(b.data->>'website', '') LIKE '%.%' AND ${LIVE_ACCOUNT} AND ${NEVER}`)).rows[0].n);
+    before += Number((await pool.query(
+      `SELECT COUNT(*)::int AS n FROM rt_websites w JOIN users u ON u.id = w.account_id
+        WHERE w.brand_id IS NULL AND w.domain LIKE '%.%' AND ${LIVE_ACCOUNT}
+          AND NOT EXISTS (SELECT 1 FROM site_audits a WHERE a.site_id = w.id) AND w.domain < $1`, [t.domain]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+  }
+  return { auto: 'on', ahead: running + queued + before, queued: false };
 }
 
 /**
@@ -184,4 +241,17 @@ export async function siteAuditTick(opts: ProcessOptions = {}, account?: string)
   out.worked = id;
   out.result = await processSiteAudit(id, opts);
   return out;
+}
+
+
+/**
+ * One worker tick behind the cron lock, for both triggers: the in-app
+ * scheduler (src/instrumentation.ts) and the /api/cron/site-audits route.
+ * The lock keeps it to one pod at a time. Returns null when another tick holds it.
+ */
+export async function runSiteAuditCronJob(opts: ProcessOptions = { budgetMs: 150_000 }): Promise<TickResult | null> {
+  const lock = await acquireCronLock('site_audits', 4);
+  if (!lock) return null;
+  try { return await siteAuditTick(opts); }
+  finally { await lock.release().catch(() => {}); }
 }

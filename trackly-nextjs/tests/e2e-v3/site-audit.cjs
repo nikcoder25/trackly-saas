@@ -319,7 +319,23 @@ async function main() {
     await check(`${tag} empty: an honest empty state, with the run button and no numbers`, async () => {
       await page.waitForSelector(root('empty', `[data-brand="${B}"]`), { timeout: 30000 });
       const t = norm(await page.locator('[data-testid="audit-empty"]').innerText());
-      expect(t === 'No site audit yet for this client. Run the first one to set the starting score.', `empty "${t}"`);
+      expect(/^No site audit yet for this client\. The first audit starts by itself\. It sets the starting score\./.test(t), `empty "${t}"`);
+      // The line: a real count from the queue, never a made-up wait.
+      const line = norm(await page.locator('[data-testid="audit-line"]').innerText());
+      const api = await page.evaluate(async b => (await fetch(`/api/site-audits?brandId=${b}`)).json(), B);
+      expect(api.line && api.line.auto === 'on' && typeof api.line.ahead === 'number', `line from the API ${JSON.stringify(api.line)}`);
+      expect(api.line.ahead === 0 ? /next in line/.test(line) : new RegExp(`^${api.line.ahead.toLocaleString()} websites? (is|are) ahead`).test(line), `line "${line}" for ${api.line.ahead} ahead`);
+      expect(/200 public pages of aspenplumbing\.com, uses no AI credits/.test(t), `cost line "${t}"`);
+      // The page is not blank: the 8 groups and every check, with no score anywhere.
+      const cat = page.locator('[data-testid="catalog"]');
+      expect(await cat.locator('.sa3-group').count() === 8, 'eight groups');
+      expect(await cat.locator('.sa3-check').count() === 37, `37 checks, got ${await cat.locator('.sa3-check').count()}`);
+      const ct = norm(await cat.innerText());
+      expect(/37 checks in 8 groups/.test(ct) && /Crawl and indexing/.test(ct) && /AI readiness/.test(ct), 'catalog wording');
+      expect(!/\d+ of 100|\bPass\b|\bWarning\b|\bError\b/.test(ct), `a score or a result with no audit: ${(ct.match(/.{0,20}(\d+ of 100|Pass|Warning|Error).{0,20}/) || [''])[0]}`);
+      await cat.locator('.sa3-check').first().click();
+      expect(await cat.locator('.sa3-detail').count() === 1, 'a check opens its plain reason');
+      await cat.locator('.sa3-check').first().click();
       expect(await page.locator('.v3-main svg.av3-ring').count() === 0, 'a ring with no audit');
       expect(await page.locator('[data-testid="past-audits"], [data-testid="audit-results"]').count() === 0, 'results with no audit');
       expect(await page.locator('.v3-main .v3-btn-primary:visible').count() === 1 && await page.locator('[data-testid="run-site-audit"]').isEnabled(), 'run button');
@@ -398,7 +414,8 @@ async function main() {
     await check(`${tag} own website: the Site audit tab works without a client`, async () => {
       await page.waitForSelector(root('empty', `[data-site="${OWN_SITE}"]`), { timeout: 30000 });
       expect(norm(await page.locator('[data-testid="client-chip"]').innerText()).includes('oldagency-site.com'), 'chip');
-      expect(norm(await page.locator('[data-testid="audit-empty"]').innerText()) === 'No site audit yet for this website. Run the first one to set the starting score.', 'empty copy');
+      expect(/^No site audit yet for this website\. The first audit starts by itself\./.test(norm(await page.locator('[data-testid="audit-empty"]').innerText())), 'empty copy');
+      expect(await page.locator('[data-testid="catalog"] .sa3-group').count() === 8, 'the 8 groups for an own website');
       expect(await page.locator('[data-testid="run-site-audit"]').isEnabled(), 'run button');
       expect(await page.locator('[data-testid="v3-own-site-state"]').count() === 0, 'the "no client" note instead of the tab');
       const t = await page.locator('.v3-main').innerText();

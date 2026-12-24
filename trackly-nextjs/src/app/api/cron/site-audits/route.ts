@@ -14,9 +14,8 @@
  */
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
-import { siteAuditTick } from '@/lib/site-audit/auto';
+import { runSiteAuditCronJob } from '@/lib/site-audit/auto';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -30,17 +29,14 @@ export async function GET(request: Request): Promise<Response> {
   const ok = !!token && token.length === cronSecret.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(cronSecret));
   if (!ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const lock = await acquireCronLock('site_audits', 4);
-  if (!lock) return NextResponse.json({ skipped: true, reason: 'locked' });
   const startedAt = Date.now();
   try {
-    const r = await siteAuditTick({ budgetMs: 150_000 });
+    const r = await runSiteAuditCronJob();
+    if (!r) return NextResponse.json({ skipped: true, reason: 'locked' });
     logger.info('cron.site_audits.done', { ...r, durationMs: Date.now() - startedAt });
     return NextResponse.json({ ok: true, ...r, durationMs: Date.now() - startedAt });
   } catch (e) {
     logger.error('cron.site_audits.failed', { error: (e as Error).message });
     return NextResponse.json({ error: 'Tick failed', message: (e as Error).message }, { status: 500 });
-  } finally {
-    await lock.release().catch(() => {});
   }
 }

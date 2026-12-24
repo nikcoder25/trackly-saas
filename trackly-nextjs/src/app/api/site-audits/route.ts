@@ -15,6 +15,8 @@ import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
 import { auditCaller, noStore } from '@/lib/site-audit/http';
 import { SITE_AUDIT_HARD_LIMIT_MINUTES, SITE_AUDIT_PAGE_CAP, SITE_AUDIT_RECHECK_DAYS } from '@/lib/site-audit/constants';
 import { pageSpeedEnabled } from '@/lib/site-audit/cwv';
+import { auditLine } from '@/lib/site-audit/auto';
+import { CHECKS, GROUPS } from '@/lib/site-audit/checks';
 import { closeWithWhatItHas, runSiteAuditToEnd } from '@/lib/site-audit/run';
 import { activeAudit, auditHistory, auditPages, enqueueSiteAudit, getAudit, listingsScore } from '@/lib/site-audit/store';
 
@@ -59,6 +61,10 @@ export async function GET(request: Request): Promise<Response> {
       history,
       listings: await listingsScore(t),
       inFixes: c.canRun ? await openFixes(t.brandId) : [],
+      // Where this site stands in the line for its automatic audit (real state only).
+      line: await auditLine(t).catch(() => null),
+      // What an audit checks, for the page before there are results.
+      catalog: GROUPS.map(g => ({ id: g.id, title: g.title, question: g.question, checks: CHECKS.filter(k => k.group === g.id).map(k => ({ id: k.id, label: k.label, why: k.why })) })),
     }, noStore);
   } catch (e) {
     logError('site_audits.list_failed', e);
