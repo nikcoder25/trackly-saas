@@ -72,3 +72,19 @@ export function mergeRetryIntoRun(runs: StoredRun[], targetRunId: string, newRow
   target.retriedAt = new Date().toISOString();
   return target;
 }
+
+/**
+ * Of the (engine, prompt) pairs a "Retry failed" asks for, keep only the ones
+ * the target scan still shows as failed (or never answered). Server-side
+ * guard against paying twice for one retry: a second request (double click,
+ * stale tab) that arrives after the first retry already fixed a row finds
+ * nothing left to run for it. Unknown target: pairs are returned unchanged.
+ */
+export function stillFailedPairs<P extends { platform: string; query: string }>(runs: unknown, targetRunId: string, pairs: P[]): P[] {
+  const target = Array.isArray(runs) ? (runs as StoredRun[]).find(r => r && r.id === targetRunId) : null;
+  if (!target) return pairs;
+  const rows: Row[] = Array.isArray(target.allResults) ? target.allResults
+    : Array.isArray(target.results) ? target.results : [];
+  const answered = new Set(rows.filter(r => r && !r.error && r.status !== 'failed').map(key));
+  return pairs.filter(p => !answered.has(key(p)));
+}

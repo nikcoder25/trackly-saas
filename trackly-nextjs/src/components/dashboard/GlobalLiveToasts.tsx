@@ -66,14 +66,18 @@ export default function GlobalLiveToasts() {
   }, [live.runId, live.brandId]);
 
   // Per-brand scoping: the instant the user switches to a different brand in
-  // the dropdown, drop the previous brand's cards.
+  // the dropdown, drop the previous brand's cards. Each brand keeps its own
+  // live state, so coming back to a brand mid-scan shows only what arrives
+  // from now on, not a replay of every answer already seen.
+  const prevSelectedRef = useRef<string | null>(selectedId);
   useEffect(() => {
-    if (groupsBrandRef.current && selectedId && selectedId !== groupsBrandRef.current) {
-      groupsBrandRef.current = null;
-      consumedRef.current = 0;
-      setGroups([]);
-    }
-  }, [selectedId]);
+    if (prevSelectedRef.current === selectedId) return;
+    prevSelectedRef.current = selectedId;
+    groupsBrandRef.current = null;
+    runIdRef.current = live.runId;
+    consumedRef.current = live.results.length;
+    setGroups([]);
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fold newly-arrived results into their per-query group - but ONLY for a run
   // that belongs to the brand currently being viewed.
