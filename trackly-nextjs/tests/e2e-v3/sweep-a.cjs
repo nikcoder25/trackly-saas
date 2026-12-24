@@ -175,7 +175,7 @@ async function reports(browser, vp, tracked) {
 async function loadingState(browser, vp) {
   const tag = `[${vp.width}] A4`;
   for (const [p, ready, name] of [
-    ['/dashboard/audits', `.av3-page[data-brand="${A}"][data-ready="yes"]`, 'Audits'],
+    ['/dashboard/audits/page', `.av3-page[data-brand="${A}"][data-ready="yes"]`, 'Audits'],
     ['/dashboard/audits/listings', `.av3-page[data-brand="${A}"]`, 'Listings'],
     ['/dashboard/competitors', '.cv3-biz-name', 'Rivals'],
   ]) {
@@ -200,7 +200,7 @@ async function loadingState(browser, vp) {
       await page.waitForSelector(ready, { timeout: 30000 });
       const text = await page.locator('.v3-main').innerText();
       expect(!/Pick a client/i.test(text) && !/livesov\.com/.test(text), 'no-client state after load');
-      if (p === '/dashboard/audits') {
+      if (p === '/dashboard/audits/page') {
         expect(await page.locator('.v3-main input[type="url"], .v3-main input[type="text"]').first().inputValue() !== '', 'the Check this page box is not prefilled');
         expect(norm(await page.locator('.v3-main .v3-btn-primary:visible').first().innerText()) === 'Check this page', 'primary button');
       }

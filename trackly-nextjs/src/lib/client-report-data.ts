@@ -6,6 +6,7 @@
  * changes another client's reports, prompts, quotes, fixes or schedule.
  */
 
+import { reportSiteHealth } from './site-audit/store';
 import { cleanStoredQuote, quoteFor } from './quote';
 import { pool } from './db';
 import { safeFetch } from './safe-fetch';
@@ -269,7 +270,7 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
   const brandId = brand.id;
   const name = String(brand.name || '');
   const prompts = trackedPrompts(brand);
-  const [history, schedule, quotes, rates, fixes, branding, progress] = await Promise.all([
+  const [history, schedule, quotes, rates, fixes, branding, progress, site] = await Promise.all([
     pastReports(brandId, name),
     (async () => { await ensureReportSchema(); return getSchedule(brandId); })(),
     savedQuotes(brandId),
@@ -277,6 +278,7 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
     fixesDone(brandId, days),
     agencyBranding(brand.userId),
     progressFor(brand),
+    reportSiteHealth(brandId),
   ]);
   return {
     brandId,
@@ -289,6 +291,8 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
     prompts: rates,
     quotes,
     fixesDone: fixes,
+    // The latest finished site audit, for the "Site health" toggle. Null: none yet.
+    siteHealth: site ? { score: site.score, checkedAt: site.checkedAt } : null,
     branding: { agencyName: branding.agencyName, logoSrc: branding.logoSrc },
     progress,
     // Leads the page when progress since the baseline is down (see heroHeading).

@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { autoAuditBrand, sameWebsite } from '@/lib/site-audit/auto';
 import { pool, safeConnect, ensureColumns } from '@/lib/db';
 import { verifyRequestAuth, requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
@@ -239,6 +240,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     // persisting them would make the owner's own brand read as "shared".
     const { id: _id, userId: _uid, createdAt: _ca, updatedAt: _ua, shared: _sh, teamRole: _tr, ...dataOnly } = updated as Record<string, unknown>;
     await pool.query('UPDATE brands SET data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(dataOnly), id]);
+
+    // The website address was added or changed: audit the new site by
+    // itself. Never throws and never delays the save.
+    if (safeBody.website !== undefined && updated.website && !sameWebsite(brand.website, updated.website)) {
+      await autoAuditBrand(brand.userId || user.id, id, 'auto_changed');
+    }
 
     // Keep the prompt map in step with the prompt list. Pruning is cheap
     // and runs inline; classification is an LLM call, so it goes to

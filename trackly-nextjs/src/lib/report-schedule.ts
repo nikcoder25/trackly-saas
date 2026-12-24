@@ -9,6 +9,7 @@
  * (every row saved before that field existed) is only saved to history, as
  * before: nothing is emailed for it.
  */
+import { reportSiteHealth } from './site-audit/store';
 import { pool } from './db';
 import { scoreRun } from './run-sov';
 import { logger } from './logger';
@@ -93,6 +94,7 @@ export async function runDueReportSchedules(frequency: 'weekly' | 'monthly'): Pr
         ]);
         Object.assign(opts, {
           sections, quotes, fixesDone: fixes, rangeDays: frequency === 'weekly' ? 7 : 30,
+          siteHealth: sections.includes('site') ? await reportSiteHealth(brandId) : null,
           comparison: comparisonFor(brand, history),
           agency: { name: branding.agencyName, logo: await logoDataUri(branding.logoUrl) },
         });

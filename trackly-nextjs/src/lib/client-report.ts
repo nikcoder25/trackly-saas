@@ -10,7 +10,7 @@ import { scoreAnswers, type ScanScore, type SovResult } from './run-sov';
 
 /* ─────────────────────────── sections ─────────────────────────── */
 
-export type SectionKey = 'score' | 'progress' | 'engines' | 'prompts' | 'quotes' | 'rivals' | 'fixes';
+export type SectionKey = 'score' | 'progress' | 'engines' | 'prompts' | 'quotes' | 'rivals' | 'fixes' | 'site';
 
 /**
  * The toggles under "What goes in the report", in PDF order. Each one maps
@@ -22,6 +22,7 @@ export type SectionKey = 'score' | 'progress' | 'engines' | 'prompts' | 'quotes'
  *   quotes  - quotes saved with "Add to report" (report_items, kind mention)
  *   rivals  - rivals named in the answers (competitor summary)
  *   fixes   - fixes marked done, printed as the action taken (lib/report/fix-done), never the stored title
+ *   site    - the latest finished site audit (Audits > Site audit): its score and top fixes. Left out when there is none.
  */
 export const REPORT_SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> = [
   { key: 'score', label: 'Score and trend' },
@@ -31,6 +32,7 @@ export const REPORT_SECTIONS: ReadonlyArray<{ key: SectionKey; label: string }> 
   { key: 'quotes', label: 'Proof quotes' },
   { key: 'rivals', label: 'Rivals' },
   { key: 'fixes', label: 'Fixes done' },
+  { key: 'site', label: 'Site health' },
 ];
 
 const SECTION_KEYS = new Set<SectionKey>(REPORT_SECTIONS.map(s => s.key));

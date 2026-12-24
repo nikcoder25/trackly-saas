@@ -1,4 +1,5 @@
 import { pool, ensureColumns } from '@/lib/db';
+import { autoAuditBrand } from '@/lib/site-audit/auto';
 import { verifyRequestAuth, requireVerifiedAuth } from '@/lib/auth';
 import { clientBrandOf } from '@/lib/client-access/guard';
 import { uid } from '@/lib/helpers';
@@ -250,6 +251,10 @@ export async function POST(request: Request) {
       return Response.json({ error: `Your ${plan} plan allows up to ${limits.brands} brand(s). Upgrade to add more.`, planLimit: true }, { status: 403 });
     }
     const brand = { id, userId: user.id, ...data, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    // A new client with a website gets its first site audit by itself. This
+    // never throws and never delays the answer: a failed audit cannot block
+    // creating a client.
+    if (data.website) await autoAuditBrand(user.id, id, 'auto_new');
     return Response.json({ brand });
   } catch (e) {
     logError('brands.create_failed', e);

@@ -205,7 +205,7 @@ async function audits(browser, vp, db) {
   const { ctx, page } = await context(browser, vp);
   const before = (await db.query(`SELECT (SELECT COUNT(*)::int FROM page_audits WHERE brand_id IS NULL) p, (SELECT COUNT(*)::int FROM nap_audits WHERE brand_id IS NULL) n`)).rows[0];
   await check(`${tag} a client's pages show no unlinked check`, async () => {
-    for (const p of ['/dashboard/audits', '/dashboard/audits/listings']) {
+    for (const p of ['/dashboard/audits', '/dashboard/audits/page', '/dashboard/audits/listings']) {
       await go(page, `${p}?brand=${A}`);
       await page.waitForSelector(`.av3-page[data-brand="${A}"][data-ready="yes"]`, { timeout: 30000 });
       expect(await page.locator('[data-testid="unlinked"]').count() === 0, `${p}: unlinked block`);
@@ -213,7 +213,7 @@ async function audits(browser, vp, db) {
     }
   });
   await check(`${tag} the own websites view lists them, read only`, async () => {
-    await go(page, `/dashboard/audits?site=${OWN_SITE}`);
+    await go(page, `/dashboard/audits/page?site=${OWN_SITE}`);
     await page.waitForSelector('[data-testid="v3-own-site-state"]', { timeout: 30000 });
     const block = page.locator('[data-testid="unlinked"]');
     await block.waitFor({ timeout: 30000 });

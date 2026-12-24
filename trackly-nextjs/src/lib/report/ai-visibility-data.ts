@@ -7,6 +7,7 @@
  * renderer (ai-visibility-render.ts) only formats it.
  */
 
+import type { ReportSiteHealth } from '../site-audit/store';
 import { plural, points } from '../plural';
 import { cleanCompetitorList } from '../rival-standing';
 import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
@@ -150,6 +151,8 @@ export interface ReportData {
   quotes: ReportQuote[];
   /** Finished fixes as the action taken (lib/report/fix-done). Never a stored problem title. */
   fixesDone: { action: string; at: string }[];
+  /** The latest finished site audit (lib/site-audit). Null: none yet, the section is left out. */
+  siteHealth: ReportSiteHealth | null;
   /** The scan before counted rivals with other rules: no share change is shown. */
   rivalsChanged: boolean;
   /** Win rate per prompt over `rangeDays` (Prompts & answers rule), when given. */
@@ -181,6 +184,7 @@ export interface ReportOptions {
   comparison?: Comparison | null;
   quotes?: ReportQuote[];
   fixesDone?: { action: string; at: string }[];
+  siteHealth?: ReportSiteHealth | null;
   /** Only these prompts on the prompts page (custom report). */
   prompts?: string[] | null;
   promptRates?: { prompt: string; rate: number | null; named: number; answered: number }[] | null;
@@ -250,6 +254,7 @@ function extras(opts: ReportOptions) {
     comparison: opts.comparison ?? null,
     quotes: opts.quotes || [],
     fixesDone: (Array.isArray(opts.fixesDone) ? opts.fixesDone : []).filter(f => f && typeof f.action === 'string' && f.action.trim() && f.at),
+    siteHealth: opts.siteHealth ?? null,
     rivalsChanged: false,
     promptRates: rates,
     rangeDays: opts.rangeDays ?? null,

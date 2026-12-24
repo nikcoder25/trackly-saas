@@ -1,3 +1,4 @@
+import { reportSiteHealth } from '@/lib/site-audit/store';
 import * as Sentry from '@sentry/nextjs';
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
@@ -110,6 +111,8 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
       opts.comparison = comparisonFor(access.brand as Record<string, unknown>, history);
       opts.quotes = ask.quoteIds ? quotes.filter(q => ask.quoteIds!.includes(q.id)) : quotes;
       opts.fixesDone = fixes;
+      // The site health section: the latest finished site audit, when there is one.
+      if (ask.sections.includes('site')) opts.siteHealth = await reportSiteHealth(id);
       opts.rangeDays = ask.days;
       // "Progress since the start": this client's scans only. A read that
       // fails leaves a calm "not enough data yet" page, never a failed PDF.

@@ -239,6 +239,12 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   allowedProtocols?: string[];
   lookup?: LookupFn;
+  /**
+   * false: do not follow a redirect, return the 3xx response itself so the
+   * caller can record each hop (the site audit maps redirect chains). The
+   * caller's next request is validated like any other. Default true.
+   */
+  followRedirects?: boolean;
 }
 
 // ── Connection pinning (DNS-rebinding / TOCTOU defence) ──────────────────────
@@ -322,6 +328,7 @@ export async function safeFetch(
     maxBytes = DEFAULT_MAX_BYTES,
     allowedProtocols = DEFAULT_PROTOCOLS,
     lookup = defaultLookup,
+    followRedirects = true,
   } = options;
 
   let currentUrl = typeof input === 'string' ? input : input.toString();
@@ -356,7 +363,7 @@ export async function safeFetch(
       if (agent) void agent.close().catch(() => {});
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
-        if (!location) return cappedResponse(response, maxBytes);
+        if (!location || !followRedirects) return cappedResponse(response, maxBytes);
         if (hop >= maxRedirects) {
           throw new SSRFError('Too many redirects', 'TOO_MANY_REDIRECTS');
         }

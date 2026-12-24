@@ -57,6 +57,11 @@ export function fixDoneAction(rec: DoneRec, ctx: DoneContext): string {
       const site = clean(payload.site) || about;
       return site ? `Checked the ${site} listing and matched its name, address and phone.` : '';
     }
+    case 'site_audit': {
+      // A site audit finding added to Fixes: each check carries its own "done" line.
+      const done = clean(payload.done, 200);
+      return done && !NOT_CLIENT_SAFE.test(done) ? done : '';
+    }
     case 'platform_gap': {
       const engine = clean(payload.platform) || about;
       return engine ? `Worked on getting ${brand} named in ${engine} answers.` : '';

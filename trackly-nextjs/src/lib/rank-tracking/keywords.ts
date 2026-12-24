@@ -1,6 +1,7 @@
 /**
  * Write side: websites, groups and keywords, owned by an account.
  */
+import { autoAuditOwnSite } from '@/lib/site-audit/auto';
 import { pool } from '@/lib/db';
 import { uid } from '@/lib/helpers';
 import { logger } from '@/lib/logger';
@@ -38,12 +39,16 @@ export async function getOrCreateWebsite(accountId: string, domainInput: string,
   const r = await pool.query(
     `INSERT INTO rt_websites (id, account_id, domain, brand_id) VALUES ($1, $2, $3, $4)
      ON CONFLICT (account_id, domain) DO UPDATE SET brand_id = CASE WHEN rt_websites.owner_kind = 'own' THEN rt_websites.brand_id ELSE COALESCE(rt_websites.brand_id, EXCLUDED.brand_id) END
-     RETURNING id, domain, brand_id`,
+     RETURNING id, domain, brand_id, (xmax = 0) AS inserted`,
     [uid(), accountId, domain, brandId || null]);
   if (!r.rows[0].brand_id) {
     await linkUnlinkedSites(accountId);
     const b = await pool.query(`SELECT brand_id FROM rt_websites WHERE id = $1`, [r.rows[0].id]);
-    return { id: r.rows[0].id, domain: r.rows[0].domain, brandId: b.rows[0]?.brand_id ?? null };
+    const linked = b.rows[0]?.brand_id ?? null;
+    // A new website with no client is one of the owner's own websites: it
+    // gets its first site audit by itself. Never throws, never waits.
+    if (r.rows[0].inserted && !linked) await autoAuditOwnSite(accountId, r.rows[0].id);
+    return { id: r.rows[0].id, domain: r.rows[0].domain, brandId: linked };
   }
   return { id: r.rows[0].id, domain: r.rows[0].domain, brandId: r.rows[0].brand_id };
 }

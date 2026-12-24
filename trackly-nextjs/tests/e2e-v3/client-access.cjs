@@ -290,6 +290,33 @@ async function run(browser, vp, db) {
     if (otherNap) { const r = await inPage(client, 'GET', `/api/nap-audits/${otherNap}?brandId=${A}`); expect(r.status === 404 || r.status === 403, `other client's listings check by id: ${r.status}`); }
   });
 
+  await check(`${tag} client view: the site audit is there to read, with no way to run one`, async () => {
+    const audit = (await db.query(`SELECT id FROM site_audits WHERE brand_id = $1 AND status = 'done' ORDER BY finished_at DESC LIMIT 1`, [A]).catch(() => ({ rows: [] }))).rows[0];
+    const count = async () => Number((await db.query(`SELECT COUNT(*)::int AS n FROM site_audits`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
+    const before = await count();
+    refused.length = 0;
+    await client.goto(`${BASE}/dashboard/audits?brand=${A}`, { waitUntil: 'domcontentloaded' });
+    await client.locator(`[data-testid="site-audit"][data-brand="${A}"][data-ready="yes"]`).waitFor({ timeout: 30000 });
+    await client.waitForTimeout(800);
+    expect(await client.locator('[data-testid="run-site-audit"]').count() === 0, 'a Run site audit button for a client login');
+    expect(await client.locator('[data-testid^="add-fix-"]').count() === 0, 'an Add to fixes button for a client login');
+    expect(!/Run site audit|Add to fixes|Ties to Fixes to make/.test(await client.locator('.v3-main').innerText()), 'owner wording on the client view');
+    if (audit) {
+      await client.locator('[data-testid="audit-results"]').waitFor({ timeout: 30000 });
+      expect(await client.locator('[data-testid="site-health"] svg.av3-ring').count() === 1, 'the site health ring');
+      await client.locator('[data-testid="page-rows"] li a').first().click();
+      await client.locator('[data-testid="page-issues"]').waitFor({ timeout: 30000 });
+      expect(/\/dashboard\/audits\/site\//.test(client.url()), `page report stays open, at ${client.url()}`);
+      await noOverflow(client);
+      await client.goto(`${BASE}/dashboard/audits/site/${audit.id}?brand=${A}`, { waitUntil: 'domcontentloaded' });
+      await client.locator(`[data-testid="audit-results"][data-audit="${audit.id}"]`).waitFor({ timeout: 30000 });
+    }
+    expect(refused.length === 0, `refused calls: ${refused.slice(0, 4).join(' | ')}`);
+    await noOverflow(client);
+    await shot(client, `ca-client-site-audit-${tag}.png`);
+    expect(await count() === before, 'opening the tab started an audit');
+  });
+
   await check(`${tag} client view: the report PDF downloads and nothing was written`, async () => {
     const hist = async () => Number((await db.query(`SELECT COUNT(*)::int AS n FROM report_history WHERE brand_id = $1`, [A]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n);
     const before = await hist();
@@ -315,6 +342,12 @@ async function run(browser, vp, db) {
     await no('GET', `/api/rank-tracking/websites?brand=${B}`);
     await no('GET', '/api/rank-tracking/websites');
     await no('GET', '/api/page-audits?unlinked=1');
+    // Site audit: a client login reads its own results and nothing else. It cannot start an audit or add a fix.
+    await no('GET', `/api/site-audits?brandId=${B}`);
+    await no('GET', '/api/site-audits?siteId=seed_site_old');
+    await no('POST', '/api/site-audits', { brandId: A });
+    await no('POST', '/api/site-audits/00000000-0000-4000-8000-000000000001/fixes', { brandId: A, checkId: 'sitemap' });
+    await no('GET', '/api/cron/site-audits');
     for (const u of ['/api/settings', '/api/credits/status', '/api/team', '/api/api-keys', '/api/auth/sessions', '/api/rank-tracking/own-sites', '/api/rank-tracking/clients',
       `/api/brands/${A}/settings`, `/api/brands/${A}/client-access`, '/api/notifications']) await no('GET', u);
     await no('PUT', `/api/brands/${A}`, {});

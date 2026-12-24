@@ -425,6 +425,18 @@ function fixesSection(d: ReportData): string {
   return section('fixes', `${sh('Fixes done', `${plural(d.fixesDone.length, 'fix', 'fixes')} finished in the last ${d.rangeDays || 30} days.`)}\n${items}`);
 }
 
+function siteHealthSection(d: ReportData): string {
+  const h = d.siteHealth!;
+  const delta = h.previousScore == null ? null : h.score - h.previousScore;
+  const move = delta == null ? '' : delta === 0 ? ' Same score as the audit before.' : ` ${delta > 0 ? 'Up' : 'Down'} ${plural(Math.abs(delta), 'point')} since the audit before.`;
+  const head = `<div class="callout" data-keep><b>${h.score} of 100</b>${e(h.domain)}: ${e(plural(h.pagesRead, 'page'))} checked on ${e(fmtReportDate(h.checkedAt))}${h.partial ? ' (part of the site)' : ''}.${e(move)}
+<br>${e(plural(h.counts.errors, 'error'))}, ${e(plural(h.counts.warnings, 'warning'))}, ${h.counts.passed} passed.</div>`;
+  const steps = h.fixes.map((f, i) => `<div class="st"><div class="sn2" aria-hidden="true">${i + 1}</div><div><h3>${e(f.title)}</h3>
+<p class="why">${e(f.why)}</p><p class="do"><b>Do this:</b> ${e(f.todo)}</p></div></div>`).join('\n');
+  const sub = h.fixes.length ? `The score of the whole website, and the ${h.fixes.length === 1 ? 'fix that helps' : `${h.fixes.length} fixes that help`} most.` : 'The score of the whole website. Nothing to fix right now.';
+  return section('site', `${sh('Site health', sub)}\n${head}\n${steps}`);
+}
+
 /**
  * The sections of the report, in reading order, each a list of blocks.
  * A section that cannot be drawn becomes a calm "Not enough data yet" note,
@@ -455,6 +467,8 @@ export function reportSections(d: ReportData): { key: string; html: string }[] {
   if (has(d, 'quotes') && d.quotes.length) safe('quotes', 'What AI says about you', () => quotesSection(d));
   if (has(d, 'rivals')) safe('rivals', 'Where you stand', () => marketSection(d));
   if (has(d, 'fixes') && d.fixesDone.length) safe('fixes', 'Fixes done', () => fixesSection(d));
+  // Only when a site audit exists: a client with none gets no page about it.
+  if (has(d, 'site') && d.siteHealth) safe('site', 'Site health', () => siteHealthSection(d));
   safe('plan', 'Plan for next month', () => planSection(d));
   if (note) out.splice(Math.min(noteAfter + 1, out.length - 1), 0, { key: 'progress', html: note });
   return out;

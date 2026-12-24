@@ -202,8 +202,8 @@ describe('at most 12 periods first', () => {
 });
 
 describe('the section and its stored form', () => {
-  it('is one of 7 sections, after the score', () => {
-    expect(REPORT_SECTIONS.map(s => s.key)).toEqual(['score', 'progress', 'engines', 'prompts', 'quotes', 'rivals', 'fixes']);
+  it('is one of 8 sections, after the score', () => {
+    expect(REPORT_SECTIONS.map(s => s.key)).toEqual(['score', 'progress', 'engines', 'prompts', 'quotes', 'rivals', 'fixes', 'site']);
     expect(REPORT_SECTIONS.find(s => s.key === 'progress')!.label).toBe('Progress since the start');
   });
   it('is on for schedules saved before it existed, without rewriting them', () => {

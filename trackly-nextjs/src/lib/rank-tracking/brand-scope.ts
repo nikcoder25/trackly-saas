@@ -20,6 +20,7 @@
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { normalizeDomain } from './domain';
+import { autoAuditOwnSite } from '@/lib/site-audit/auto';
 
 export interface BrandRef { id: string; name: string; website: string }
 
@@ -137,6 +138,8 @@ export async function setSiteOwner(accountId: string, websiteId: string, owner: 
     return (r.rowCount || 0) > 0;
   }
   const r = await pool.query(`UPDATE rt_websites SET brand_id = NULL, owner_kind = 'own' WHERE id = $1 AND account_id = $2`, [websiteId, accountId]);
+  // Now one of the owner's own websites: its first site audit starts by itself (only if it never had one).
+  if ((r.rowCount || 0) > 0) await autoAuditOwnSite(accountId, websiteId, true);
   return (r.rowCount || 0) > 0;
 }
 

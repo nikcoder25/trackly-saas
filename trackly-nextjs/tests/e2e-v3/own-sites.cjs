@@ -61,7 +61,7 @@ const TABS = [
 const AI_PAGES = [
   ['/dashboard', 'Overview'], ['/dashboard/prompts', 'Prompts & answers'], ['/dashboard/competitors', 'Competitors'],
   ['/dashboard/citations', 'Sources AI cites'], ['/dashboard/recommendations', 'Fixes to make'], ['/dashboard/reports', 'Reports'],
-  ['/dashboard/audits', 'Audits'],
+  ['/dashboard/audits/page', 'Audits'],
 ];
 
 const failures = [];
