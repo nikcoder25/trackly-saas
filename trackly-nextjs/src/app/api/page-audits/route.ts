@@ -18,6 +18,17 @@ export async function GET(request: Request): Promise<Response> {
   const auth = await requireVerifiedAuth(request, pool);
   if (auth instanceof Response) return auth;
   const brandId = (new URL(request.url).searchParams.get('brandId') || '').trim();
+  // ?unlinked=1: only the checks that match no client. Shown in the own
+  // websites view and when no client is picked, never on a client's page.
+  if (!brandId && new URL(request.url).searchParams.get('unlinked') === '1') {
+    try {
+      const { unlinked } = await listPageAuditsForBrand(auth.id, '', await accountBrands(auth.id));
+      return Response.json({ unlinked }, { headers: { 'Cache-Control': 'no-store' } });
+    } catch (e) {
+      logger.error('page_audits.unlinked_failed', { err: (e as Error).message, userId: auth.id });
+      return Response.json({ error: 'Failed to load page checks' }, { status: 500 });
+    }
+  }
   if (!brandId) return Response.json({ error: 'brandId is required' }, { status: 400 });
   try {
     const brands = await accountBrands(auth.id);

@@ -230,3 +230,4 @@
   .v3 .v3-rep-table .c-m { grid-area: m; }
   .v3 .v3-rep-panel-h, .v3 .v3-rep-panel-b, .v3 .v3-rep-panel-f { padding-left: 18px; padding-right: 18px; }
 }
+.v3 .v3-rep-pos { font-weight: 600; }

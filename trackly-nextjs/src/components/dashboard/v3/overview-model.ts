@@ -112,7 +112,8 @@ export function rivalLabel(raw: string, fallbackName: string): { name: string; d
   return { name: nice ? `${base} (${nice})` : base, domain };
 }
 
-export interface MoveRec { id: string; title: string; severity: string; status: string; created_at?: string; updated_at?: string }
+/** `displayTitle` is the client wording from the shared fix builder (lib/fix-list). */
+export interface MoveRec { id: string; title: string; displayTitle?: string; severity: string; status: string; created_at?: string; updated_at?: string }
 
 const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
@@ -135,6 +136,22 @@ export function todaysMoves(open: MoveRec[], done: MoveRec[], now = new Date()):
   const seen = new Set(doneToday.map(r => r.id));
   const rest = open.filter(r => r.status === 'open' && !seen.has(r.id)).sort(order).slice(0, 3 - doneToday.length);
   return [...doneToday, ...rest].sort(order);
+}
+
+/**
+ * Engines with failed answers, the worst first (ties by name): the same
+ * order as the Answers page, so the engine that failed most is never the
+ * one hidden behind "and 1 more".
+ */
+export function failedEngineOrder(engines: { name: string; failed: number }[]): string[] {
+  return engines.filter(e => e.failed > 0)
+    .sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name))
+    .map(e => e.name);
+}
+
+/** The words a move is shown with: the same as its card on the Fixes page. */
+export function moveTitle(m: { title: string; displayTitle?: string }): string {
+  return m.displayTitle || m.title;
 }
 
 /** "Perplexity and Grok", "A, B and 2 more". */

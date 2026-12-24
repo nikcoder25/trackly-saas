@@ -13,7 +13,7 @@
   padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--v3-track);
   font: 500 12.5px/1.3 var(--v3-sans); color: var(--v3-text-2); overflow-wrap: anywhere;
 }
-.v3 .v3-src-client-i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--v3-ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; font: 700 10px/1 var(--v3-sans); }
+.v3 .v3-src-client-i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--v3-ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; font: 700 10px/1 var(--v3-sans); }
 .v3 .v3-src-lede { margin: 0; color: var(--v3-text-2); font-size: 14.5px; }
 .v3 .v3-src-range { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .v3 .v3-src-range-t { font-size: 12.5px; color: var(--v3-text-3); }

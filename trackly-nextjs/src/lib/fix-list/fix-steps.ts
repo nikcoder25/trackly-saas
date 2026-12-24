@@ -572,6 +572,26 @@ export function buildFix(rec: RecRow, ctx: FixContext, scans = realScans(ctx.sca
   };
 }
 
+/**
+ * The words and the figure a fix is shown with, everywhere: the Fixes page,
+ * the Overview moves, the API (and so the MCP tools). One builder, so a fix
+ * never reads "0% vs 26% average" in one place and "0% of answers now" in
+ * another. The stored title is only the fallback for a fix with no template.
+ */
+export function fixTitle(rec: RecRow, ctx: FixContext, scans = realScans(ctx.scans)): string {
+  return buildFix(rec, ctx, scans).title;
+}
+
+/** Each stored row with its `displayTitle`, built once from the same scans. */
+export function withDisplayTitles<T extends RecRow>(rows: T[], ctx: FixContext): (T & { displayTitle: string })[] {
+  const scans = realScans(ctx.scans);
+  return rows.map(r => {
+    let displayTitle = r.title;
+    try { displayTitle = fixTitle(r, ctx, scans) || r.title; } catch { /* a bad stored row keeps its own title */ }
+    return { ...r, displayTitle };
+  });
+}
+
 const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /** The fix list in the order shown: Doing first, then To do by severity, newest first. */

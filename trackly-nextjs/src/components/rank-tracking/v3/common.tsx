@@ -151,13 +151,14 @@ export function RankBadge({ rank, depth = 30 }: { rank: number | null; depth?: n
 }
 
 /** Positions gained (positive) or lost (negative), as a pill. */
-export function ChangePill({ v, sm }: { v: number; sm?: boolean }) {
-  const n = Math.abs(Math.round(v));
+export function ChangePill({ v, sm, avg }: { v: number; sm?: boolean; avg?: boolean }) {
+  // An average keeps one decimal ("-2.2"); a single keyword's change is whole.
+  const n = avg ? Math.round(Math.abs(v) * 10) / 10 : Math.abs(Math.round(v));
   if (!n) return <span className={'v3-delta' + (sm ? ' sm' : '')}>0<span className="v3-sr"> no change</span></span>;
   return (
     <span className={'v3-delta ' + (v > 0 ? 'up' : 'down') + (sm ? ' sm' : '')}>
       <V3Icon name={v > 0 ? 'arrow-up' : 'arrow-down'} size={12} />{v > 0 ? '+' : '-'}{n}
-      <span className="v3-sr">{v > 0 ? ' positions up' : ' positions down'}</span>
+      <span className="v3-sr">{v > 0 ? ' positions up' : ' positions down'}{avg ? ' on average per keyword' : ''}</span>
     </span>
   );
 }

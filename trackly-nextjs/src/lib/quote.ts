@@ -180,19 +180,44 @@ function isTitleCase(text: string): boolean {
  *  - "short": at least 6 words but not a full sentence (a list item, a long title)
  *  - "fragment": under 6 words ("Acme Plumbing Customer Experience.")
  */
+/** "Acme, 4.9/5 (144), Mon-Sat, Repairs, water heaters": four or more short items, no sentence. */
+export function isBareList(text: string): boolean {
+  const parts = String(text || '').split(/[,;]\s+/).map(p => p.trim()).filter(Boolean);
+  if (parts.length < 4) return false;
+  const words = parts.reduce((n, p) => n + p.split(/\s+/).length, 0);
+  return words / parts.length <= 3;
+}
+
 export type QuoteStrength = 'full' | 'short' | 'fragment';
 export const FEATURED_MIN_WORDS = 6;
 const FULL_MIN_WORDS = 8;
 
 export function quoteStrength(quote: string): QuoteStrength {
   const s = String(quote || '').trim();
+  // Table cells are never a full sentence, whatever words they hold.
+  if (isTableLine(s)) return quoteWords(unpipe(s)).length < FEATURED_MIN_WORDS ? 'fragment' : 'short';
   const n = quoteWords(s).length;
   if (n < FEATURED_MIN_WORDS) return 'fragment';
+  // A bare list (table cells or a run of short items joined by commas) is not a sentence.
+  if (isBareList(s)) return 'short';
   if (n >= FULL_MIN_WORDS && !/:$/.test(s) && !isTitleCase(s) && hasVerb(s)) return 'full';
   return 'short';
 }
 
-interface Piece { text: string; heading: boolean; list: boolean }
+interface Piece { text: string; heading: boolean; list: boolean; table?: boolean }
+
+/** A table row ("Name | 4.9/5 | Mon-Sat"): cells, not a sentence. */
+export function isTableLine(raw: string): boolean {
+  return /\|/.test(String(raw || ''));
+}
+
+/** A table row as plain words: the cells joined with commas, rule rows dropped. */
+export function unpipe(raw: string): string {
+  const s = String(raw || '');
+  if (!isTableLine(s)) return s;
+  const cells = s.split('|').map(c => c.trim()).filter(c => c && !/^:?-{2,}:?$/.test(c));
+  return cells.join(', ');
+}
 
 /** A whole line that is only a markdown heading or one bold run: a title or a label, not a sentence. */
 function isHeadingLine(raw: string): boolean {
@@ -205,6 +230,12 @@ function isHeadingLine(raw: string): boolean {
 function piecesOf(text: string): Piece[] {
   const out: Piece[] = [];
   for (const raw of String(text || '').replace(/\r/g, '').split(/\n+/)) {
+    if (isTableLine(raw)) {
+      // One piece, never split into sentences and never the first choice.
+      const cells = plainAnswer(unpipe(raw));
+      if (cells) out.push({ text: cells, heading: false, list: false, table: true });
+      continue;
+    }
     const plain = plainAnswer(raw);
     if (!plain) continue;
     const heading = isHeadingLine(raw);
@@ -224,7 +255,10 @@ function piecesOf(text: string): Piece[] {
  *     words, not a heading, a title or a list label);
  *  2. else the first piece that names the client. A list item counts; a line
  *     that ends in ":" takes the sentence after it, and so does a heading or
- *     a bold label when a plain sentence follows it.
+ *     a bold label when a plain sentence follows it;
+ *  3. else a table row that names the client, its cells joined with commas.
+ *     A table row is never picked while a sentence or a plain line names
+ *     the client, and its pipes are never printed.
  * Null when the answer never names the client.
  */
 export function quoteFor(text: string, names: string[], max = 420): string | null {
@@ -235,10 +269,12 @@ export function quoteFor(text: string, names: string[], max = 420): string | nul
   const naming = pieces.map((p, i) => ({ p, i })).filter(x => re.test(x.p.text));
   if (!naming.length) return null;
 
-  const full = naming.find(x => !x.p.heading && quoteStrength(undoubleNames(x.p.text, names)) === 'full');
+  const full = naming.find(x => !x.p.heading && !x.p.table && quoteStrength(undoubleNames(x.p.text, names)) === 'full');
   if (full) return clipQuote(undoubleNames(full.p.text, names), max);
 
-  const candidates = naming.map(({ p, i }) => {
+  // A table row is the last resort: any other naming line goes first.
+  const order = [...naming.filter(x => !x.p.table), ...naming.filter(x => x.p.table)];
+  const candidates = order.map(({ p, i }) => {
     let q = undoubleNames(p.text, names);
     const next = pieces[i + 1];
     // "Platinum HVAC LLC:" alone says nothing; join the line that follows.
@@ -269,6 +305,6 @@ export function pickFeatured(quotes: string[]): number {
 
 /** A quote stored before this fix (or by another client), repaired for display. */
 export function cleanStoredQuote(quote: unknown, names: string[] = [], max = 420): string {
-  const s = plainAnswer(String(quote || ''));
+  const s = plainAnswer(unpipe(String(quote || '')));
   return s ? clipQuote(undoubleNames(s, names), max) : '';
 }

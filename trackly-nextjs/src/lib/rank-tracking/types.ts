@@ -133,8 +133,10 @@ export interface RankSiteRow {
   /** Best and worst current rank among ranking keywords. */
   high: number | null;
   low: number | null;
-  /** Net positions gained (positive) or lost since each keyword's previous check. */
+  /** Average positions gained (positive) or lost per keyword that has a previous check, one decimal. Never a sum. */
   change: number;
+  /** How many keywords that average is over. 0: no change to show. */
+  compared: number;
   improved: number;
   dropped: number;
   unchanged: number;

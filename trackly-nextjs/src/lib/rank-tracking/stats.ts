@@ -63,8 +63,12 @@ export interface RankStats {
   /** Average positions gained by the keywords that moved up, and lost by those that moved down. */
   upAvg: number;
   downAvg: number;
-  /** Sum of every keyword's change. */
+  /** Sum of every keyword's change. Not a figure to show: 30 keywords that each slip 2 read as "-60". */
   net: number;
+  /** Keywords with a comparison: rechecked, and checked before. */
+  compared: number;
+  /** Average positions gained (positive) or lost per compared keyword, one decimal. 0 when none is compared. */
+  avgChange: number;
   high: number | null;
   low: number | null;
   avg: number | null;
@@ -76,6 +80,8 @@ export function rankStats(rows: KeywordFacts[], now: Date = new Date()): RankSta
   const changes = rows.map((r) => keywordChange(r, now));
   const ups = changes.filter((c) => c > 0);
   const downs = changes.filter((c) => c < 0);
+  const net = changes.reduce((s, x) => s + x, 0);
+  const compared = rows.filter((r) => r.has_prev && r.checked_at && !isStale(r, now)).length;
   const mean = (xs: number[]) => (xs.length ? round1(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
   return {
     total: rows.length,
@@ -90,7 +96,9 @@ export function rankStats(rows: KeywordFacts[], now: Date = new Date()): RankSta
     unchanged: rows.length - ups.length - downs.length,
     upAvg: mean(ups),
     downAvg: mean(downs.map((c) => -c)),
-    net: changes.reduce((s, x) => s + x, 0),
+    net,
+    compared,
+    avgChange: compared ? round1(net / compared) : 0,
     high: ranks.length ? Math.min(...ranks) : null,
     low: ranks.length ? Math.max(...ranks) : null,
     avg: ranks.length ? round1(ranks.reduce((s, x) => s + x, 0) / ranks.length) : null,

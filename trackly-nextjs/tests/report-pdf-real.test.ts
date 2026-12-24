@@ -438,6 +438,28 @@ describe('real PDFs: the content of the 8-month client that showed the defects',
   }, 120_000);
 });
 
+describe('real PDFs: the progress change says when it is not like for like', () => {
+  it.each(['a4', 'letter'] as const)('%s: the line is under the progress headline when the baseline was thin, and absent when it was not', async (paper) => {
+    const thin = eightMonths();
+    const line = progressOf(thin).likeForLike;
+    expect(line).toMatch(/baseline week had only \d scans?, so the change is not like for like\. Read it as a rough guide\.$/);
+    const pdf = await readPdf(await generateReport(thin, fullOptions(thin, paper)));
+    const text = norm(pdf.text);
+    expect(text).toContain(norm(line));
+    expect(text.indexOf(norm(line))).toBeGreaterThan(text.indexOf(norm(progressOf(thin).headline)));
+    // A full baseline week on the same prompts and engines: no line.
+    const full = eightMonths();
+    const first = full.runs[0];
+    const t0 = Date.parse(first.time);
+    for (let i = 1; i <= 4; i++) full.runs.push({ ...first, id: `bw${i}`, time: new Date(t0 + i * 86400_000).toISOString(), date: new Date(t0 + i * 86400_000).toISOString() });
+    full.runs.sort((x: { time: string }, y: { time: string }) => Date.parse(x.time) - Date.parse(y.time));
+    expect(progressOf(full).baseline?.scans).toBeGreaterThan(3);
+    expect(progressOf(full).likeForLike).toBe('');
+    const pdf2 = await readPdf(await generateReport(full, fullOptions(full, paper)));
+    expect(norm(pdf2.text)).not.toContain('not like for like');
+  }, 180_000);
+});
+
 describe('real PDFs: the engine unit, calm loss lines and continued headers', () => {
   let logs: ReturnType<typeof vi.spyOn>;
   beforeAll(() => { logs = vi.spyOn(console, 'error').mockImplementation(() => {}); });

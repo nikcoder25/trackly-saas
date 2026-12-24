@@ -17,7 +17,7 @@ import { ensureReportSchema, getProgressStart, getSchedule, listHistory } from '
 import { buildProgress, scansFromRuns, type Progress, type ProgressScan, type Tally } from './progress-report';
 import { engineName } from '@/lib/mcp/summarize';
 import { fixDoneAction } from './report/fix-done';
-import { displaySite as siteHost, rivalLabeler } from './report/ai-visibility-data';
+import { buildReportData, displaySite as siteHost, rivalLabeler, strongestPositive } from './report/ai-visibility-data';
 import { heroComparison, reportTitle, type Comparison } from './client-report';
 
 export type RangeDays = 7 | 30 | 90;
@@ -247,6 +247,11 @@ export async function progressFor(brand: Record<string, unknown> & { id: string 
   return buildProgress(scans, { start, now });
 }
 
+/** The strongest true positive of the last scan, or null. Never throws: the page works without it. */
+function positiveOf(brand: Record<string, unknown> & { id: string }): string | null {
+  try { return strongestPositive(buildReportData(brand as never, {})); } catch { return null; }
+}
+
 /** Everything the v3 Reports page shows, for one brand. */
 export async function reportPageData(brand: Record<string, unknown> & { id: string; userId: string; name?: string }, role: string, days: RangeDays) {
   const brandId = brand.id;
@@ -274,5 +279,7 @@ export async function reportPageData(brand: Record<string, unknown> & { id: stri
     fixesDone: fixes,
     branding: { agencyName: branding.agencyName, logoSrc: branding.logoSrc },
     progress,
+    // Leads the page when progress since the baseline is down (see heroHeading).
+    positive: positiveOf(brand),
   };
 }

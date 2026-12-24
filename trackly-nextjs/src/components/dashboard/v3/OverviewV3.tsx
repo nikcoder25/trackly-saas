@@ -24,7 +24,7 @@ import {
 } from '@/lib/engine-status';
 import {
   type Range, type HistoryPoint, type MoveRec,
-  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, xTickIndexes, cleanDomain, rivalLabel, todaysMoves, listShort,
+  pointsInRange, sinceLine, streakOf, yAxis, fmtDay, xTickIndexes, cleanDomain, rivalLabel, todaysMoves, listShort, moveTitle, failedEngineOrder,
 } from './overview-model';
 
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
@@ -412,7 +412,7 @@ function Moves({ brandId, readOnly }: { brandId?: string; readOnly: boolean }) {
                 </button>
                 <Link href={`/dashboard/recommendations#rec-${m.id}`} className="v3-move-link">
                   <span className="v3-move-txt">
-                    <span className="v3-move-title">{m.title}</span>
+                    <span className="v3-move-title">{moveTitle(m)}</span>
                     <span className="v3-move-tags">
                       {lead && <span className="v3-tag accent">Start here</span>}
                       <span className={`v3-tag sev-${m.severity}`}>{sevLabel(m.severity)}</span>
@@ -840,7 +840,7 @@ export default function OverviewV3() {
   const best = bestEngine(engines);
   const weakest = weakestEngine(engines);
   const noAnswerEngines = engines.filter(e => e.state !== 'ok');
-  const failEngines = engines.filter(e => e.failed > 0).map(e => e.name);
+  const failEngines = failedEngineOrder(engines);
   const failItems: WhyItem[] = noAnswerEngines.map(e => ({ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }));
 
   const hasPrev = d.hasPrev ?? d.runCount >= 2;

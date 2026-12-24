@@ -279,3 +279,6 @@
   .v3 .pa-featured-actions .v3-btn { flex: 1; justify-content: center; }
   .v3 .pa-more-btn, .v3 .pa-hover-btn { opacity: 1; }
 }
+
+/* A KPI line that may wrap to two lines; the full text is in its title. */
+.v3 .pa-wrap2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; min-width: 0; }

@@ -14,7 +14,7 @@ export function FixesHead({ lede }: { lede: string }) {
       <h1 className="fx-title">Fixes to make</h1>
       {selectedBrand && (
         <span className="fx-client" data-testid="fx-client">
-          <span className="fx-client-tile" aria-hidden="true">{initials(selectedBrand.name).charAt(0)}</span>
+          <span className="fx-client-tile" aria-hidden="true">{initials(selectedBrand.name)}</span>
           {selectedBrand.name}
         </span>
       )}

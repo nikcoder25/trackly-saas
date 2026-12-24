@@ -7,7 +7,7 @@
  * renderer (ai-visibility-render.ts) only formats it.
  */
 
-import { points } from '../plural';
+import { plural, points } from '../plural';
 import { isFailedAnswer, normalizeBrandRunScores } from '../run-sov';
 import type { Progress } from '../progress-report';
 import { DEFAULT_SECTIONS, shortDate, type Comparison, type SectionKey } from '../client-report';
@@ -536,6 +536,26 @@ function engineNotes(d: ReportData, hasPrev: boolean): Note[] {
     notes.push({ title: `${S(low.engine)} trails the rest`, text: `${low.sov}%, ${points(Math.max(0, d.sov - low.sov))} below your average.` });
   }
   return notes;
+}
+
+/**
+ * The strongest true good news of the last scan, in one line, or null when
+ * the scan holds none. Used to lead a report whose progress since the
+ * baseline is down: rank against rivals first, then questions won, then the
+ * best engine. Every figure is the report's own.
+ */
+export function strongestPositive(d: ReportData): string | null {
+  if (!d.scanned || d.noAnswers) return null;
+  const mine = d.competitors.find(c => c.you);
+  if (d.rivals > 0 && mine && mine.mentions > 0) {
+    if (d.leader) return d.rivals === 1 ? `${d.brand} is named more often than its tracked rival in the last scan.` : `${d.brand} is named more often than all ${d.rivals} tracked rivals in the last scan.`;
+    if (d.rank === 2 && d.rivals >= 2) return `${d.brand} ranks #2 of ${d.rivals + 1} against tracked rivals in the last scan.`;
+  }
+  const asked = d.questions.filter(q => q.group !== 'none').length;
+  const won = d.questions.filter(q => q.group === 'win').length;
+  if (won > 0) return `${d.brand} is winning ${won} of ${plural(asked, 'question')} in the last scan.`;
+  if (d.best && d.best.answered > 0 && d.best.sov >= 20) return `${d.best.engine} named ${d.brand} in ${d.best.sov}% of its answers, the best engine in the last scan.`;
+  return null;
 }
 
 /* ─── Plan ─── */

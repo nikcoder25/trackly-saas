@@ -181,7 +181,7 @@ export default function PromptsTab() {
             <div className="v3-card pa-kpi">
               <span className="pa-kpi-k">Best prompt, {window}</span>
               <span className="pa-kpi-v"><b>{t.best?.rate != null ? `${t.best.rate}%` : 'None yet'}</b></span>
-              <span className="pa-kpi-s pa-clip" title={t.best?.prompt}>{t.best?.prompt || 'No answers in this window'}</span>
+              <span className="pa-kpi-s pa-wrap2" title={t.best?.prompt || undefined} data-testid="pa-best-prompt">{t.best?.prompt || 'No answers in this window'}</span>
             </div>
             <div className="v3-card pa-kpi">
               <span className="pa-kpi-k">At risk, {window}</span>

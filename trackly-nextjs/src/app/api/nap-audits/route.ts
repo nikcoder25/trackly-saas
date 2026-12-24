@@ -31,6 +31,11 @@ export async function GET(request: Request): Promise<Response> {
     const rawBrandId = url.searchParams.get('brandId');
     const brandId = rawBrandId && rawBrandId.trim() ? rawBrandId.trim() : null;
     if (!brandId) {
+      // ?unlinked=1: only the checks that match no client (own websites view).
+      if (url.searchParams.get('unlinked') === '1') {
+        const { unlinked } = await listNapAuditsForBrand(auth.id, '', await accountBrands(auth.id));
+        return Response.json({ audits: [], unlinked }, { headers: { 'Cache-Control': 'no-store' } });
+      }
       return Response.json({ audits: [] }, { headers: { 'Cache-Control': 'no-store' } });
     }
     // Verify the brand belongs to the caller before exposing its audits -
