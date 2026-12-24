@@ -93,7 +93,12 @@ export interface ProgressPeriod {
   rivalShare: number | null;
 }
 
-export interface EngineMove { engine: string; from: number; to: number; delta: number; text: string }
+export interface EngineMove {
+  engine: string; from: number; to: number; delta: number;
+  /** The period `to` is from, in running text: "month 8 so far". */
+  period: string;
+  text: string;
+}
 
 export type ProgressState =
   /** No scored scan on or after the baseline date. */
@@ -130,7 +135,7 @@ export interface Progress {
   headline: string;
   /** One line under it that says which periods are compared. '' when none. */
   detail: string;
-  /** Engines that moved 5 points or more from their baseline, biggest first. */
+  /** Engines that moved 5 points or more from their baseline: gains first, then losses, biggest first in each. */
   engineMoves: EngineMove[];
   /** Engines with a move that is not shown: fewer than 10 answers in the baseline week or the latest month. */
   engineMovesLeftOut: string[];
@@ -380,11 +385,12 @@ export function buildProgress(scans: ReadonlyArray<ProgressScan>, opts: { start?
     // Too few answers on either side: said in one line, not printed as a move.
     if ((b.answered ?? 0) < MIN_ENGINE_ANSWERS || (e.answered ?? 0) < MIN_ENGINE_ANSWERS) { engineMovesLeftOut.push(e.engine); continue; }
     engineMoves.push({
-      engine: e.engine, from: b.sov, to: e.sov, delta: d,
+      engine: e.engine, from: b.sov, to: e.sov, delta: d, period: where,
       text: `${e.engine} named the client in ${e.sov}% of answers in ${where}, ${d > 0 ? 'up' : 'down'} ${pts(Math.abs(d))} from ${b.sov}% in the baseline week.`,
     });
   }
-  engineMoves.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.engine.localeCompare(b.engine));
+  // Gains first, then losses; the biggest move first within each.
+  engineMoves.sort((a, b) => Number(b.delta > 0) - Number(a.delta > 0) || Math.abs(b.delta) - Math.abs(a.delta) || a.engine.localeCompare(b.engine));
 
   return {
     ...shared, state: 'ready', latest, delta, direction,
