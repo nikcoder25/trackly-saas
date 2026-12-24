@@ -9,7 +9,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useOverviewData, downloadBrandReport, type OverviewFilters } from '@/app/dashboard-v2/pages/overview';
 import { useBrands } from '@/contexts/BrandContext';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, useClientAccess } from '@/contexts/AuthContext';
 import { useRun } from '@/contexts/RunContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { getPlanPlatforms, PLATFORM_COLORS } from '@/lib/constants';
@@ -29,6 +29,12 @@ import {
 
 const FILTERS: OverviewFilters = { range: '90d', engine: 'all', intent: 'all', competitorView: 'all' };
 const QUESTIONS_SHOWN = 7;
+
+/** One prompt's answers. A client login reads them on the Answers page (the prompt page has edit controls). */
+function PromptLink({ q, label }: { q: string; label: string }) {
+  const client = useClientAccess();
+  return <Link className="v3-link" href={client ? '/dashboard/mentions' : `/dashboard/prompt-details?q=${encodeURIComponent(q)}`}>{label}</Link>;
+}
 
 function plural(n: number, word: string) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
 
@@ -187,7 +193,7 @@ function GoalBar({ sov, goal, toGo, onEdit }: { sov: number; goal: number; toGo:
     <div className="v3-goal2">
       <div className="v3-goal2-top">
         <span className="v3-goal2-txt">{toGo > 0 ? `${pts(toGo)} to your ${goal}% goal` : <span className="v3-good">Goal of {goal}% reached</span>}</span>
-        <button type="button" className="v3-link-btn" onClick={onEdit}>Edit goal</button>
+        <button type="button" data-owner-only="" className="v3-link-btn" onClick={onEdit}>Edit goal</button>
       </div>
       <div className={'v3-goal2-track' + (nowBelow ? ' now-below' : '')} role="img" aria-label={`${sov}% filled, goal flag at ${goal}%`}>
         <div className="v3-goal2-rail"><i className="v3-fill" style={{ width: `${now}%` }} /></div>
@@ -703,7 +709,7 @@ function BuyerQuestions({ grid, engineNames }: { grid: { q: string; engines: Rec
                     );
                   })}
                   <td className="a">
-                    <Link className="v3-link" href={`/dashboard/prompt-details?q=${encodeURIComponent(r.q)}`}>{mode === 'win' ? 'See answers' : 'How to win'}</Link>
+                    <PromptLink q={r.q} label={mode === 'win' ? 'See answers' : 'How to win'} />
                   </td>
                 </tr>
               ))}

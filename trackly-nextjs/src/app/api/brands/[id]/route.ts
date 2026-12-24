@@ -320,6 +320,14 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       await client.query('DELETE FROM prompt_discovery_jobs WHERE brand_id = $1', [id]);
       await client.query('DELETE FROM active_runs WHERE brand_id = $1', [id]);
       await client.query('DELETE FROM alert_rules WHERE brand_id = $1', [id]);
+      // Client access: people invited to this client lose their login with it.
+      if ((await client.query(`SELECT to_regclass('client_access_users') AS t`)).rows[0]?.t) {
+        await client.query(
+          `DELETE FROM user_sessions WHERE to_jsonb(user_sessions)->>'client_access_id' IN (SELECT id FROM client_access_users WHERE brand_id = $1 AND owner_id = $2)`,
+          [id, user.id],
+        );
+        await client.query('DELETE FROM client_access_users WHERE brand_id = $1 AND owner_id = $2', [id, user.id]);
+      }
       // geo_audits (+ geo_audit_results), nap_audits and report_drafts/
       // items/history/schedules are removed automatically via ON DELETE
       // CASCADE FKs on brands(id). response_cache is a shared cross-tenant

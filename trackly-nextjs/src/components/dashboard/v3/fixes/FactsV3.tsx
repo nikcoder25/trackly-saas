@@ -422,7 +422,7 @@ export default function FactsV3() {
       {data.history.length >= 2 && <Trend points={data.history} />}
 
       <div className="fx-find">
-        <button type="button" className="v3-btn v3-btn-secondary" onClick={() => setConfirm(true)} disabled={!canEdit || checking || data.facts.length === 0} data-testid="fx-check">
+        <button type="button" data-owner-only="" className="v3-btn v3-btn-secondary" onClick={() => setConfirm(true)} disabled={!canEdit || checking || data.facts.length === 0} data-testid="fx-check">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" /></svg>
           {checking ? 'Checking facts…' : 'Check facts now'}
         </button>

@@ -69,6 +69,7 @@ export default function DrillDownHeader({
         </button>
         <button
           type="button"
+          data-owner-only=""
           onClick={onRerun}
           disabled={rerunDisabled}
           title={rerunDisabledReason || undefined}

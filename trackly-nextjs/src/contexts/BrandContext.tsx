@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { usePathname } from 'next/navigation';
 import { useUiFlag } from '@/contexts/UiFlagContext';
 import { refreshSession } from '@/lib/fetch-client';
+import { useClientAccess } from '@/contexts/AuthContext';
 
 /**
  * Which brand a tab shows, in priority order:
@@ -169,6 +170,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const [sharedBrands, setSharedBrands] = useState<Brand[]>([]);
   const [selectedBrandState, setSelectedBrandState] = useState<Brand | null>(null);
   const { isV3 } = useUiFlag();
+  const clientLogin = !!useClientAccess();
   const [ownSites, setOwnSites] = useState<OwnSite[]>([]);
   const [selectedSite, setSelectedSiteState] = useState<OwnSite | null>(null);
   // The own website to show while the lists load (read once on mount).
@@ -229,7 +231,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
     // Own websites load next to the clients. A failure here (no rank
     // tracking yet, a burst limit) only means the group is not shown.
     const fetchOwnSites = async (): Promise<OwnSite[] | null> => {
-      if (!isV3) return [];
+      // A client login sees one client: there are no own websites to list.
+      if (!isV3 || clientLogin) return [];
       try {
         const get = () => fetch('/api/rank-tracking/own-sites', { credentials: 'include', cache: 'no-store' });
         let r = await get();

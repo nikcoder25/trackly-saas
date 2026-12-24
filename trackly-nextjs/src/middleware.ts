@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { paLegacyRedirect } from '@/lib/prompts-answers';
 import { UI_FLAG_KEY } from '@/lib/ui-flag';
 import { appPagePath, RESUME_PATH, RESUME_TRIED_COOKIE } from '@/lib/session-resume';
+import { CLIENT_BRAND_HEADER, clientApiAllowed, clientClaims, clientPageAllowed } from '@/lib/client-access/guard';
 
 const authPaths = ['/login', '/signup', '/reset-password'];
 
@@ -73,6 +74,8 @@ function isConnectHeartbeat(pathname: string): boolean {
 // but we still require Origin to match an allowed origin so an attacker site
 // can't POST on behalf of a victim (login CSRF fixation, contact form abuse).
 const CSRF_BOOTSTRAP_PATHS = new Set([
+  // Setting a password from an invite link: no session yet.
+  '/api/client-access/accept',
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/google',
@@ -438,6 +441,8 @@ export async function middleware(request: NextRequest) {
   // logger can correlate every record from this request.
   const requestId = ensureRequestId(requestHeaders);
   requestHeaders.set(REQUEST_ID_HEADER, requestId);
+  // Never trusted from outside: set below only for a verified client login.
+  requestHeaders.delete(CLIENT_BRAND_HEADER);
 
   // API rate limiting. Key by IP + a short hash of the session cookie when
   // present so a flood of anonymous requests that all resolve to "unknown"
@@ -506,6 +511,22 @@ export async function middleware(request: NextRequest) {
       }
     }
 
+    // Client logins (an agency's customer, invited to one client): default
+    // deny. Only that client's read routes pass; a write, another client's
+    // id, an account route, the MCP endpoint and the public API are 403.
+    // The auth library applies the same rule again inside the handlers.
+    const bearer = (request.headers.get('authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+    for (const t of [cookieToken, bearer]) {
+      const client = t && t.split('.').length === 3 ? clientClaims(await verifyTokenSignature(t)) : null;
+      // Handlers read this to answer as a read-only viewer of that one client.
+      if (client) requestHeaders.set(CLIENT_BRAND_HEADER, client.cb || 'none');
+      if (client && !clientApiAllowed(request.method, pathname, request.nextUrl.searchParams, client.cb)) {
+        const forbidden = NextResponse.json({ error: 'Not available with client access' }, { status: 403 });
+        applyCspHeaders(forbidden, nonce, csp, requestId);
+        return forbidden;
+      }
+    }
+
     const next = NextResponse.next({ request: { headers: requestHeaders } });
     applyCspHeaders(next, nonce, csp, requestId);
     return next;
@@ -520,6 +541,14 @@ export async function middleware(request: NextRequest) {
     request.cookies.get(LEGACY_ACCESS_COOKIE)?.value;
   const payload = token ? await verifyTokenSignature(token) : null;
   const hasValidToken = !!payload;
+
+  // A client login opens its own client's pages only. Settings, billing,
+  // setup, the admin backend and the OAuth consent page go to the Overview.
+  if (clientClaims(payload) && !clientPageAllowed(pathname)) {
+    const redirect = NextResponse.redirect(new URL('/dashboard', request.url));
+    applyCspHeaders(redirect, nonce, csp, requestId);
+    return redirect;
+  }
 
   // Admin backend: requires a verified signature with role=admin. `plan`
   // is a billing concept and must not grant admin access.

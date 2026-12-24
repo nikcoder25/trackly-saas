@@ -7,6 +7,7 @@ import { Card, PageHead } from '@/app/dashboard-v2/ui';
 import NapResults, { type NapResultsData, scoreColor } from '@/components/tools/NapResults';
 import { useBrands } from '@/contexts/BrandContext';
 import { useUiFlag } from '@/contexts/UiFlagContext';
+import { useClientAccess } from '@/contexts/AuthContext';
 import NapAuditForm, { type NapAuditFormValues } from '@/components/dashboard/NapAuditForm';
 
 interface CanonicalNap {
@@ -166,7 +167,9 @@ export default function NapAuditDetailPage() {
   const { isV3 } = useUiFlag();
   // v3: every read and action is limited to the client picked in the
   // sidebar switcher. The API answers 404 for another client's audit.
-  const scopeBrandId = isV3 ? selectedBrand?.id ?? null : null;
+  // A client login is tied to one client: ask for that one from the first call, and show no controls that change the check.
+  const clientLogin = useClientAccess();
+  const scopeBrandId = clientLogin ? clientLogin.brandId : isV3 ? selectedBrand?.id ?? null : null;
   const qs = scopeBrandId ? `?brandId=${encodeURIComponent(scopeBrandId)}` : '';
   const [audit, setAudit] = useState<NapAuditRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -324,6 +327,7 @@ export default function NapAuditDetailPage() {
             <Link href="/dashboard/nap-audits" className="btn-g" style={{ marginRight: 6 }}>← Back</Link>
             {audit && (
               <select
+                data-owner-only=""
                 aria-label="Schedule"
                 className="brand-select"
                 value={audit.schedule}
@@ -335,10 +339,10 @@ export default function NapAuditDetailPage() {
                 <option value="monthly">Auto: monthly</option>
               </select>
             )}
-            <button className="btn-g" onClick={() => setEditOpen(true)} style={{ marginRight: 6 }}>Edit</button>
+            <button data-owner-only="" className="btn-g" onClick={() => setEditOpen(true)} style={{ marginRight: 6 }}>Edit</button>
             <button className="btn-g" onClick={downloadPdf} style={{ marginRight: 6 }}>↓ PDF</button>
-            <button className="btn-g" disabled={busy || audit?.status === 'queued' || audit?.status === 'running'} onClick={rerun} style={{ marginRight: 6 }}>{busy ? 'Running…' : 'Re-run'}</button>
-            <button className="btn-g" disabled={busy} onClick={remove} style={{ color: 'var(--red)' }}>Delete</button>
+            <button data-owner-only="" className="btn-g" disabled={busy || audit?.status === 'queued' || audit?.status === 'running'} onClick={rerun} style={{ marginRight: 6 }}>{busy ? 'Running…' : 'Re-run'}</button>
+            <button data-owner-only="" className="btn-g" disabled={busy} onClick={remove} style={{ color: 'var(--red)' }}>Delete</button>
           </>
         }
       />
@@ -384,14 +388,14 @@ export default function NapAuditDetailPage() {
               label={audit.label}
               canonical={audit.canonical}
               overrides={audit.overrides}
-              onToggleOverride={toggleOverride}
+              onToggleOverride={clientLogin ? undefined : toggleOverride}
               busyUrl={overrideBusy}
               runTag={audit.schedule === 'weekly' ? 'Auto · weekly' : audit.schedule === 'monthly' ? 'Auto · monthly' : 'Manual run'}
               trend={
                 <ScoreHistory history={audit.history} />
               }
             />
-            <div style={{ marginTop: 16 }}>
+            <div style={{ marginTop: 16 }} data-owner-only="">
               <GapFinder id={audit.id} />
             </div>
           </>

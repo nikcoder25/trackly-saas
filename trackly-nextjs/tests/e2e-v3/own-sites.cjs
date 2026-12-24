@@ -57,7 +57,6 @@ const TABS = [
   { label: 'Overview', path: '/dashboard/rank-tracking/overview', title: 'Overview', id: 'rk-overview' },
   { label: 'Alerts', path: '/dashboard/rank-tracking/alerts', title: 'Alerts', id: 'rk-alerts' },
   { label: 'Reports', path: '/dashboard/rank-tracking/reports', title: 'Reports', id: 'rk-reports' },
-  { label: 'Client access', path: '/dashboard/rank-tracking/clients', title: 'Client access', id: 'rk-clients' },
 ];
 const AI_PAGES = [
   ['/dashboard', 'Overview'], ['/dashboard/prompts', 'Prompts & answers'], ['/dashboard/competitors', 'Competitors'],
@@ -342,13 +341,22 @@ const snapshot = async (db, siteId) => (await db.query(
           expect(!/Pick a client first|Client not found|Website not found/i.test(text), 'error or no-client state');
         });
         await viewChecks(page, t);
-        if (tab.id === 'rk-clients') {
-          await check(`${t}: Client access works for the website (no client needed)`, async () => {
-            expect(await page.locator('.v3-main .v3-btn-primary:visible').isEnabled(), 'Add login disabled');
-          });
-        }
         if (tab.id === 'rk-overview' && vp.width !== 1024) await shot(page, `own-rank-overview-${vp.width}.png`);
       }
+      // Client access moved to Settings. The old address lands there and still works for an own website (no client needed).
+      await check(`${tag} own website, Client access: the old address opens Settings > Client access for the website`, async () => {
+        await page.goto(`${BASE}/dashboard/rank-tracking/clients?site=${OLD.id}`, { waitUntil: 'domcontentloaded' });
+        await page.waitForURL(u => new URL(u).pathname === '/dashboard/settings/access', { timeout: 15000 });
+        await settle(page, '[data-testid="rk-clients"]');
+        expect(query(page).get('site') === OLD.id && !query(page).has('brand'), page.url());
+        expect(await page.locator('[data-testid="rk-clients"] .v3-btn-primary:visible').isEnabled(), 'Add login disabled');
+        expect(await page.locator('[data-testid="ca-people"]').count() === 0, 'an own website has no client to invite people to');
+        const text = await mainText(page);
+        expect(!/Cool Breeze|coolbreezehvac|Aspen|aspenplumbing|my-side-project/i.test(text), 'another client or website shown');
+      });
+      await viewChecks(page, `${tag} own website, Client access`);
+      await page.goto(`${BASE}/dashboard/rank-tracking?site=${OLD.id}`, { waitUntil: 'domcontentloaded' });
+      await settle(page, '[data-testid="rk-websites"]');
 
       // Reload keeps it (URL), and so does a link without the parameter (this tab's pick).
       await page.locator('.v3-tabs a', { hasText: /^Reports$/ }).click();

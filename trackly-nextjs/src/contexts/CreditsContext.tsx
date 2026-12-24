@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useClientAccess } from '@/contexts/AuthContext';
 
 export interface CreditStatus {
   plan: string;
@@ -69,7 +70,10 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
   const [preflight, setPreflight] = useState<PreflightRequest | null>(null);
   const lastFetchRef = useRef(0);
 
+  // A client login has no credits and spends none: nothing to load.
+  const clientLogin = !!useClientAccess();
   const refresh = useCallback(async () => {
+    if (clientLogin) { setStatus(null); setLoading(false); return; }
     try {
       const res = await fetch('/api/credits/status', { credentials: 'include' });
       if (!res.ok) {
@@ -87,7 +91,7 @@ export function CreditsProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clientLogin]);
 
   useEffect(() => {
     refresh();

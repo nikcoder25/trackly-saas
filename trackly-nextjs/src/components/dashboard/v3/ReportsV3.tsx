@@ -12,6 +12,7 @@ import { clipQuote } from '@/lib/quote';
 import * as React from 'react';
 import Link from 'next/link';
 import { useBrands } from '@/contexts/BrandContext';
+import { useClientAccess } from '@/contexts/AuthContext';
 import { useToast } from '@/components/dashboard/Toast';
 import { defaultRefresh } from '@/app/(dashboard)/dashboard/recommendations/load-recs';
 import {
@@ -344,7 +345,7 @@ function Schedule({ d, sections, onSaved }: { d: PageData; sections: SectionKey[
   };
   const chip = saved.frequency === 'off' ? 'Off' : saved.frequency === 'weekly' ? 'Weekly' : 'Monthly';
   return (
-    <section className="v3-card v3-rep-auto v3-rise" aria-labelledby="v3-rep-auto-t" data-testid="schedule">
+    <section data-owner-only="" className="v3-card v3-rep-auto v3-rise" aria-labelledby="v3-rep-auto-t" data-testid="schedule">
       <div className="v3-rep-auto-h">
         <h2 id="v3-rep-auto-t" className="v3-card-title">Send it automatically</h2>
         <span className={'v3-rep-chip' + (saved.frequency !== 'off' ? ' on' : '')} data-testid="schedule-chip">{chip}</span>
@@ -607,6 +608,8 @@ function CustomPanel({ d0, sections, onClose, onDone, brandIdRef }: {
 
 export default function ReportsV3() {
   const { selectedBrand } = useBrands();
+  // A client login reads its own report: the copy speaks to them, not to an agency.
+  const clientLogin = !!useClientAccess();
   const { toast } = useToast();
   const brandId = selectedBrand?.id || '';
   const brandName = String(selectedBrand?.name || '');
@@ -676,7 +679,7 @@ export default function ReportsV3() {
     <header className="v3-rep-top">
       <h1 className="v3-large-title">Reports</h1>
       {brandName && <ClientChip name={brandName} />}
-      <p className="v3-rep-lede">A PDF your client can read in one minute.</p>
+      <p className="v3-rep-lede">{clientLogin ? 'A PDF you can read in one minute.' : 'A PDF your client can read in one minute.'}</p>
     </header>
   );
 
@@ -709,8 +712,8 @@ export default function ReportsV3() {
         {head}
         <section className="v3-card v3-rep-hero v3-rise" aria-labelledby="v3-rep-hero-t">
           <div className="v3-rep-hero-copy">
-            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h" data-testid="hero-title">{hero}</h2>
-            {hero === HERO_NEUTRAL && d.positive && <p className="v3-rep-line v3-rep-pos" data-testid="hero-positive">{d.positive}</p>}
+            <h2 id="v3-rep-hero-t" className="v3-rep-hero-h" data-testid="hero-title">{clientLogin ? 'Your AI visibility report' : hero}</h2>
+            {(clientLogin || hero === HERO_NEUTRAL) && d.positive && <p className="v3-rep-line v3-rep-pos" data-testid="hero-positive">{d.positive}</p>}
             <HeroLine c={d.comparison} />
             <div className="v3-rep-cta">
               <button type="button" className="v3-btn v3-btn-primary v3-rep-main" onClick={downloadReport} disabled={busy || !d.comparison.now}>
@@ -718,7 +721,7 @@ export default function ReportsV3() {
               </button>
               {!d.comparison.now && <span className="v3-rep-cta-why" data-testid="download-why">Download turns on after the first scan. There is nothing to report yet.</span>}
               <span className="v3-rep-cta-sub">
-                {d.branding.logoSrc ? 'PDF with your logo, ready to send.' : <>{d.branding.agencyName ? `PDF with ${d.branding.agencyName} on it, ready to send.` : 'PDF, ready to send.'} <Link className="v3-link" href={`/dashboard/rank-tracking/clients?brand=${encodeURIComponent(d.brandId)}`}>Add your logo</Link></>}
+                {clientLogin ? 'PDF, ready to download.' : d.branding.logoSrc ? 'PDF with your logo, ready to send.' : <>{d.branding.agencyName ? `PDF with ${d.branding.agencyName} on it, ready to send.` : 'PDF, ready to send.'} <Link className="v3-link" href={`/dashboard/rank-tracking/clients?brand=${encodeURIComponent(d.brandId)}`}>Add your logo</Link></>}
               </span>
             </div>
           </div>
@@ -743,7 +746,7 @@ export default function ReportsV3() {
 
         <PastReports d={d} onChanged={() => setReload(n => n + 1)} brandIdRef={brandIdRef} />
 
-        <p className="v3-rep-rank">
+        <p className="v3-rep-rank" data-owner-only="">
           Looking for Google rank reports?
           <Link className="v3-link" href={`/dashboard/rank-tracking/reports?brand=${encodeURIComponent(d.brandId)}`}>Open Rank tracking reports</Link>
         </p>

@@ -7,6 +7,7 @@
 import { after } from 'next/server';
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
 import { extractUrlsFromText, parseCanonicalNap } from '@/lib/nap-verify';
@@ -47,7 +48,7 @@ export async function GET(request: Request): Promise<Response> {
     // Own audits plus audits with no client linked to this one by domain
     // at read time; audits linked to no client come back in `unlinked`.
     const { audits, unlinked } = await listNapAuditsForBrand(auth.id, brandId, brands);
-    return Response.json({ audits, unlinked, brandId }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ audits, unlinked: clientBrandOf(auth) ? [] : unlinked, brandId }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     logger.error('nap_audits.list_failed', { err: (e as Error).message, userId: auth.id });
     return Response.json({ error: 'Failed to load audits' }, { status: 500 });

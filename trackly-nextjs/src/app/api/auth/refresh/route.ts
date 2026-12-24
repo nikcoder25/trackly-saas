@@ -1,16 +1,15 @@
 import { NextRequest } from 'next/server';
 import { pool, ensureColumns } from '@/lib/db';
 import {
-  signAccessToken,
   createTokenCookieHeaders,
   jsonWithCookies,
   rotateSession,
   sessionContextFromRequest,
   getRefreshTokenFromRequest,
 } from '@/lib/auth';
-import { getEffectivePlan } from '@/lib/constants';
 import { rateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
+import { tokenForSession } from '@/lib/client-access/session';
 
 export async function POST(request: NextRequest) {
   const refreshToken = getRefreshTokenFromRequest(request);
@@ -36,8 +35,9 @@ export async function POST(request: NextRequest) {
     );
     if (!userResult.rows.length) return Response.json({ error: 'Invalid refresh token' }, { status: 401 });
     const user = userResult.rows[0];
-    const effectivePlan = getEffectivePlan(user.plan, user.trial_ends_at);
-    const accessToken = signAccessToken({ id: user.id, email: user.email, role: user.role || undefined, plan: effectivePlan, sid: rotated.sessionId });
+    // A client login's session gets a client token again, never the account's own.
+    const accessToken = await tokenForSession(rotated, user);
+    if (!accessToken) return Response.json({ error: 'Invalid refresh token' }, { status: 401 });
 
     const cookieHeaders = createTokenCookieHeaders(accessToken, rotated.refreshToken);
     return jsonWithCookies({ token: accessToken }, cookieHeaders);

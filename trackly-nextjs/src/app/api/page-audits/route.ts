@@ -8,6 +8,7 @@
  */
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { getEffectivePlan, getPlanLimits } from '@/lib/constants';
 import { peekRateLimit } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
@@ -47,7 +48,8 @@ export async function GET(request: Request): Promise<Response> {
       brandId,
       website,
       audits,
-      unlinked,
+      // Checks linked to no client belong to the agency, not to a client login.
+      unlinked: clientBrandOf(auth) ? [] : unlinked,
       quickPicks: quickPicks(website, pages),
       quota: pageCheckQuota(getPlanLimits(plan).geoAudits, used),
     }, { headers: { 'Cache-Control': 'no-store' } });

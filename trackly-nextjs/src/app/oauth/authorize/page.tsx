@@ -25,6 +25,8 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   const store = await cookies();
   const token = store.get(COOKIE_NAMES.access)?.value || store.get('livesov_token')?.value;
   const session = token ? verifyToken(token) : null;
+  // A client login (read-only, one client) can never authorize an app for the account.
+  if (session && (session.ca != null || session.cb != null)) redirect('/dashboard');
   if (!session) {
     const back = '/oauth/authorize?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString();
     redirect(`/login?redirect=${encodeURIComponent(back)}`);

@@ -15,6 +15,7 @@
 
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { logError, serverError } from '@/lib/api-error';
 import { scoreAnswers, type SovResult } from '@/lib/run-sov';
 
@@ -101,7 +102,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         id: row.id,
         name: row.name || '',
         aliases: Array.isArray(row.aliases) ? (row.aliases as unknown[]).filter((a): a is string => typeof a === 'string') : [],
-        canEdit: row.role !== 'viewer',
+        canEdit: row.role !== 'viewer' && !clientBrandOf(user),
       },
       scans: (row.scans || [])
         .filter(s => s && s.id != null)

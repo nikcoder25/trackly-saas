@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
+import { clientBrandOf } from '@/lib/client-access/guard';
 import { getBrandWithAccess } from '@/lib/helpers';
 import { getEffectivePlan } from '@/lib/constants';
 import { generateReport, reportFilename } from '@/lib/pdf-report';
@@ -138,7 +139,8 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
     // Must never block the download: a schema migration glitch or transient DB
     // error here used to surface as a confusing "Could not generate the report"
     // toast for the user even though the PDF rendered fine.
-    try {
+    // A client login downloads; it never adds a row to the agency's report history.
+    if (!clientBrandOf(user)) try {
       const brandRec = brand as Record<string, unknown>;
       const runs = (Array.isArray(brandRec.runs) ? brandRec.runs : []) as Record<string, unknown>[];
       // Shared score rule (run-sov); null when no answer came back.

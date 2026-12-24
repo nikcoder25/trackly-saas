@@ -29,6 +29,8 @@ export default function AccountMenu({ variant }: { variant: 'v3' | 'classic' }) 
   const close = React.useCallback(() => setOpen(false), []);
   const ref = useOutsideClose(open, close);
   const letter = user?.name?.[0]?.toUpperCase() || 'U';
+  // A client login has no account pages and one design: only Sign out.
+  const clientLogin = !!user?.clientAccess;
   return (
     <div className={variant === 'v3' ? 'v3-acct' : 'lvx-acct'} ref={ref} style={{ position: 'relative' }}>
       <button type="button" className={variant === 'v3' ? 'v3-avatar' : 'avatar'} title={user?.email || ''}
@@ -41,7 +43,7 @@ export default function AccountMenu({ variant }: { variant: 'v3' | 'classic' }) 
             <b>{user?.name || 'Your account'}</b>
             <span>{user?.email}</span>
           </div>
-          <Link href={variant === 'v3' ? '/dashboard/settings/profile' : '/dashboard/account'} role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
+          {!clientLogin && <><Link href={variant === 'v3' ? '/dashboard/settings/profile' : '/dashboard/account'} role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
             {variant === 'v3' && <V3Icon name="user" size={16} />}{variant === 'v3' ? 'Profile and security' : <>Account &amp; Plan</>}
           </Link>
           <Link href={variant === 'v3' ? '/dashboard/settings/plan' : '/dashboard/billing'} role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={close}>
@@ -52,7 +54,7 @@ export default function AccountMenu({ variant }: { variant: 'v3' | 'classic' }) 
             onClick={() => { close(); setUi(ui === 'v3' ? 'classic' : 'v3'); }}>
             {variant === 'v3' && <V3Icon name="switch" size={16} />}
             {ui === 'v3' ? 'Back to classic design' : 'Try the new design'}
-          </button>
+          </button></>}
           <button type="button" role="menuitem" className={variant === 'v3' ? 'v3-menu-item' : 'lvx-acct-item'} onClick={() => { close(); logout(); }}>
             {variant === 'v3' && <V3Icon name="logout" size={16} />}Sign out
           </button>

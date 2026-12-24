@@ -12,15 +12,14 @@
 import { NextRequest } from 'next/server';
 import { pool, ensureColumns } from '@/lib/db';
 import {
-  signAccessToken,
   createTokenCookieHeaders,
   rotateSession,
   sessionContextFromRequest,
   getRefreshTokenFromRequest,
 } from '@/lib/auth';
-import { getEffectivePlan } from '@/lib/constants';
 import { rateLimit } from '@/lib/rate-limit';
 import { logger } from '@/lib/logger';
+import { tokenForSession } from '@/lib/client-access/session';
 import { appPagePath, loginPathFor, RESUME_TRIED_COOKIE, RESUME_TRIED_MAX_AGE } from '@/lib/session-resume';
 
 const SECURE = process.env.NODE_ENV === 'production' ? '; Secure' : '';
@@ -60,10 +59,9 @@ export async function GET(request: NextRequest) {
     );
     if (!userResult.rows.length) return notResumed();
     const user = userResult.rows[0];
-    const accessToken = signAccessToken({
-      id: user.id, email: user.email, role: user.role || undefined,
-      plan: getEffectivePlan(user.plan, user.trial_ends_at), sid: rotated.sessionId,
-    });
+    // A client login's session gets a client token again, never the account's own.
+    const accessToken = await tokenForSession(rotated, user);
+    if (!accessToken) return notResumed();
     return redirect(target, [...createTokenCookieHeaders(accessToken, rotated.refreshToken), triedCookie(0)]);
   } catch (e) {
     logger.error('auth.resume_failed', { error: (e as Error).message });

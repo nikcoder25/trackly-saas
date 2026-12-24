@@ -210,7 +210,7 @@ export default function AnswersTab() {
                 <span className="pa-kpi-s pa-fail-row">
                   <span>{failed.map(([e, n]) => `${e} ${n}`).join(', ')}</span>
                   {isLatest && data.brand.canEdit && (
-                    <button type="button" className="pa-link-quiet" onClick={retryFailed} disabled={live.running}>Retry failed</button>
+                    <button type="button" data-owner-only="" className="pa-link-quiet" onClick={retryFailed} disabled={live.running}>Retry failed</button>
                   )}
                 </span>
               </div>

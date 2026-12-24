@@ -8,6 +8,7 @@
  */
 import { getNapAudit, napAuditVisibleTo } from '@/lib/nap-audits';
 import { accountBrands } from '@/lib/page-audits';
+import { requestClientBrand } from '@/lib/client-access/request';
 
 export async function napAuditOutOfScope(
   request: Request,
@@ -19,7 +20,9 @@ export async function napAuditOutOfScope(
   if (!brandId) return null;
   const brands = await accountBrands(userId);
   const audit = brands.some((b) => b.id === brandId) ? await getNapAudit(userId, id) : null;
-  if (!audit || !napAuditVisibleTo(audit, brandId, brands, forWrite)) {
+  // A client login reads its own client's audits only, never one linked to no client.
+  const strict = forWrite || !!(await requestClientBrand());
+  if (!audit || !napAuditVisibleTo(audit, brandId, brands, strict)) {
     return Response.json({ error: 'Audit not found' }, { status: 404 });
   }
   return null;

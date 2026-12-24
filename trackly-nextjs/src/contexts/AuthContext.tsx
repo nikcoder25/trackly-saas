@@ -21,6 +21,17 @@ interface User {
   settings: Record<string, unknown>;
   totpEnabled: boolean;
   limits: Record<string, unknown>;
+  /**
+   * Set for a client login (an agency's customer invited to one client):
+   * the one client it sees and the agency branding to show. Read-only.
+   */
+  clientAccess?: ClientAccess;
+}
+
+export interface ClientAccess {
+  brandId: string;
+  clientName: string;
+  agency: { name: string; logoSrc: string; color: string };
 }
 
 interface AuthContextType {
@@ -199,6 +210,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+/** The client login's scope, or null for an account's own session. */
+export function useClientAccess(): ClientAccess | null {
+  const context = useContext(AuthContext);
+  return context?.user?.clientAccess || null;
 }
 
 export function useAuth() {

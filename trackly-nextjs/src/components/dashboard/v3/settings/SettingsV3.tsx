@@ -25,13 +25,15 @@ import AlertsSection from './AlertsSection';
 import ProfileSection from './ProfileSection';
 import PlanSection from './PlanSection';
 import AppsSection from './AppsSection';
+import ClientAccessSection from './ClientAccessSection';
 
-export type SettingsSectionId = 'client' | 'prompts' | 'alerts' | 'profile' | 'plan' | 'apps';
+export type SettingsSectionId = 'client' | 'prompts' | 'alerts' | 'access' | 'profile' | 'plan' | 'apps';
 
 export const CLIENT_SECTIONS: Array<{ id: SettingsSectionId; label: string }> = [
   { id: 'client', label: 'Client details' },
   { id: 'prompts', label: 'Prompts' },
   { id: 'alerts', label: 'Alerts' },
+  { id: 'access', label: 'Client access' },
 ];
 export const ACCOUNT_SECTIONS: Array<{ id: SettingsSectionId; label: string }> = [
   { id: 'profile', label: 'Profile and security' },
@@ -59,7 +61,8 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
   // An own website is picked: there is no client, so "This client" has nothing to set.
   const { selectedSite } = useBrands();
   const query = selectedSite ? `?site=${encodeURIComponent(selectedSite.id)}` : brand ? `?brand=${encodeURIComponent(brand)}` : '';
-  const noClient = !!selectedSite && CLIENT_SECTIONS.some(s => s.id === section);
+  // Client access also serves an own website (its keyword-only links).
+  const noClient = !!selectedSite && section !== 'access' && CLIENT_SECTIONS.some(s => s.id === section);
 
   return (
     <div className="st" data-testid="settings">
@@ -86,6 +89,7 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
           {!noClient && section === 'client' && <ClientDetails />}
           {!noClient && section === 'prompts' && <PromptsSection />}
           {!noClient && section === 'alerts' && <AlertsSection />}
+          {section === 'access' && <ClientAccessSection />}
           {section === 'profile' && <ProfileSection />}
           {section === 'plan' && <PlanSection />}
           {section === 'apps' && <AppsSection />}

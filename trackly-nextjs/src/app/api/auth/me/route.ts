@@ -1,13 +1,27 @@
 import { pool, ensureColumns } from '@/lib/db';
-import { verifyRequestAuthLive } from '@/lib/auth';
+import { verifyRequestAuthLive, verifyRequestAuth, jsonWithCookies, createClearCookieHeaders } from '@/lib/auth';
 import { safeUser } from '@/lib/helpers';
+import { clientLoginById, clientSessionUser } from '@/lib/client-access/store';
+import { ownerPlan } from '@/lib/client-access/session';
 
 export async function GET(request: Request) {
   const authUser = await verifyRequestAuthLive(request);
-  if (!authUser) return Response.json({ error: 'No token' }, { status: 401 });
+  if (!authUser) {
+    // A client login whose access was removed: drop its cookies now, so the
+    // browser lands on the login page at once instead of waiting for the
+    // short-lived token to run out.
+    if (verifyRequestAuth(request)?.ca) return jsonWithCookies({ error: 'No token' }, createClearCookieHeaders(), 401);
+    return Response.json({ error: 'No token' }, { status: 401 });
+  }
 
   try {
     await ensureColumns();
+    // A client login sees itself, never the account that invited it.
+    if (authUser.ca) {
+      const client = await clientLoginById(authUser.ca);
+      if (!client) return jsonWithCookies({ error: 'No token' }, createClearCookieHeaders(), 401);
+      return Response.json({ user: await clientSessionUser(client, await ownerPlan(client.owner_id)) });
+    }
     const result = await pool.query(
       'SELECT id, email, username, name, plan, trial_ends_at, role, api_keys, settings, email_verified, created_at, google_id, avatar_url FROM users WHERE id = $1',
       [authUser.id]
