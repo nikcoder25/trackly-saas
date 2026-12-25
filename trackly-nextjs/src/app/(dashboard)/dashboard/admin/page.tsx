@@ -192,6 +192,13 @@ export default function AdminPage() {
         body: JSON.stringify(data),
       });
       const d = await res.json();
+      // Setting a paying subscriber to Free cancels their subscription:
+      // show what will happen and ask before anything is cancelled.
+      if (d.code === 'subscription_cancel_confirm' && !data.confirmCancelSubscription) {
+        setSaving(false);
+        if (confirm(d.error)) await updateUser(userId, { ...data, confirmCancelSubscription: true });
+        return;
+      }
       if (d.error) { toast(d.error, 'error'); }
       else { setEditingUser(null); fetchUsers(); toast('User updated'); }
     } catch { toast('Failed to update user', 'error'); }

@@ -624,4 +624,50 @@ describe('reconcile-payments cron - email parity with webhook', () => {
       fetchMock.restore();
     }
   });
+
+  it('T14: an admin plan change pinned to the subscription is not reverted', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'agency',
+        settings: {
+          subscription_id: 'sub_X', dodo_product_id: 'prod_starter', subscription_status: 'active',
+          admin_plan_override: { plan: 'agency', subscription_id: 'sub_X', product_id: 'prod_starter' },
+        },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'active', product_id: 'prod_starter',
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fake.recorded.some(q => /UPDATE users SET plan/.test(q.sql))).toBe(false);
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T15: the pin ends when the customer moves the subscription to another product', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'agency',
+        settings: {
+          subscription_id: 'sub_X', dodo_product_id: 'prod_starter', subscription_status: 'active',
+          admin_plan_override: { plan: 'agency', subscription_id: 'sub_X', product_id: 'prod_starter' },
+        },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'active', product_id: 'prod_pro',
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      const upd = fake.recorded.find(q => /UPDATE users SET plan = \$1 WHERE id = \$2 AND plan = \$3/.test(q.sql));
+      expect(upd?.params).toEqual(['pro', 'user_A', 'agency']);
+      expect(fake.recorded.some(q => /settings - 'admin_plan_override'/.test(q.sql))).toBe(true);
+    } finally {
+      fetchMock.restore();
+    }
+  });
 });

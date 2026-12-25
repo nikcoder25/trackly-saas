@@ -20,7 +20,7 @@
  * empty array) to keep the helper honest.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveLastRunTime } from '@/lib/cron-eligibility';
+import { isScanDue, scheduleAnchorMs, resolveLastRunTime } from '@/lib/cron-eligibility';
 
 describe('resolveLastRunTime - primary path (active_runs status=done)', () => {
   it("returns active_runs timestamp + source='active_runs' when primary is set", () => {
@@ -192,5 +192,38 @@ describe('resolveLastRunTime: a "Retry failed" is not a scan', () => {
     ]);
     expect(out.lastRunTime).toBe(scan);
     expect(resolveLastRunTime(retry, null).lastRunSource).toBe('active_runs');
+  });
+});
+
+describe('a daily scan stays daily', () => {
+  // Seen live: every brand slid one hour later per day (05:19, 06:19,
+  // 07:19 ...). A scan finishes ~7 minutes after the hourly tick that
+  // started it, more than the 5 minute tick tolerance.
+  const tick = (day: number) => Date.parse('2026-12-23T06:10:05Z') + day * 86_400_000;
+
+  it('counts from the start of the run, not from when it finished', () => {
+    const run = { startedAt: '2026-12-23T06:10:20Z', completedAt: '2026-12-23T06:17:33Z' };
+    expect(scheduleAnchorMs(run)).toBe(Date.parse('2026-12-23T06:10:20Z'));
+    expect(scheduleAnchorMs({ completedAt: run.completedAt })).toBe(Date.parse(run.completedAt));
+    expect(scheduleAnchorMs({})).toBeNull();
+  });
+
+  it('is due at the same hourly tick the next day, for 7 days in a row', () => {
+    let anchor = scheduleAnchorMs({ startedAt: new Date(tick(0) + 15_000), completedAt: new Date(tick(0) + 7 * 60_000) });
+    for (let day = 1; day <= 7; day++) {
+      expect(isScanDue({ anchorMs: anchor, scheduleHours: 24, nowMs: tick(day) })).toBe(true);
+      anchor = scheduleAnchorMs({ startedAt: new Date(tick(day) + 15_000), completedAt: new Date(tick(day) + 7 * 60_000) });
+    }
+  });
+
+  it('counted from the finish, the same brand would miss its tick (the old bug)', () => {
+    expect(isScanDue({ anchorMs: tick(0) + 7 * 60_000, scheduleHours: 24, nowMs: tick(1) })).toBe(false);
+  });
+
+  it('still refuses a scan that is hours early, and a never-run brand is due', () => {
+    expect(isScanDue({ anchorMs: tick(0), scheduleHours: 24, nowMs: tick(0) + 20 * 3600_000 })).toBe(false);
+    expect(isScanDue({ anchorMs: tick(0), scheduleHours: 48, nowMs: tick(1) })).toBe(false);
+    expect(isScanDue({ anchorMs: tick(0), scheduleHours: 24, nowMs: tick(0) + 23.2 * 3600_000, dailyFloor: true })).toBe(true);
+    expect(isScanDue({ anchorMs: null, scheduleHours: 24, nowMs: tick(0) })).toBe(true);
   });
 });

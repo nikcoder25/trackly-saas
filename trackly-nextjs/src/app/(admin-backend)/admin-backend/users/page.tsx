@@ -79,16 +79,24 @@ export default function AdminUsersPage() {
     setEditModal(u);
   }
 
-  async function saveEdit() {
+  async function saveEdit(confirmCancelSubscription = false) {
     if (!editModal) return;
     setSaving(true);
     try {
       const body: Record<string, unknown> = { plan: editForm.plan, name: editForm.name, email: editForm.email, email_verified: editForm.email_verified };
+      if (confirmCancelSubscription) body.confirmCancelSubscription = true;
       if (editForm.password) body.password = editForm.password;
       const res = await fetch(`/api/admin-backend/users/${editModal.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(body),
       });
       const d = await res.json();
+      // Setting a paying subscriber to Free cancels their subscription:
+      // show what will happen and ask before anything is cancelled.
+      if (d.code === 'subscription_cancel_confirm' && !confirmCancelSubscription) {
+        setSaving(false);
+        if (confirm(d.error)) await saveEdit(true);
+        return;
+      }
       if (d.error) toast(d.error, 'error');
       else { toast('User updated'); setEditModal(null); fetchUsers(); }
     } catch { toast('Failed to update', 'error'); }
@@ -321,7 +329,7 @@ export default function AdminUsersPage() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-              <button onClick={saveEdit} disabled={saving} style={{ flex: 1, padding: '10px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: 'var(--primary)', color: 'var(--text)', border: 'none', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.6 : 1 }}>
+              <button onClick={() => saveEdit()} disabled={saving} style={{ flex: 1, padding: '10px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: 'var(--primary)', color: 'var(--text)', border: 'none', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>
               <button onClick={() => setEditModal(null)} style={{ padding: '10px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: 'var(--bg3)', color: 'var(--muted)', border: '1px solid var(--border)', cursor: 'pointer' }}>Cancel</button>

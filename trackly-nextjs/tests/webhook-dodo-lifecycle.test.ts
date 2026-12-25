@@ -182,3 +182,28 @@ describe('plan comes from product_id, never from stale metadata', () => {
     });
   }
 });
+
+describe('hold and pause events only touch the subscription the user is on', () => {
+  for (const [type, status, flag] of [
+    ['subscription.on_hold', 'on_hold', 'on_hold'],
+    ['subscription.paused', 'paused', 'paused'],
+    ['subscription.updated', 'on_hold', 'on_hold'],
+  ] as const) {
+    it(`${type} (${status}) for an old, replaced subscription does not flag the current one`, async () => {
+      const db = fakeDb(bound());
+      safeConnectFn.mockResolvedValue(db);
+      const res = await webhookPost(signed(type, sub({ subscription_id: 'sub_OLD', status })));
+      expect(res.status).toBe(200);
+      expect(db.recorded.some(r => new RegExp(`"subscription_status":"${flag}"`).test(r.sql))).toBe(false);
+      expect(eventsOf(db)).toEqual([]);
+    });
+
+    it(`${type} (${status}) for the current subscription still flags it`, async () => {
+      const db = fakeDb(bound());
+      safeConnectFn.mockResolvedValue(db);
+      await webhookPost(signed(type, sub({ status })));
+      expect(db.recorded.some(r => new RegExp(`"subscription_status":"${flag}"`).test(r.sql))).toBe(true);
+      expect(planWrites(db).some(r => r.params[0] === 'free')).toBe(false);
+    });
+  }
+});

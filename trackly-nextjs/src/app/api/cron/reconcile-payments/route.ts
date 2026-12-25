@@ -1,4 +1,5 @@
 import { pool, safeConnect, auditLog } from '@/lib/db';
+import { resolveAdminPin, CLEAR_ADMIN_PIN_SQL } from '@/lib/admin-plan-change';
 import { billingDatesPatch } from '@/lib/dodo-period';
 import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
@@ -249,6 +250,12 @@ export async function GET(request: Request) {
             errors++;
             continue;
           }
+
+          // A plan an admin set on this subscription wins over the Dodo
+          // plan, until the customer moves the subscription to another product.
+          const pin = resolveAdminPin(user.settings, subscriptionId, dodoProductId);
+          if (pin.stale) await client.query(CLEAR_ADMIN_PIN_SQL, [user.id]);
+          if (pin.plan && !isTerminal) expectedPlan = pin.plan;
 
           // Check if the user current plan matches what Dodo says
           if (expectedPlan && user.plan !== expectedPlan) {

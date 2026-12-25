@@ -1,4 +1,5 @@
 import { pool, auditLog } from '@/lib/db';
+import { beforeAdminPlanChange } from '@/lib/admin-plan-change';
 import { requireAdmin } from '@/lib/admin-auth';
 import { revokeAllSessions, validatePasswordComplexity } from '@/lib/auth';
 import { redactPasswordForAudit } from '@/lib/audit-redact';
@@ -118,6 +119,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return Response.json({ error: 'No valid fields to update' }, { status: 400 });
     }
 
+    // A plan change on a paying subscriber needs provider work first.
+    let afterPlanChange: (() => Promise<void>) | null = null;
+    if (body.plan) {
+      const change = await beforeAdminPlanChange({
+        userId: id, newPlan: body.plan, confirmCancel: body.confirmCancelSubscription === true, adminId: admin.id,
+      });
+      if (!change.proceed) return change.response;
+      afterPlanChange = change.after;
+    }
+
     values.push(id);
     const result = await pool.query(
       `UPDATE users SET ${updates.join(', ')} WHERE id = $${idx}
@@ -128,6 +139,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (!result.rows.length) {
       return Response.json({ error: 'User not found' }, { status: 404 });
     }
+    if (afterPlanChange) await afterPlanChange();
 
     // Credential-changing edits by an admin must invalidate the target user's
     // live refresh tokens. Otherwise a stolen admin session can rotate a

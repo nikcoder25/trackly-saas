@@ -15,7 +15,7 @@ import { getPlanLimits } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 import { reconcileStaleRuns, getStaleRunMinutes } from '@/lib/run-reconciler';
 import { recordDispatchOutcome } from '@/lib/cron-dispatch-alert';
-import { resolveLastRunTime } from '@/lib/cron-eligibility';
+import { resolveLastRunTime, scheduleAnchorMs, isScanDue } from '@/lib/cron-eligibility';
 import { cleanupExpiredCache } from '@/lib/response-cache';
 import { sweepUsageCounterDrift } from '@/lib/credits-sweeper';
 
@@ -279,16 +279,22 @@ export async function GET(request: Request) {
     // handled by the 10-minute lock in /api/brands/[id]/run.
     const brandIds = result.rows.map((r: { id: string }) => r.id);
     const lastRunMap: Record<string, number> = {};
+    // When that newest done run started. The interval is counted from the
+    // start, not the finish: see scheduleAnchorMs.
+    const lastStartMap: Record<string, number> = {};
     if (brandIds.length > 0) {
       const runsResult = await pool.query(
-        `SELECT brand_id, MAX(COALESCE(completed_at, started_at)) AS last_run
+        `SELECT DISTINCT ON (brand_id) brand_id, started_at, completed_at,
+                COALESCE(completed_at, started_at) AS last_run
          FROM active_runs
          WHERE brand_id = ANY($1) AND status = 'done'
-         GROUP BY brand_id`,
+         ORDER BY brand_id, COALESCE(completed_at, started_at) DESC`,
         [brandIds]
       );
       for (const row of runsResult.rows) {
         lastRunMap[row.brand_id] = new Date(row.last_run).getTime();
+        const anchor = scheduleAnchorMs({ startedAt: row.started_at, completedAt: row.completed_at });
+        if (anchor !== null) lastStartMap[row.brand_id] = anchor;
       }
     }
 
@@ -353,7 +359,10 @@ export async function GET(request: Request) {
       const lastRunSource = resolvedLastRun.lastRunSource;
 
       if (lastRunTime) {
-        const hoursSince = (Date.now() - lastRunTime) / (1000 * 60 * 60);
+        // Count from the start of the run when active_runs is the source.
+        const anchorMs = lastRunSource === 'active_runs' && lastStartMap[row.id]
+          ? Math.min(lastStartMap[row.id], lastRunTime) : lastRunTime;
+        const hoursSince = (Date.now() - anchorMs) / (1000 * 60 * 60);
         // The daily_floor tick is a once-a-day "second chance" window that
         // catches brands the hourly tick perpetually skipped (drift, or a
         // handler killed mid-fleet). It MUST still respect the effective
@@ -363,8 +372,7 @@ export async function GET(request: Request) {
         // contracted cadence) and re-ran permanently-broken brands past their
         // backoff. It only relaxes the tolerance: a brand within ~1h of due is
         // caught at the daily window instead of waiting for the next hourly.
-        const toleranceHours = isDailyFloor ? 1 : 5 / 60;
-        if (hoursSince < effectiveSchedule - toleranceHours) {
+        if (!isScanDue({ anchorMs, scheduleHours: effectiveSchedule, nowMs: Date.now(), dailyFloor: isDailyFloor })) {
           logSkip('interval_not_elapsed', {
             brand_id: row.id,
             plan,
@@ -373,6 +381,7 @@ export async function GET(request: Request) {
             hours_since_last_run: Number(hoursSince.toFixed(2)),
             last_run_source: lastRunSource,
             last_run_at: new Date(lastRunTime).toISOString(),
+            interval_counted_from: new Date(anchorMs).toISOString(),
           });
           return false;
         }
