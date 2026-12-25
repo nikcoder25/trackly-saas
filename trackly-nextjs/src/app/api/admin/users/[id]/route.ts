@@ -1,4 +1,5 @@
 import { pool, auditLog } from '@/lib/db';
+import { beforeAdminPlanChange } from '@/lib/admin-plan-change';
 import { deleteUserAccount } from '@/lib/delete-user';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { rateLimit, rateLimitResponse, getClientIp } from '@/lib/rate-limit';
@@ -66,8 +67,18 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (updates.length === 0) return Response.json({ error: 'No valid fields' }, { status: 400 });
 
   try {
+    // A plan change on a paying subscriber needs provider work first.
+    let afterPlanChange: (() => Promise<void>) | null = null;
+    if (body.plan !== undefined) {
+      const change = await beforeAdminPlanChange({
+        userId: id, newPlan: body.plan, confirmCancel: body.confirmCancelSubscription === true, adminId: admin.id,
+      });
+      if (!change.proceed) return change.response;
+      afterPlanChange = change.after;
+    }
     values.push(id);
     await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${idx}`, values);
+    if (afterPlanChange) await afterPlanChange();
     const result = await pool.query('SELECT id, email, username, name, plan, trial_ends_at, role, email_verified, created_at FROM users WHERE id = $1', [id]);
     if (!result.rows.length) return Response.json({ error: 'User not found' }, { status: 404 });
 

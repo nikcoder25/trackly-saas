@@ -1,4 +1,5 @@
 import { pool, safeConnect, auditLog } from '@/lib/db';
+import { resolveAdminPin, CLEAR_ADMIN_PIN_SQL } from '@/lib/admin-plan-change';
 import { logger } from '@/lib/logger';
 import {
   sendPlanUpgradeEmail,
@@ -106,6 +107,18 @@ const HELD_SUBSCRIPTION_STATUSES = new Set([
     'on_hold',
     'paused',
   ]);
+
+// True when the event is about the subscription bound to the user (or
+// names none, as older payloads did).
+async function isBoundSubscription(
+  client: { query: (sql: string, params: unknown[]) => Promise<{ rows: Array<{ sub?: string | null }> }> },
+  userId: string,
+  incomingSubscriptionId: string | null,
+): Promise<boolean> {
+  const bound = await client.query(`SELECT settings->>'subscription_id' AS sub FROM users WHERE id = $1`, [userId]);
+  const boundSub = bound.rows[0]?.sub;
+  return !!boundSub && (!incomingSubscriptionId || boundSub === incomingSubscriptionId);
+}
 
 // Postgres SERIALIZABLE retry policy. Webhooks for the same user
 // frequently land in close succession (signup -> upgrade -> activate
@@ -1005,6 +1018,13 @@ export async function POST(request: Request) {
                       }, 'dodopayments').catch(() => {});
                     }
 
+                    // A plan an admin set on this subscription wins over the
+                    // Dodo plan, until the subscription moves to another product.
+                    if (plan) {
+                      const pin = resolveAdminPin(currentUser.settings, incomingSubscriptionId, productId);
+                      if (pin.stale) await client.query(CLEAR_ADMIN_PIN_SQL, [userId]);
+                      if (pin.plan) plan = pin.plan;
+                    }
                     logger.debug('webhook.dodo.upgrade_resolution', { userId, productId, plan, planSource, currentPlan: currentUser.plan, knownProducts: Object.keys(PLAN_MAP) });
 
                     if (plan && ALLOWED_WEBHOOK_PLANS.has(plan)) {
@@ -1575,7 +1595,10 @@ export async function POST(request: Request) {
 
             // Handle subscription on hold
             if (effectiveEventType === 'subscription.on_hold') {
-                      if (userId && typeof userId === 'string') {
+                      // Only for the subscription the user is on. An old,
+                      // replaced subscription going on hold must not flag
+                      // the one that is paying.
+                      if (userId && typeof userId === 'string' && await isBoundSubscription(client, userId, incomingSubscriptionId)) {
                                   await client.query(
                                                 `UPDATE users SET settings = settings || '{"subscription_status":"on_hold"}'::jsonb WHERE id = $1`,
                                                 [userId]
@@ -1618,7 +1641,10 @@ export async function POST(request: Request) {
 
             // Handle subscription.paused
             if (effectiveEventType === 'subscription.paused') {
-                      if (userId && typeof userId === 'string') {
+                      // Only for the subscription the user is on. An old,
+                      // replaced subscription going on hold must not flag
+                      // the one that is paying.
+                      if (userId && typeof userId === 'string' && await isBoundSubscription(client, userId, incomingSubscriptionId)) {
                                   await client.query(
                                                 `UPDATE users SET settings = settings || '{"subscription_status":"paused"}'::jsonb WHERE id = $1`,
                                                 [userId]

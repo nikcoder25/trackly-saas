@@ -165,6 +165,10 @@ function makeFakeClient(rows: { user?: Record<string, unknown> } = {}): {
     if (/SELECT settings FROM users WHERE id = \$1/.test(sql) && rows.user) {
       return Promise.resolve({ rows: [{ settings: rows.user.settings }] });
     }
+    // Hold / pause handlers check which subscription the user is on.
+    if (/settings->>'subscription_id' AS sub/.test(sql) && rows.user) {
+      return Promise.resolve({ rows: [{ sub: (rows.user.settings as Record<string, unknown> | undefined)?.subscription_id ?? null }] });
+    }
     // BEGIN / UPDATE / COMMIT / ROLLBACK / fallback selects.
     return Promise.resolve({ rows: [] });
   });

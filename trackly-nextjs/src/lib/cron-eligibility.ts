@@ -127,3 +127,35 @@ function retriedScanTime(
   if (!isRetry || newestScan === null || newestScan >= primary) return null;
   return newestScan;
 }
+
+/**
+ * The moment a scan's interval is counted from: when it STARTED.
+ *
+ * It used to be counted from when the scan finished. The scheduler ticks
+ * once an hour, and a scan finishes several minutes after the tick that
+ * started it (launch stagger plus the scan itself), which is longer than the
+ * tick tolerance. So at the same tick next day the brand was "not due yet"
+ * by a minute or two and waited a whole extra hour: a daily scan ran every
+ * 25 hours and slid one hour later each day.
+ */
+export function scheduleAnchorMs(run: {
+  startedAt?: string | number | Date | null;
+  completedAt?: string | number | Date | null;
+}): number | null {
+  return toMs(run.startedAt) ?? toMs(run.completedAt);
+}
+
+/** Slack for tick jitter. The daily floor tick is a wider second chance. */
+export const TICK_TOLERANCE_HOURS = { hourly: 5 / 60, dailyFloor: 1 } as const;
+
+export function isScanDue(input: {
+  anchorMs: number | null;
+  scheduleHours: number;
+  nowMs: number;
+  dailyFloor?: boolean;
+}): boolean {
+  if (input.anchorMs === null) return true;
+  const hoursSince = (input.nowMs - input.anchorMs) / 3600_000;
+  const tolerance = input.dailyFloor ? TICK_TOLERANCE_HOURS.dailyFloor : TICK_TOLERANCE_HOURS.hourly;
+  return hoursSince >= input.scheduleHours - tolerance;
+}
