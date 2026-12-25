@@ -119,6 +119,7 @@ interface Brand {
 
 interface BrandContextType {
   brands: Brand[];
+  /** Clients another account shared with this one (Settings > Team access). They do not count toward the plan. */
   sharedBrands: Brand[];
   selectedBrand: Brand | null;
   setSelectedBrand: (brand: Brand | null) => void;
@@ -219,8 +220,8 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   const selectedCity = typeof selectedBrand?.city === 'string' ? selectedBrand.city : undefined;
   useEffect(() => {
     if (!selectedId || !selectedName) return;
-    writeBrandHint({ id: selectedId, name: selectedName, city: selectedCity, count: brands.length });
-  }, [selectedId, selectedName, selectedCity, brands.length]);
+    writeBrandHint({ id: selectedId, name: selectedName, city: selectedCity, count: brands.length + sharedBrands.length });
+  }, [selectedId, selectedName, selectedCity, brands.length, sharedBrands.length]);
 
   const refreshBrands = useCallback(async () => {
     // Fetch brands, transparently refreshing the access token on 401.
@@ -294,11 +295,11 @@ export function BrandProvider({ children }: { children: ReactNode }) {
         // then this tab's choice, then the last brand used in any tab.
         const savedId = prev?.id || readPreferredBrandId();
         if (savedId) {
-          const found = b.find((brand: Brand) => brand.id === savedId);
+          const found = [...b, ...sb].find((brand: Brand) => brand.id === savedId);
           if (found) return found;
         }
         // Default to first brand only if nothing else works
-        return b.length ? b[0] : null;
+        return b[0] || sb[0] || null;
       });
     } catch (e) {
       console.error('[BrandProvider]', (e as Error).message);
@@ -323,11 +324,11 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (selectedSite) saveSite(selectedSite); }, [selectedSite]);
 
   const selectBrandById = useCallback((id: string) => {
-    const found = brands.find(b => b.id === id);
+    const found = brands.find(b => b.id === id) || sharedBrands.find(b => b.id === id);
     if (found) {
       setSelectedBrand(found);
     }
-  }, [brands, setSelectedBrand]);
+  }, [brands, sharedBrands, setSelectedBrand]);
 
   useEffect(() => { refreshBrands(); }, [refreshBrands]);
 

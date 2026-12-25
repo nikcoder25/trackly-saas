@@ -26,14 +26,14 @@ import Link from 'next/link';
 import { appPagePath, loginPathFor } from '@/lib/session-resume';
 
 function OnboardingModal() {
-  const { brands, loading, error, setSelectedBrand, refreshBrands } = useBrands();
+  const { brands, sharedBrands, loading, error, setSelectedBrand, refreshBrands } = useBrands();
   const { user } = useAuth();
   const [dismissed, setDismissed] = useState(false);
   // Show the AddBrandModal when user has zero brands (first-time onboarding).
   // Not when the brand list failed to load (429, network, expired session):
   // an empty list then means "unknown", and the modal would cover the page
   // of a user who has clients.
-  if (loading || error || brands.length > 0 || dismissed) return null;
+  if (loading || error || brands.length > 0 || sharedBrands.length > 0 || dismissed) return null;
 
   return (
     <AddBrandModal
