@@ -30,11 +30,18 @@ export interface RunStampSource {
   // the entire point of this helper.
   watchdogReap?: boolean;
   emergencySave?: boolean;
+  // Set on a scan when "Retry failed" re-asked its failed answers. The
+  // retry is merged into this scan; it is not a scan of its own.
+  retriedAt?: string | number | Date;
 }
+
+// A retry's active_runs row completes moments after `retriedAt` is stamped
+// on the scan it fixes. Within this window the two are the same event.
+const RETRY_MATCH_WINDOW_MS = 10 * 60 * 1000;
 
 export interface ResolvedLastRun {
   lastRunTime: number | null;
-  lastRunSource: 'active_runs' | 'brand_data' | null;
+  lastRunSource: 'active_runs' | 'brand_data' | 'retried_scan' | null;
 }
 
 /**
@@ -60,6 +67,12 @@ export function resolveLastRunTime(
   // truth for successful runs; never override even if brand_data
   // disagrees.
   if (primaryFromActiveRuns) {
+    // A "Retry failed" writes a 'done' row in active_runs but only patches
+    // an earlier scan. Counting it as a scan pushed the next automatic scan
+    // a full interval past the retry, while the dashboard (which times from
+    // the scan itself) showed "Overdue". Time from the scan it fixed.
+    const retried = retriedScanTime(primaryFromActiveRuns, brandRuns);
+    if (retried !== null) return { lastRunTime: retried, lastRunSource: 'retried_scan' };
     return { lastRunTime: primaryFromActiveRuns, lastRunSource: 'active_runs' };
   }
   if (!Array.isArray(brandRuns) || brandRuns.length === 0) {
@@ -83,4 +96,34 @@ export function resolveLastRunTime(
   // behavior because we have no evidence the brand has actually
   // run successfully recently.
   return { lastRunTime: null, lastRunSource: null };
+}
+
+function toMs(v: string | number | Date | undefined | null): number | null {
+  if (v === undefined || v === null) return null;
+  const ms = new Date(v).getTime();
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+/**
+ * When the newest 'done' row in active_runs is a retry, returns the time of
+ * the newest real scan instead; otherwise null. The row is a retry when a
+ * scan carries a `retriedAt` stamp at the same moment. A full scan that ran
+ * after the retried one always wins: it is newer than the retry stamp.
+ */
+function retriedScanTime(
+  primary: number,
+  brandRuns: RunStampSource[] | undefined | null,
+): number | null {
+  if (!Array.isArray(brandRuns)) return null;
+  let newestScan: number | null = null;
+  let isRetry = false;
+  for (const r of brandRuns) {
+    if (!r || r.watchdogReap === true || r.emergencySave === true) continue;
+    const t = toMs(r.time ?? r.date);
+    if (t !== null && (newestScan === null || t > newestScan)) newestScan = t;
+    const retried = toMs(r.retriedAt);
+    if (retried !== null && Math.abs(primary - retried) <= RETRY_MATCH_WINDOW_MS) isRetry = true;
+  }
+  if (!isRetry || newestScan === null || newestScan >= primary) return null;
+  return newestScan;
 }
