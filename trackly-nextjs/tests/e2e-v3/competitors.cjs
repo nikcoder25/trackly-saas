@@ -50,7 +50,7 @@ const HEALTH_H = {
     eng('Google AI Mode', 31, 16, 4),
     eng('ChatGPT', 0, 20, 0), eng('Claude', 0, 20, 0),
     eng('Perplexity', 0, 0, 20, { failure: { kind: 'credits', detail: 'You exceeded your current quota', text: 'The Perplexity account used for your scans is out of credits or hit its spending limit, so Perplexity refused every question. This is not your plan or your brand.', fix: 'Top up the Perplexity account or raise its spending limit. The next scan picks it up.' } }),
-    eng('Grok', 0, 0, 20, { failure: { kind: 'stopped', detail: 'Circuit breaker open for API key - too many auth failures', text: 'Grok rejected the key or account used for your scans several times in a row (a bad key, or the account is out of credit), so we stopped asking it and every question went unanswered. This is not your plan or your brand.', fix: "Check the Grok account balance first, then its API key. Grok's exact words were not saved for this scan. The next scan saves them." } }),
+    eng('Grok', 0, 0, 20, { failure: { ours: true, kind: 'stopped', detail: 'Circuit breaker open for API key - too many auth failures', text: 'Grok rejected the key or account used for your scans several times in a row (a bad key, or the account is out of credit), so we stopped asking it and every question went unanswered. This is not your plan or your brand.', fix: "Check the Grok account balance first, then its API key. Grok's exact words were not saved for this scan. The next scan saves them." } }),
   ],
 };
 
@@ -283,6 +283,13 @@ async function api(page, method, url, data) {
         pop = await page.locator('.v3-why-pop').innerText();
         expect(/rejected the key or account used for your scans several times in a row/.test(pop), `grok why: ${pop}`);
         expect(/What to do:/.test(pop) && /Check the Grok account balance first/.test(pop), `grok fix: ${pop}`);
+        // Our own stop text is labelled as ours, never as the provider's words.
+        expect(/Our note:\s*Circuit breaker open/.test(pop) && !/Provider said/.test(pop), `grok label: ${pop}`);
+        await page.keyboard.press('Escape');
+        await page.locator('tr[data-engine="Perplexity"] button', { hasText: 'See why' }).click();
+        await page.waitForTimeout(200);
+        pop = await page.locator('.v3-why-pop').innerText();
+        expect(/Provider said:\s*You exceeded your current quota/.test(pop) && !/Our note/.test(pop), `perplexity label: ${pop}`);
         await page.keyboard.press('Escape');
         const all = await page.locator('.v3-main').innerText();
         expect(!/\u2014/.test(all), 'em dash');

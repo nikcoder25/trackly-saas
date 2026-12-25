@@ -12,6 +12,16 @@ export function isBreakerMessage(message: unknown): boolean {
   return BREAKER_RE.test(String(message ?? '').trim());
 }
 
+/**
+ * Text our own scanner wrote (a stop, a skip, a time limit), not words the
+ * provider sent. Shown as "Our note", never as "Provider said".
+ */
+const OWN_RE = /^skipped\b|consecutive failures|circuit (breaker )?open|timed out after \d+ ?ms|^platform timeout$|sleep budget exhausted|retries exhausted|^server error \d{3}$|^auth error \d{3}$|^no usable api key|^google ai is temporarily unavailable|^unknown error$/i;
+export function isOwnNote(message: unknown): boolean {
+  const m = String(message ?? '').trim();
+  return !!m && OWN_RE.test(m) && !SAID_RE.test(m);
+}
+
 /** The breaker message, with the provider's last words when we have them. */
 export function breakerMessage(providerSaid?: string | null): string {
   const said = String(providerSaid ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);

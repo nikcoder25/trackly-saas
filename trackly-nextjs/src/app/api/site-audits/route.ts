@@ -44,6 +44,13 @@ export async function GET(request: Request): Promise<Response> {
     }
     const history = await auditHistory(t);
     const shown = history.find(a => a.status !== 'failed') ?? null;
+    // The Audit health card on the other audit tabs: the state only, no results.
+    if (q.get('lite') === '1') {
+      return Response.json({
+        brandId: t.brandId, siteId: t.siteId, active, latest: shown,
+        lastFailed: history[0]?.status === 'failed' ? history[0] : null,
+      }, noStore);
+    }
     const full = shown ? await getAudit(t, shown.id) : null;
     const earlier = shown ? history.filter(a => a.status !== 'failed' && a.score != null && a.id !== shown.id)[0] : null;
     return Response.json({

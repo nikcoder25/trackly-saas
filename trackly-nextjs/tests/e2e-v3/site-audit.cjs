@@ -486,6 +486,31 @@ async function main() {
     await ctx.close();
   }
 
+  /* ── Earlier-rules note on the Site audit tab itself: the button is right above ── */
+  for (const vp of [VIEWPORTS[0], VIEWPORTS[VIEWPORTS.length - 1]]) {
+    const { ctx, page } = await open(browser, vp, null);
+    // The stored audit is served as it is; only the "current rules" number is raised, as after a rule change.
+    await page.route(u => u.pathname === '/api/site-audits' && !u.searchParams.get('lite'), async r => {
+      if (r.request().method() !== 'GET') return r.continue();
+      const res = await r.fetch();
+      const body = await res.json();
+      body.rules = (body.rules || 1) + 1;
+      await r.fulfill({ response: res, body: JSON.stringify(body) });
+    });
+    await check(`[${vp.width}] earlier-rules note on the Site audit tab says "above"`, async () => {
+      await page.goto(`${BASE}/dashboard/audits?brand=${A}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-testid="audit-old-rules"]', { timeout: 30000 });
+      expect(await page.locator('[data-testid="run-site-audit"]').count() === 1, 'Run button on the tab');
+      expect(norm(await page.locator('[data-testid="audit-old-rules"]').innerText()) === 'This audit used the earlier rules. Its score and results are kept as they were. The next audit uses the current rules. To check the site again now, press Run site audit above.', `note: ${await page.locator('[data-testid="audit-old-rules"]').innerText()}`);
+      const note = await page.locator('[data-testid="audit-old-rules"]').boundingBox();
+      const btn = await page.locator('[data-testid="run-site-audit"]').boundingBox();
+      expect(btn && note && btn.y < note.y, 'the button is above the note');
+      await noOverflow(page); await clean(page);
+      await shot(page, `site-audit-old-rules-tab-${vp.width}.png`);
+    });
+    await ctx.close();
+  }
+
   /* ───────── classic UI and the write guard ───────── */
   {
     const { ctx, page } = await open(browser, VIEWPORTS[0], `/dashboard/audits?brand=${A}`, { ui: 'classic' });

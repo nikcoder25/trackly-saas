@@ -85,11 +85,11 @@ function Spark({ data }: { data: number[] }) {
 
 /* ─────────────────────────── "See why" popover ─────────────────────────── */
 
-export type WhyItem = { engine: string; text: string; detail?: string; fix?: string };
+export type WhyItem = { engine: string; text: string; detail?: string; fix?: string; /** `detail` is our own note, not the provider's words. */ ours?: boolean };
 
 /** One engine's stored failure as a "See why" entry. */
 export function whyItem(e: EngineSummary): WhyItem {
-  return { engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail, fix: e.failure?.fix };
+  return { engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail, fix: e.failure?.fix, ours: e.failure?.ours };
 }
 
 /**
@@ -150,7 +150,7 @@ export function WhyPopover({ items, label = 'See why', showDetail }: { items: Wh
             <div key={it.engine} className="v3-why-item">
               <div className="v3-why-head"><EngineMark name={it.engine} size={20} />{it.engine}</div>
               <p>{it.text}</p>
-              {showDetail && it.detail && <p className="v3-why-detail"><span>Provider said:</span> {it.detail}</p>}
+              {showDetail && it.detail && <p className="v3-why-detail" data-testid="v3-why-detail"><span>{it.ours ? 'Our note:' : 'Provider said:'}</span> {it.detail}</p>}
               {showDetail && it.fix && <p className="v3-why-detail" data-testid="v3-why-fix"><span>What to do:</span> {it.fix}</p>}
             </div>
           ))}
