@@ -33,7 +33,7 @@ const good = (): Pages => ({
   }),
   '/about': page({ title: 'About Platinum HVAC, a Billings Family Company', description: 'About our Billings family company.', h1: 'About Platinum HVAC', canonical: `${O}/about`, links: NAV, seed: 'about' }),
   '/contact': page({ title: 'Contact Platinum HVAC in Billings Montana', description: 'Call or visit us in Billings.', h1: 'Contact Platinum HVAC', canonical: `${O}/contact`, links: NAV, seed: 'contact' }),
-  '/laurel': page({ title: 'Heating and Cooling in Laurel MT | Platinum HVAC', description: 'Heating and cooling in Laurel.', h1: 'Heating and Cooling in Laurel', canonical: `${O}/laurel`, links: NAV, seed: 'laurel' }),
+  '/laurel': page({ title: 'Heating and Cooling in Laurel MT | Platinum HVAC', description: 'Heating and cooling in Laurel.', h1: 'Heating and Cooling in Laurel', canonical: `${O}/laurel`, links: NAV, seed: 'laurel', head: ld({ '@context': 'https://schema.org', '@type': 'Service', name: 'Heating and cooling', areaServed: 'Laurel' }) }),
 });
 
 function state(over: Partial<CrawlState> = {}): CrawlState {
@@ -233,7 +233,11 @@ describe('site audit checks', () => {
       expect(c.summary).toBe('1 of 2 pages (1 service page and 1 location page) does not name a city in the title and the H1. Blog posts are not counted.');
       expect(get(runChecks(data({ pages: facts({ ...good(), '/services/furnace-repair-billings': svc({ title: 'Furnace Repair by Certified Technicians | Platinum', h1: 'Furnace Repair' }), '/laurel': page({ title: 'Heating and Cooling Near You | Platinum HVAC', h1: 'Heating and Cooling', canonical: `${O}/laurel`, links: NAV, seed: 'laurel' }) }) })), 'service_city').status).toBe('error');
       expect(get(withPage('/services/furnace-repair-billings', svc({ h1: 'Furnace Repair' })), 'service_city').pages[0].note).toBe('No city in the H1');
-      expect(get(runChecks(data({ ctx: { name: 'X', city: '', areas: [], nap: null } })), 'service_city').status).toBe('not_measured');
+      // No saved city: the site's own location page is still judged, by its own place. The service page cannot be.
+      const noCity = { name: 'X', city: '', areas: [], nap: null };
+      expect(get(runChecks(data({ ctx: noCity })), 'service_city')).toMatchObject({ status: 'pass', summary: 'All 1 location page name a city in the title and the H1. The 1 service page was not judged: no city is saved for this business. Add the city in Settings.' });
+      const { '/laurel': _gone, ...noLocation } = good();
+      expect(get(runChecks(data({ ctx: noCity, pages: facts(noLocation) })), 'service_city')).toMatchObject({ status: 'not_measured', summary: 'Not measured: no city is saved for this business and the site has no location pages. Add the city in Settings.' });
       expect(isServicePage(`${O}/services/furnace-repair-billings`, `${O}/`)).toBe(true);
       expect(isServicePage(`${O}/blog/furnace-repair-tips`, `${O}/`)).toBe(false);
       expect(isServicePage(`${O}/about`, `${O}/`)).toBe(false);
@@ -305,8 +309,12 @@ describe('site audit checks', () => {
       const noHours = { ...LB, openingHours: undefined, telephone: undefined };
       expect(get(withPage('/', home(ld(noHours))), 'localbusiness_schema')).toMatchObject({ status: 'warning', summary: 'HVACBusiness schema is there, but it is missing: phone, opening hours.' });
     });
-    it('Service schema on service pages', () => {
-      expect(get(withPage('/services/furnace-repair-billings', svc({ head: '' })), 'service_schema')).toMatchObject({ status: 'warning', pages: [{ note: 'No Service schema' }] });
+    it('Service schema on service and location pages', () => {
+      expect(get(runChecks(data()), 'service_schema')).toMatchObject({ status: 'pass', summary: 'All 1 service page and 1 location page have Service schema.' });
+      expect(get(withPage('/services/furnace-repair-billings', svc({ head: '' })), 'service_schema')).toMatchObject({ status: 'warning', summary: '1 of 2 pages (1 service page and 1 location page) has no Service schema.', pages: [{ note: 'No Service schema' }] });
+      // A location page is judged too.
+      const noCity = get(withPage('/laurel', page({ title: 'Heating and Cooling in Laurel MT | Platinum HVAC', description: 'Heating and cooling in Laurel.', h1: 'Heating and Cooling in Laurel', canonical: `${O}/laurel`, links: NAV, seed: 'laurel' })), 'service_schema');
+      expect(noCity).toMatchObject({ status: 'warning', pages: [{ url: `${O}/laurel`, note: 'No Service schema' }] });
     });
     it('FAQ schema on pages with questions; not measured when no page asks questions', () => {
       const qs = '<h2>How much does it cost?</h2><h2>How fast can you come?</h2><h3>Do you repair every brand?</h3>';
@@ -334,8 +342,11 @@ describe('site audit checks', () => {
     });
     it('a page for each city served', () => {
       const c = get(runChecks(data({ ctx: { name: 'Platinum HVAC LLC', city: 'Billings', areas: ['Laurel', 'Lockwood', 'Red Lodge'], nap: null } })), 'city_pages');
-      expect(c).toMatchObject({ status: 'warning', summary: 'No page was found for: Lockwood, Red Lodge.' });
-      expect(get(runChecks(data({ ctx: { name: 'X', city: '', areas: [], nap: null } })), 'city_pages').status).toBe('not_measured');
+      expect(c).toMatchObject({ status: 'warning', summary: 'No page was found for: Lockwood, Red Lodge. The site has 1 location page (Laurel).' });
+      const noCity = { name: 'X', city: '', areas: [], nap: null };
+      expect(get(runChecks(data({ ctx: noCity })), 'city_pages')).toMatchObject({ status: 'pass', summary: 'The site has 1 location page (Laurel). No city is saved for this business, so add the cities served in Settings to check that each one has a page.' });
+      const { '/laurel': _gone, ...noLocation } = good();
+      expect(get(runChecks(data({ ctx: noCity, pages: facts(noLocation) })), 'city_pages').status).toBe('not_measured');
     });
     it('Google Business Profile link and map embed', () => {
       const pages = good();
@@ -380,7 +391,7 @@ describe('site audit checks', () => {
       expect(c.pages).toHaveLength(1);
       expect(c.pages[0].url).toBe(`${O}/services/furnace-repair-billings`);
       expect(c.pages[0].note).toMatch(/^The first real paragraph starts [\d,]+ characters after the main heading$/);
-      expect(c.summary).toBe('1 of 3 key pages (home, service and location pages) has no clear paragraph within 1,200 characters of the main heading. The site menu is not counted.');
+      expect(c.summary).toBe('1 of 3 key pages (the home page, 1 service page and 1 location page) has no clear paragraph within 1,200 characters of the main heading. The site menu is not counted.');
     });
     it('business facts as text: the name and a phone number on the home page', () => {
       const html = good()['/'].replace('<a href="tel:+14065550134">(406) 555-0134</a> Platinum HVAC LLC,', '<a href="tel:+14065550134"><img src="/phone.png" alt="Call"></a>');

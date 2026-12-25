@@ -66,6 +66,8 @@ export interface PageFacts {
   wpKind?: 'post' | 'page' | '';
   /** The page carries a publish date (article:published_time). */
   published?: boolean;
+  /** Places named in the page's schema (areaServed, address town). */
+  places?: string[];
   /** The page loads with 200 but says "page not found". */
   soft404?: boolean;
   /** Class given when the audit ended (lib/site-audit/classify). */
@@ -180,7 +182,7 @@ export function phonesIn(text: string): string[] {
 
 const LOCAL_BUSINESS = /(^|:)(LocalBusiness|HVACBusiness|Plumber|Electrician|RoofingContractor|GeneralContractor|HousePainter|Locksmith|MovingCompany|HomeAndConstructionBusiness|ProfessionalService|AutoRepair|Dentist|LegalService|Attorney|MedicalBusiness|RealEstateAgent|Store|Restaurant|FoodEstablishment|LodgingBusiness|HealthAndBeautyBusiness|FinancialService|AutomotiveBusiness|EmergencyService|ChildCare|DryCleaningOrLaundry|EntertainmentBusiness|SportsActivityLocation|TravelAgency|AnimalShelter|InsuranceAgency|AccountingService|PestControl|Notary)$/;
 
-interface SchemaScan { types: string[]; errors: number; localBusiness: LocalBusinessFacts | null }
+interface SchemaScan { types: string[]; errors: number; localBusiness: LocalBusinessFacts | null; /** Places the schema names: areaServed and the address town. */ places: string[] }
 
 function typesOf(node: Record<string, unknown>): string[] {
   const t = node['@type'];
@@ -192,6 +194,13 @@ export function scanSchema(html: string): SchemaScan {
   const types = new Set<string>();
   let errors = 0;
   let lb: LocalBusinessFacts | null = null;
+  const places = new Set<string>();
+  const place = (v: unknown, depth = 0) => {
+    if (!v || depth > 3 || places.size >= 200) return;
+    if (typeof v === 'string') { const t = v.trim(); if (t && t.length <= 60 && !/^https?:/i.test(t)) places.add(t); return; }
+    if (Array.isArray(v)) { for (const x of v) place(x, depth + 1); return; }
+    if (typeof v === 'object') { const o = v as Record<string, unknown>; place(o.name, depth + 1); place(o.addressLocality, depth + 1); if (o.address && typeof o.address === 'object') place((o.address as Record<string, unknown>).addressLocality, depth + 1); }
+  };
   const re = /<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
   let m: RegExpExecArray | null;
   const walk = (node: unknown, depth: number) => {
@@ -201,6 +210,8 @@ export function scanSchema(html: string): SchemaScan {
     const o = node as Record<string, unknown>;
     const ts = typesOf(o);
     for (const t of ts) types.add(t);
+    if (o.areaServed) place(o.areaServed);
+    if (typeof o.addressLocality === 'string') place(o.addressLocality);
     const biz = ts.find(t => LOCAL_BUSINESS.test(t));
     if (biz) {
       const facts: LocalBusinessFacts = {
@@ -225,7 +236,7 @@ export function scanSchema(html: string): SchemaScan {
     if (top.every(n => !n || typeof n !== 'object' || (!('@type' in (n as object)) && !('@graph' in (n as object))))) errors++;
     walk(json, 0);
   }
-  return { types: [...types], errors, localBusiness: lb };
+  return { types: [...types], errors, localBusiness: lb, places: [...places] };
 }
 
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 16);
@@ -396,6 +407,7 @@ export function extractPage(html: string, url: string, siteHostName: string): Om
     firstAnswerAt,
     wpKind,
     published,
+    places: schema.places,
     soft404,
   };
 }
