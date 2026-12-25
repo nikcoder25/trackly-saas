@@ -22,7 +22,8 @@ import { mergeCitations, persistCitations, type CitationBatchRow } from './citat
 import { persistFanout, type FanoutBatchRow } from './fanout';
 import { refreshRecommendationsAfterRun } from './recommendations-engine';
 import { uid, decryptApiKeys, loadTenantFairnessSettings } from './helpers';
-import { circuitBreakerCheck, recordApiKeyFailure, resetApiKeyFailures, acquirePlatformSlot } from './ai-platforms';
+import { circuitBreakerCheck, apiKeyFailureReason, recordApiKeyFailure, resetApiKeyFailures, acquirePlatformSlot } from './ai-platforms';
+import { breakerMessage } from './engine-failure';
 import { setTenantFairness } from './fairness-scheduler';
 import { logger } from './logger';
 import { isRedirectCitationHost } from './citation-hosts';
@@ -32,7 +33,7 @@ import type { BrandRunJobData } from './job-queue';
 import { applyChatGPTCohortOverride, resolveModelForPlan } from './plan-config';
 import { geminiGroundingWithinBudget } from './gemini-grounding-budget';
 import { billingTenantId, recordCacheHitCredit } from './run-billing';
-import { getEffectivePlan } from './constants';
+import { getEffectivePlan, isGoogleAiEngine } from './constants';
 
 const PLATFORM_KEY_MAP: Record<string, string> = {
   ChatGPT: 'openai', Perplexity: 'perplexity', Claude: 'claude',
@@ -168,6 +169,9 @@ async function processRun(job: Job<BrandRunJobData>) {
       raw: result.text,
       tokensIn: result.tokensIn, tokensOut: result.tokensOut, cost,
       cacheHit: fromCache, status,
+      // Google showed no AI answer for this question: a real result, not
+      // a failure. Marked so the engine page can say so (engine-status).
+      noAnswer: isGoogleAiEngine(plat) && !result.text.trim() ? true : undefined,
     };
     allResults.push(entry);
     totalQ++;
@@ -242,7 +246,7 @@ async function processRun(job: Job<BrandRunJobData>) {
         // (tenant, platform) failure counter so a bad customer key
         // does not pollute the platform-wide breaker.
         if (resolved.source === 'server' && circuitBreakerCheck(rawKey)) {
-          throw new Error(`Circuit breaker open for API key - too many auth failures`);
+          throw new Error(breakerMessage(apiKeyFailureReason(rawKey)));
         }
 
         platLastCall[plat] = Date.now();

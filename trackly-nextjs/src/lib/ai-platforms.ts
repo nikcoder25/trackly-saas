@@ -162,7 +162,7 @@ export interface BrandContext {
 export type AiResponseData = Record<string, any>;
 
 // ── Circuit breaker for bad API keys (auth failures) ────────────
-const apiKeyFailures = new Map<string, { count: number; lastFailure: number }>();
+const apiKeyFailures = new Map<string, { count: number; lastFailure: number; reason?: string }>();
 const CIRCUIT_BREAKER_THRESHOLD = 5;
 const CIRCUIT_BREAKER_WINDOW_MS = 5 * 60 * 1000;
 
@@ -176,14 +176,25 @@ export function circuitBreakerCheck(apiKey: string): boolean {
   return entry.count >= CIRCUIT_BREAKER_THRESHOLD;
 }
 
-export function recordApiKeyFailure(apiKey: string): void {
+/**
+ * `reason` is the provider's own error text. It is kept so a call that is
+ * later refused by the open breaker can still say why the key was blocked
+ * (out of credit, bad key, model retired) instead of only "breaker open".
+ */
+export function recordApiKeyFailure(apiKey: string, reason?: string): void {
   const entry = apiKeyFailures.get(apiKey);
   if (entry && Date.now() - entry.lastFailure <= CIRCUIT_BREAKER_WINDOW_MS) {
     entry.count++;
     entry.lastFailure = Date.now();
+    if (reason) entry.reason = reason;
   } else {
-    apiKeyFailures.set(apiKey, { count: 1, lastFailure: Date.now() });
+    apiKeyFailures.set(apiKey, { count: 1, lastFailure: Date.now(), reason: reason || undefined });
   }
+}
+
+/** The provider's last error for a key whose breaker is counting, or ''. */
+export function apiKeyFailureReason(apiKey: string): string {
+  return apiKeyFailures.get(apiKey)?.reason || '';
 }
 
 export function resetApiKeyFailures(apiKey: string): void {
@@ -1401,18 +1412,17 @@ async function fetchAI(url: string, options: RequestInit, timeoutMs = AI_REQUEST
         : '';
       if (errBody !== '' || resp.status === 402) {
         if (isBillingFailure(resp.status, errBody)) {
-          if (apiKey) recordApiKeyFailure(apiKey);
           const who = platform || 'Provider';
-          throw tagError(
-            `${who} account can't serve requests (HTTP ${resp.status}): ${providerErrorText(errBody) || 'payment required'}. Top up credits or replace the API key.`,
-            { isBilling: true, isTransient: false },
-          );
+          const billingMsg = `${who} account can't serve requests (HTTP ${resp.status}): ${providerErrorText(errBody) || 'payment required'}. Top up credits or replace the API key.`;
+          if (apiKey) recordApiKeyFailure(apiKey, billingMsg);
+          throw tagError(billingMsg, { isBilling: true, isTransient: false });
         }
       }
 
       if (resp.status === 401 || resp.status === 403) {
-        if (apiKey) recordApiKeyFailure(apiKey);
-        throw new Error(providerErrorText(errBody) || `Auth error ${resp.status}`);
+        const authMsg = providerErrorText(errBody) || `Auth error ${resp.status}`;
+        if (apiKey) recordApiKeyFailure(apiKey, `${authMsg} (HTTP ${resp.status})`);
+        throw new Error(authMsg);
       }
 
       if (resp.status === 429 || resp.status === 529) {

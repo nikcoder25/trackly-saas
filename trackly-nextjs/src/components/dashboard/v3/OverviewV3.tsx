@@ -85,7 +85,12 @@ function Spark({ data }: { data: number[] }) {
 
 /* ─────────────────────────── "See why" popover ─────────────────────────── */
 
-export type WhyItem = { engine: string; text: string; detail?: string };
+export type WhyItem = { engine: string; text: string; detail?: string; fix?: string };
+
+/** One engine's stored failure as a "See why" entry. */
+export function whyItem(e: EngineSummary): WhyItem {
+  return { engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail, fix: e.failure?.fix };
+}
 
 /**
  * Small popover with the real reason an engine has no answers. Fixed
@@ -146,6 +151,7 @@ export function WhyPopover({ items, label = 'See why', showDetail }: { items: Wh
               <div className="v3-why-head"><EngineMark name={it.engine} size={20} />{it.engine}</div>
               <p>{it.text}</p>
               {showDetail && it.detail && <p className="v3-why-detail"><span>Provider said:</span> {it.detail}</p>}
+              {showDetail && it.fix && <p className="v3-why-detail" data-testid="v3-why-fix"><span>What to do:</span> {it.fix}</p>}
             </div>
           ))}
           <p className="v3-why-foot">Failed answers are not counted in your score. They count again once the engine answers.</p>
@@ -455,7 +461,7 @@ function EngineCards({ engines, showDetail }: { engines: EngineSummary[]; showDe
               <div key={e.name} className="v3-ecard none" data-engine={e.name} data-state={e.state}>
                 <div className="v3-ecard-top"><EngineMark name={e.name} muted /><span className="v3-ecard-name">{e.name}</span></div>
                 <div className="v3-ecard-none">{engineStateLabel(e.state)}</div>
-                <WhyPopover items={[{ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }]} showDetail={showDetail} />
+                <WhyPopover items={[whyItem(e)]} showDetail={showDetail} />
               </div>
             );
           }
@@ -847,7 +853,8 @@ export default function OverviewV3() {
   const weakest = weakestEngine(engines);
   const noAnswerEngines = engines.filter(e => e.state !== 'ok');
   const failEngines = failedEngineOrder(engines);
-  const failItems: WhyItem[] = noAnswerEngines.map(e => ({ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }));
+  // Engines with no answers, then engines that only partly answered.
+  const failItems: WhyItem[] = [...noAnswerEngines, ...engines.filter(e => e.state === 'ok' && e.partial && e.failure)].map(whyItem);
 
   const hasPrev = d.hasPrev ?? d.runCount >= 2;
   // Shared score rule (run-sov): no answer came back means no score.
