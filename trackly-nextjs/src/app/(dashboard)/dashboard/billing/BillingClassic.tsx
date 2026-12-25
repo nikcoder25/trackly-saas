@@ -1,5 +1,6 @@
 'use client';
 
+import { requestPlanChange, planChangeSummary, finishPlanChange } from '@/lib/plan-change-client';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { PLAN_LIMITS, BILLING_PORTAL_URL, PRICING_PLANS } from '@/lib/constants';
@@ -244,21 +245,15 @@ export default function BillingPage() {
 
     setPlanSwitching(target);
     try {
-      const res = await fetch('/api/payments/checkout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: target, billing }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'Failed to start checkout');
-        setPlanSwitching('');
-        return;
+      let step = await requestPlanChange(target, billing);
+      if (step.kind === 'preview') {
+        if (!confirm(planChangeSummary(targetPlan, billing, step.amountDue, step.currency))) { setPlanSwitching(''); return; }
+        step = await requestPlanChange(target, billing, true);
       }
-      if (data.url) window.location.href = data.url;
-      else { alert('No checkout URL returned.'); setPlanSwitching(''); }
-    } catch {
+      if (step.kind === 'redirect') window.location.href = step.url;
+      else if (step.kind === 'changed') await finishPlanChange();
+    } catch (e) {
+      alert((e as Error).message || 'Failed to start checkout');
       setPlanSwitching('');
     }
   }

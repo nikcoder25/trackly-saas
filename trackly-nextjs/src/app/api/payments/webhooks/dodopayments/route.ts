@@ -9,6 +9,8 @@ import {
 } from '@/lib/email';
 import { comparePlans } from '@/lib/plan-config';
 import { recordBillingEvent } from '@/lib/billing-events';
+import { fetchDodoPayment } from '@/lib/dodo-subscriptions';
+import { applyRefund, refundIsPartial, type RefundPayment } from '@/lib/dodo-refunds';
 import crypto from 'crypto';
 
 // Constant-time comparison for HMAC signatures. Attempts the given
@@ -74,8 +76,9 @@ const SUBSCRIPTION_UPDATE_EVENTS = new Set([
 const DOWNGRADE_EVENTS = new Set([
     'subscription.cancelled',
     'subscription.expired',
-    'refund.succeeded',
   ]);
+// 'refund.succeeded' is not here: it has its own branch (lib/dodo-refunds.ts).
+// Only a full refund of a payment on the bound subscription ends the plan.
 
 // Terminal subscription statuses: the subscription is permanently over.
 // When a 'subscription.updated' / 'subscription.plan_changed' /
@@ -773,6 +776,23 @@ export async function POST(request: Request) {
         | { kind: 'upgrade' | 'downgrade' | 'cancellation'; email: string; from: string; to: string; subscriptionId?: string | null }
         | null = null;
 
+      // A refund names the payment, not the subscription or our user. Look
+      // the payment up before the transaction opens. A part refund never
+      // changes the plan, so it needs no lookup.
+      let refundPayment: RefundPayment | null = null;
+      if (eventType === 'refund.succeeded' && !refundIsPartial(eventData)) {
+        const paymentId = typeof eventData.payment_id === 'string' ? eventData.payment_id : '';
+        const lookup = paymentId ? await fetchDodoPayment(paymentId) : null;
+        if (!lookup || !lookup.ok) {
+          logger.error('webhook.dodo.refund_payment_lookup_failed', {
+            event_id: eventId, reason: lookup ? lookup.reason : 'missing_payment_id',
+          });
+          // 500 so Dodo retries: a full refund must not be dropped.
+          return Response.json({ error: 'Could not look up refunded payment, will retry' }, { status: 500 });
+        }
+        refundPayment = lookup;
+      }
+
       // SERIALIZABLE transaction wrapped in a retry loop. Concurrent
       // webhooks for the same user can collide on the SERIALIZABLE
       // isolation level and fail with SQLSTATE 40001; we retry up to
@@ -816,6 +836,35 @@ export async function POST(request: Request) {
             // Extract userId from metadata (check multiple possible locations)
             const metadata = body.metadata || body.data?.metadata || body.payload?.metadata || {};
                   const userId = metadata.userId || metadata.user_id;
+
+            if (eventType === 'refund.succeeded') {
+              const outcome = await applyRefund(client, {
+                eventId, eventData, payment: refundPayment, eventTimestamp,
+              });
+              await client.query('COMMIT');
+              logger.info('webhook.dodo.refund_processed', { event_id: eventId, outcome: outcome.kind });
+              if (outcome.kind === 'no_user') {
+                logger.error('webhook.dodo.refund_user_not_found', { event_id: eventId });
+              }
+              if (outcome.kind === 'plan_ended') {
+                await auditLog('system', 'webhook_plan_change', 'user', outcome.userId, {
+                  previousPlan: outcome.previousPlan, newPlan: 'free', reason: 'full_refund',
+                  subscriptionId: outcome.subscriptionId, eventId,
+                }, 'webhook').catch(() => {});
+                if (outcome.email) {
+                  sendPlanCancellationEmail(
+                    outcome.email,
+                    { previousPlan: outcome.previousPlan },
+                    planCancellationIdempotencyKey(outcome.userId, outcome.subscriptionId),
+                  ).catch((err) => {
+                    logger.error('webhook.dodo.plan_email_error', {
+                      userId: outcome.userId, kind: 'cancellation', error: (err as Error).message,
+                    });
+                  });
+                }
+              }
+              return Response.json({ received: true, refund: outcome.kind });
+            }
 
             // Per-subscription stale-event skip (Bug 1a). Reject events
             // whose Dodo timestamp is older than the most recent event

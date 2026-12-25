@@ -15,6 +15,7 @@ import { BILLING_PORTAL_URL } from '@/lib/constants';
 import { planCard } from '@/lib/plan-card';
 import { getPlanSwitchDirection, hasActivePaidSubscription, scheduledCancellation } from '@/lib/plan-rank';
 import { parsePlanIntent, takePlanIntent } from '@/lib/plan-intent';
+import { requestPlanChange, planChangeSummary, finishPlanChange } from '@/lib/plan-change-client';
 import ComparePlansGrid from '@/components/dashboard/billing/ComparePlansGrid';
 import { sendJson, Confirm, Dialog, ErrorCard, useNote, useScopedJson } from '../pa/common';
 import { SectionHead, SkeletonCards, fmtDay } from './ui';
@@ -32,7 +33,7 @@ interface HistoryRow { date: string; event: string; amount: string }
 const EVENT_LABEL: Record<string, string> = {
   plan_upgraded: 'Plan upgraded', plan_downgraded: 'Plan downgraded', plan_cancelled: 'Subscription cancelled',
   plan_renewed: 'Subscription renewed', subscription_on_hold: 'Subscription on hold', subscription_paused: 'Subscription paused',
-  superseded_sub_cancelled: 'Old subscription cancelled', payment_succeeded: 'Payment received', payment_failed: 'Payment failed',
+  superseded_sub_cancelled: 'Old subscription cancelled', payment_succeeded: 'Payment received', payment_refunded: 'Payment refunded', payment_failed: 'Payment failed',
 };
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -71,6 +72,8 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
   const [switching, setSwitching] = React.useState('');
   const [err, setErr] = React.useState<string | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
+  // An existing subscriber sees the prorated charge before the card is charged.
+  const [pending, setPending] = React.useState<{ plan: string; label: string; billing: 'monthly' | 'annual'; amountDue: number; currency: string } | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -106,8 +109,18 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
     if (!isAnnualSwitch && direction === 'downgrade') { setErr('To move to a smaller plan, cancel first or use the customer portal.'); return; }
     setSwitching(target);
     try {
-      const d = await sendJson<{ url?: string }>('/api/payments/checkout', 'POST', { plan: target, billing });
-      if (d.url) window.location.href = d.url; else { setErr('No checkout link came back.'); setSwitching(''); }
+      const step = await requestPlanChange(target, billing);
+      if (step.kind === 'redirect') window.location.href = step.url;
+      else if (step.kind === 'preview') { setPending({ plan: target, label: targetPlan, billing, amountDue: step.amountDue, currency: step.currency }); setSwitching(''); }
+      else await finishPlanChange();
+    } catch (e) { setErr((e as Error).message); setSwitching(''); }
+  };
+  const confirmChange = async () => {
+    if (!pending) return;
+    setSwitching(pending.plan); setErr(null);
+    try {
+      const step = await requestPlanChange(pending.plan, pending.billing, true);
+      if (step.kind === 'redirect') window.location.href = step.url; else await finishPlanChange();
     } catch (e) { setErr((e as Error).message); setSwitching(''); }
   };
 
@@ -128,6 +141,12 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
           <button type="button" className="v3-btn v3-btn-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
+      {pending && (
+        <Confirm title="Change your plan?" confirmLabel="Change plan" busy={switching === pending.plan} error={err}
+          body={<p>{planChangeSummary(pending.label, pending.billing, pending.amountDue, pending.currency)}</p>}
+          onClose={() => { setPending(null); setErr(null); }}
+          onConfirm={confirmChange} />
+      )}
       {cancelling && (
         <Confirm title="Cancel your subscription?" danger confirmLabel="Cancel subscription" busy={switching === 'free'} error={err}
           body={<p>Your plan stays active until the end of the period you have paid for. After that you move to the Free plan and are not charged again. You can undo this any time before then.</p>}

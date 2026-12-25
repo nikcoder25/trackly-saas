@@ -135,8 +135,10 @@ describe('POST /api/payments/checkout billing cycle', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  // With a live subscription the switch changes that subscription in place
+  // (tests/plan-change-checkout.test.ts). Without one it is a new checkout.
   it('allows a monthly -> annual switch of the same plan', async () => {
-    setUser('pro', { dodo_product_id: 'prod_pro', subscription_id: 'sub_1' });
+    setUser('pro', { dodo_product_id: 'prod_pro' });
     const res = await post({ plan: 'pro', billing: 'annual' });
     expect(res.status).toBe(200);
     const body = sentCheckout();

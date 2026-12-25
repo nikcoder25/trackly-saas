@@ -50,6 +50,7 @@ export type BillingEventType =
   | 'subscription_on_hold'
   | 'subscription_paused'
   | 'payment_succeeded'
+  | 'payment_refunded'
   | 'superseded_sub_cancelled';
 
 export interface RecordBillingEventInput {

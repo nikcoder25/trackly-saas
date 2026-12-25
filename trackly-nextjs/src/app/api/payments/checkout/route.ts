@@ -1,4 +1,4 @@
-import { pool } from '@/lib/db';
+import { pool, auditLog } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { logError, serverError } from '@/lib/api-error';
@@ -11,6 +11,16 @@ import {
   resolveCheckout,
 } from '@/lib/dodo-products';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
+import { hasActivePaidSubscription } from '@/lib/plan-rank';
+import {
+  changeDodoPlan,
+  previewDodoPlanChange,
+  setDodoCancelAtPeriodEnd,
+} from '@/lib/dodo-subscriptions';
+
+// Subscription statuses where the card on file is not working. A plan
+// change would try to charge it, so the customer fixes the card first.
+const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed', 'past_due']);
 
 // Tells the billing UI which plans can be bought annually and which cycle
 // the user is on now, so the Monthly/Annual toggle only shows when usable.
@@ -62,6 +72,68 @@ export async function POST(request: Request) {
       currentProductId: u.settings?.dodo_product_id,
     });
     if (!decision.ok) return Response.json({ error: decision.error }, { status: 400 });
+
+    // A customer who already has a live subscription changes THAT
+    // subscription. Dodo credits the unused time on the old plan against
+    // the new one and charges only the rest, to the card on file. Opening a
+    // second checkout (the old behaviour) charged full price and threw the
+    // unused time away: an annual Starter customer moving to Pro lost up to
+    // 11 prepaid months. Two steps: the first call returns what will be
+    // charged, the second (`confirm: true`) makes the change.
+    const subscriptionId = u.settings?.subscription_id;
+    if (hasActivePaidSubscription(u.plan, u.settings) && typeof subscriptionId === 'string') {
+      if (HELD_STATUSES.has(String(u.settings?.subscription_status || ''))) {
+        return Response.json({
+          error: 'Your last payment did not go through. Update your card in the customer portal, then change plan.',
+        }, { status: 409 });
+      }
+
+      if (body.confirm !== true) {
+        const preview = await previewDodoPlanChange(subscriptionId, decision.productId);
+        if (!preview.ok) {
+          logger.error('payments.plan_change.preview_failed', {
+            userId: user.id, reason: preview.reason,
+            status: preview.reason === 'provider_error' ? preview.status : undefined,
+          });
+          return serverError({ message: 'Could not work out the price of this change. Please try again.' });
+        }
+        return Response.json({
+          preview: { plan, billing, amountDue: preview.amountDue, currency: preview.currency },
+        });
+      }
+
+      // Changing plan means staying: undo a cancellation set for period end.
+      if (u.settings?.cancel_scheduled_sub === subscriptionId) {
+        const undo = await setDodoCancelAtPeriodEnd(subscriptionId, false);
+        if (!undo.ok || undo.alreadyCancelled) {
+          return serverError({ message: 'Could not change your plan. Please try again.' });
+        }
+        await pool.query(
+          `UPDATE users SET settings = settings - 'cancel_scheduled_sub' - 'plan_ends_at' WHERE id = $1`,
+          [user.id],
+        );
+      }
+
+      const change = await changeDodoPlan(subscriptionId, decision.productId, { userId: user.id, plan, billing });
+      if (!change.ok) {
+        const status = change.reason === 'provider_error' ? change.status : undefined;
+        logger.error('payments.plan_change.failed', { userId: user.id, reason: change.reason, status });
+        if (status === 409) {
+          return Response.json({ error: 'A plan change is already in progress. Wait a minute and reload.' }, { status: 409 });
+        }
+        return serverError({
+          message: 'Could not change your plan. Nothing was charged. Check your card in the customer portal or try again.',
+        });
+      }
+      auditLog(user.id, 'plan_change_requested', 'user', user.id, {
+        fromPlan: u.plan, toPlan: plan, billing, subscriptionId, paymentId: change.paymentId,
+      }, getClientIp(request)).catch(() => {});
+      // The plan itself is written by the `subscription.plan_changed`
+      // webhook (or /api/payments/refresh, or the reconcile job) once Dodo
+      // has taken the payment: with `prevent_change` a failed charge leaves
+      // the customer on the old plan.
+      return Response.json({ changed: true, plan, billing });
+    }
 
     const env = process.env.DODO_PAYMENTS_ENVIRONMENT || 'test_mode';
     const baseUrl = env === 'live_mode' ? 'https://live.dodopayments.com' : 'https://test.dodopayments.com';
