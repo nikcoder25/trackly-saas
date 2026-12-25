@@ -142,6 +142,20 @@ function ScanCard({ onNavigate }: { onNavigate?: () => void }) {
       </div>
     );
   }
+  // A client shared as view only: the owner's account scans it.
+  if (selectedBrand?.teamRole === 'viewer') {
+    return (
+      <div className="v3-scan-card" data-testid="v3-scan-card-shared">
+        <div className="v3-scan-top">
+          <span className="v3-scan-ico"><V3Icon name="clock" size={17} /></span>
+          <span className="v3-scan-txt">
+            <span className="v3-scan-k">Shared with you</span>
+            <span className="v3-scan-when">View only</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
   const disabled = live.running || selectedBrandLocked || !selectedBrand || loading;
   const next = nextScanMs(selectedBrand as Record<string, unknown> | null, plan);
   return (
