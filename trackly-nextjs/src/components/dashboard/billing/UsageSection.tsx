@@ -1,5 +1,6 @@
 'use client';
 
+import { competitorsUsed } from '@/lib/competitor-meter';
 import Link from 'next/link';
 import { useCredits } from '@/contexts/CreditsContext';
 import { useBrands } from '@/contexts/BrandContext';
@@ -121,14 +122,9 @@ export default function UsageSection({ numBrandsFromPage, resetDateLabel, usage 
   const geoAuditsThisMonth = usage?.geoAuditsThisMonth ?? 0;
   const geoAuditsCap = limits?.geoAudits ?? 0;
 
-  // Competitors aren't returned by /api/credits/usage; we derive the
-  // total from the brand context (each brand carries its competitors
-  // array on the client) so we don't add a new API contract.
-  let competitorCount = 0;
-  for (const b of brands ?? []) {
-    const arr = (b as { competitors?: unknown[] }).competitors;
-    if (Array.isArray(arr)) competitorCount += arr.length;
-  }
+  // Competitors aren't returned by /api/credits/usage; they come from the
+  // brand context. The limit is per client, so show the busiest client.
+  const competitorCount = competitorsUsed(brands);
   const competitorsCap = limits?.competitors ?? 0;
 
   // Period start/end derived from the existing payload - no new API.
@@ -175,7 +171,7 @@ export default function UsageSection({ numBrandsFromPage, resetDateLabel, usage 
       unlimited: cfg.brandsCap >= 9999,
     },
     {
-      label: 'Competitors',
+      label: 'Competitors per client',
       used: competitorCount,
       cap: competitorsCap,
       unlimited: competitorsCap >= 9999,
