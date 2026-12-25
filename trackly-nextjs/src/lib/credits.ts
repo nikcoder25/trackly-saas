@@ -224,8 +224,11 @@ async function readOrInitCounter(
   const today = currentDayUtc(now);
 
   const res = await pool.query(
-    `INSERT INTO usage_counters (user_id, period_month, daily_date, monthly_used, manual_daily_used)
-     VALUES ($1, $2, $3, 0, 0)
+    // A brand-new row starts with the "credits refreshed" notice marked as
+    // sent for this month: nothing was refreshed for an account that has
+    // just started. Later months still notify.
+    `INSERT INTO usage_counters (user_id, period_month, daily_date, monthly_used, manual_daily_used, last_reset_notify_at)
+     VALUES ($1, $2, $3, 0, 0, NOW())
      ON CONFLICT (user_id) DO UPDATE
        SET period_month = CASE
              WHEN usage_counters.period_month < EXCLUDED.period_month

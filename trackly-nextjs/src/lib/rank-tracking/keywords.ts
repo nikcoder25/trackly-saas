@@ -245,7 +245,13 @@ export async function updateKeywords(accountId: string, plan: string, ids: strin
     if (credits.committed - before + after > credits.allowance) {
       return { ok: false, status: 402, error: addRefusalMessage({ ...gate, ok: false, needed: after, reason: 'over_limit' }) };
     }
-    if (u.frequency) await pool.query(`UPDATE rt_keywords SET frequency = $2 WHERE id = ANY($1::text[])`, [own, u.frequency]);
+    if (u.frequency === 'daily') {
+      // A weekly keyword's next check can be a week away. Daily starts
+      // within a day, not at the old weekly slot.
+      await pool.query(`UPDATE rt_keywords SET frequency = $2, next_check_at = LEAST(next_check_at, NOW() + INTERVAL '1 day') WHERE id = ANY($1::text[])`, [own, u.frequency]);
+    } else if (u.frequency) {
+      await pool.query(`UPDATE rt_keywords SET frequency = $2 WHERE id = ANY($1::text[])`, [own, u.frequency]);
+    }
     if (u.depth) await pool.query(`UPDATE rt_keywords SET depth = $2 WHERE id = ANY($1::text[])`, [own, u.depth]);
   }
   return busy ? { ok: true, updated: own.length, busy } : { ok: true, updated: own.length };

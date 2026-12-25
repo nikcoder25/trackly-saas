@@ -416,3 +416,24 @@ describe('tryClaimLowBalanceNotify', () => {
     expect(await tryClaimLowBalanceNotify('u1')).toBe(false);
   });
 });
+
+describe('new account and the "credits refreshed" email', () => {
+  // The reset email is claimed when last_reset_notify_at is NULL or older
+  // than this month. A brand-new counter row had NULL, so every new user
+  // got "Your credits are back" on their very first scan.
+  it('a new usage row starts with the reset notice already marked for this month', async () => {
+    const sqls: string[] = [];
+    queryMock.mockImplementation(async (sql: string) => {
+      sqls.push(String(sql).replace(/\s+/g, ' '));
+      return { rows: [{ user_id: 'u1', period_month: '2026-12-01', daily_date: '2026-12-25', monthly_used: 0, manual_daily_used: 0 }] };
+    });
+    await getCreditStatus('u1', 'trial');
+    const insert = sqls.find(q => q.includes('INSERT INTO usage_counters'));
+    expect(insert).toBeDefined();
+    const head = insert!.slice(0, insert!.indexOf('ON CONFLICT'));
+    expect(head).toContain('last_reset_notify_at');
+    expect(head).toContain('NOW()');
+    // An existing row must keep its own value, so later months still notify.
+    expect(insert!.slice(insert!.indexOf('ON CONFLICT'))).not.toContain('last_reset_notify_at');
+  });
+});

@@ -151,6 +151,35 @@ describe('location and device moves', () => {
   });
 });
 
+describe('frequency change', () => {
+  const run = async (from: string, to: 'daily' | 'weekly') => {
+    const calls: string[] = [];
+    onQuery((sql) => {
+      calls.push(sql);
+      if (sql.startsWith('SELECT k.id FROM rt_keywords k JOIN rt_websites')) return { rows: [{ id: 'k1' }] };
+      if (sql.startsWith('SELECT frequency, depth FROM rt_keywords')) return { rows: [{ frequency: from, depth: 30 }] };
+      return undefined;
+    });
+    const r = await updateKeywords('acc', 'agency', ['k1'], { frequency: to });
+    return { r, update: calls.find((s) => s.startsWith('UPDATE rt_keywords SET frequency')) };
+  };
+
+  // A weekly keyword's next check is up to 7.5 days out. Switched to daily it
+  // kept that slot: the daily credits counted at once, but no daily check
+  // ran for up to a week and the keyword showed as "not checked".
+  it('weekly to daily pulls the next check in to within a day', async () => {
+    const { r, update } = await run('weekly', 'daily');
+    expect(r.ok).toBe(true);
+    expect(update).toContain("next_check_at = LEAST(next_check_at, NOW() + INTERVAL '1 day')");
+  });
+
+  it('daily to weekly leaves the next check where it is', async () => {
+    const { update } = await run('daily', 'weekly');
+    expect(update).toBeDefined();
+    expect(update).not.toContain('next_check_at');
+  });
+});
+
 describe('import credit gate', () => {
   const item = (keyword: string, ranks: (number | null)[]): ImportedKeyword => ({
     keyword, domain: 'example.com', location: 'Austin,Texas,United States', device: 'desktop', url: null,
