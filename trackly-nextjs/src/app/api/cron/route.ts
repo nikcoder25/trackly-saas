@@ -260,7 +260,11 @@ export async function GET(request: Request) {
       SELECT b.id, b.user_id, b.data, u.plan
       FROM brands b
       JOIN users u ON u.id = b.user_id
-      WHERE u.plan IN ('starter', 'pro', 'agency', 'enterprise', 'owner')
+      WHERE (u.plan IN ('starter', 'pro', 'agency', 'enterprise', 'owner')
+         -- A live trial has scheduled runs too (PLAN_CREDITS.trial), as the
+         -- dashboard's "next scan" line and the trial emails say. An expired
+         -- trial reads as Free and stays out.
+         OR (u.plan = 'trial' AND u.trial_ends_at > NOW()))
       ORDER BY b.updated_at ASC
       LIMIT 100
     `);

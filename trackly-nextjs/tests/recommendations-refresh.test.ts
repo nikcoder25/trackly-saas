@@ -88,7 +88,7 @@ describe('refreshRecommendationsAfterRun', () => {
 
   it('skips plans without recommendations and never throws', async () => {
     const calls: QueryCall[] = [];
-    queryFn.mockImplementation(makeResponder({ plan: 'starter', grok: { runs: 10, mentions: 0 }, calls }));
+    queryFn.mockImplementation(makeResponder({ plan: 'free', grok: { runs: 10, mentions: 0 }, calls }));
     await refreshRecommendationsAfterRun('brand_A');
     expect(calls.some(c => /FROM prompt_runs/.test(c.sql))).toBe(false);
 

@@ -135,8 +135,10 @@ describe('POST /api/payments/checkout billing cycle', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  // With a live subscription the switch changes that subscription in place
+  // (tests/plan-change-checkout.test.ts). Without one it is a new checkout.
   it('allows a monthly -> annual switch of the same plan', async () => {
-    setUser('pro', { dodo_product_id: 'prod_pro', subscription_id: 'sub_1' });
+    setUser('pro', { dodo_product_id: 'prod_pro' });
     const res = await post({ plan: 'pro', billing: 'annual' });
     expect(res.status).toBe(200);
     const body = sentCheckout();
@@ -180,7 +182,16 @@ describe('GET /api/payments/checkout', () => {
     expect(await res.json()).toEqual({
       annual: { starter: true, pro: true, agency: false },
       currentBilling: 'annual',
+      nextBillingAt: null,
     });
+  });
+
+  it('reports the next payment date Dodo gave for a live subscription', async () => {
+    poolQuery.mockResolvedValue({ rows: [{ plan: 'pro', settings: {
+      dodo_product_id: 'prod_pro', subscription_id: 'sub_1', next_billing_date: '2027-01-25T10:00:00Z',
+    } }] });
+    const res = await checkoutGet(new Request('https://livesov.com/api/payments/checkout'));
+    expect((await res.json()).nextBillingAt).toBe('2027-01-25T10:00:00Z');
   });
 
   it('returns the auth response when unauthenticated', async () => {

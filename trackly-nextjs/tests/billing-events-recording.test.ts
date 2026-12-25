@@ -403,7 +403,8 @@ describe('billing_events - cancel route producer', () => {
 
     // Mock the Dodo PATCH so the route's transactional cancel call resolves.
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200 })) as typeof fetch;
+    // 404: the subscription is already gone at Dodo, so the plan drops now.
+    globalThis.fetch = vi.fn(async () => new Response('not_found', { status: 404 })) as typeof fetch;
 
     try {
       const req = new Request('http://t/api/payments/cancel', { method: 'POST' });

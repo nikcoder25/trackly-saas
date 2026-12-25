@@ -100,3 +100,21 @@ export function hasActivePaidSubscription(
   const status = settings?.subscription_status;
   return status !== 'cancelled' && status !== 'expired' && status !== 'not_found';
 }
+
+/**
+ * A cancellation the user has scheduled: the plan stays until the paid period
+ * ends. The flag stores the subscription it was set on, so it stops applying
+ * by itself once a different subscription is bound. Returns the end date
+ * (ISO, or null when the provider gave none), or null when nothing is
+ * scheduled.
+ */
+export function scheduledCancellation(
+  plan: string | null | undefined,
+  settings: Record<string, unknown> | null | undefined,
+): { endsAt: string | null } | null {
+  if (!hasActivePaidSubscription(plan, settings)) return null;
+  const flagged = settings?.cancel_scheduled_sub;
+  if (typeof flagged !== 'string' || !flagged || flagged !== settings?.subscription_id) return null;
+  const endsAt = settings?.plan_ends_at;
+  return { endsAt: typeof endsAt === 'string' && endsAt ? endsAt : null };
+}

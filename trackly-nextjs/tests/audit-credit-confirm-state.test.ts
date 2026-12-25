@@ -135,12 +135,21 @@ describe('computeAuditCreditState - insufficient-credits state', () => {
 
   it('blocks when the daily manual cap is finite and exceeded', () => {
     const state = computeAuditCreditState(
-      makeStatus({ remaining: 5_000, manualDailyCap: 10, manualRemainingToday: 5 }),
+      // 5 audits of 240 already ran today: the lifted cap (240 x 5) is spent.
+      makeStatus({ remaining: 5_000, manualDailyCap: 10, manualRemainingToday: 0, manualUsedToday: 1200 }),
       { regionsCount: 2, promptsCount: 24 }, // = 240 credits
     );
     expect(state.blocked).toBe(true);
     expect(state.blockReason).toBe('daily_cap_reached');
-    expect(state.blockMessage).toMatch(/Daily manual cap reached \(5\/10\)/);
+    expect(state.blockMessage).toMatch(/Daily manual cap reached \(0\/1200\)/);
+  });
+
+  it('does NOT block an audit bigger than the plan daily cap (server lifts the cap)', () => {
+    const state = computeAuditCreditState(
+      makeStatus({ remaining: 5_000, manualDailyCap: 10, manualRemainingToday: 5 }),
+      { regionsCount: 2, promptsCount: 24 },
+    );
+    expect(state.blocked).toBe(false);
   });
 
   it('does NOT block on daily cap when the cap is unlimited (>= 9999)', () => {

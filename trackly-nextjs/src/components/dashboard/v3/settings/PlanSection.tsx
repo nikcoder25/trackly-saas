@@ -13,8 +13,9 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { BILLING_PORTAL_URL } from '@/lib/constants';
 import { planCard } from '@/lib/plan-card';
-import { getPlanSwitchDirection, hasActivePaidSubscription } from '@/lib/plan-rank';
+import { getPlanSwitchDirection, hasActivePaidSubscription, scheduledCancellation } from '@/lib/plan-rank';
 import { parsePlanIntent, takePlanIntent } from '@/lib/plan-intent';
+import { requestPlanChange, planChangeSummary, finishPlanChange } from '@/lib/plan-change-client';
 import ComparePlansGrid from '@/components/dashboard/billing/ComparePlansGrid';
 import { sendJson, Confirm, Dialog, ErrorCard, useNote, useScopedJson } from '../pa/common';
 import { SectionHead, SkeletonCards, fmtDay } from './ui';
@@ -31,8 +32,8 @@ interface HistoryRow { date: string; event: string; amount: string }
 
 const EVENT_LABEL: Record<string, string> = {
   plan_upgraded: 'Plan upgraded', plan_downgraded: 'Plan downgraded', plan_cancelled: 'Subscription cancelled',
-  plan_renewed: 'Subscription renewed', subscription_on_hold: 'Subscription on hold', subscription_paused: 'Subscription paused',
-  superseded_sub_cancelled: 'Old subscription cancelled', payment_succeeded: 'Payment received', payment_failed: 'Payment failed',
+  plan_renewed: 'Subscription renewed', subscription_on_hold: 'Subscription on hold', subscription_paused: 'Subscription paused', subscription_past_due: 'Payment overdue',
+  superseded_sub_cancelled: 'Old subscription cancelled', payment_succeeded: 'Payment received', payment_refunded: 'Payment refunded', payment_failed: 'Payment failed',
 };
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -71,6 +72,8 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
   const [switching, setSwitching] = React.useState('');
   const [err, setErr] = React.useState<string | null>(null);
   const [cancelling, setCancelling] = React.useState(false);
+  // An existing subscriber sees the prorated charge before the card is charged.
+  const [pending, setPending] = React.useState<{ plan: string; label: string; billing: 'monthly' | 'annual'; amountDue: number; currency: string } | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -106,8 +109,18 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
     if (!isAnnualSwitch && direction === 'downgrade') { setErr('To move to a smaller plan, cancel first or use the customer portal.'); return; }
     setSwitching(target);
     try {
-      const d = await sendJson<{ url?: string }>('/api/payments/checkout', 'POST', { plan: target, billing });
-      if (d.url) window.location.href = d.url; else { setErr('No checkout link came back.'); setSwitching(''); }
+      const step = await requestPlanChange(target, billing);
+      if (step.kind === 'redirect') window.location.href = step.url;
+      else if (step.kind === 'preview') { setPending({ plan: target, label: targetPlan, billing, amountDue: step.amountDue, currency: step.currency }); setSwitching(''); }
+      else await finishPlanChange();
+    } catch (e) { setErr((e as Error).message); setSwitching(''); }
+  };
+  const confirmChange = async () => {
+    if (!pending) return;
+    setSwitching(pending.plan); setErr(null);
+    try {
+      const step = await requestPlanChange(pending.plan, pending.billing, true);
+      if (step.kind === 'redirect') window.location.href = step.url; else await finishPlanChange();
     } catch (e) { setErr((e as Error).message); setSwitching(''); }
   };
 
@@ -128,9 +141,15 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
           <button type="button" className="v3-btn v3-btn-secondary" onClick={onClose}>Close</button>
         </div>
       </div>
+      {pending && (
+        <Confirm title="Change your plan?" confirmLabel="Change plan" busy={switching === pending.plan} error={err}
+          body={<p>{planChangeSummary(pending.label, pending.billing, pending.amountDue, pending.currency)}</p>}
+          onClose={() => { setPending(null); setErr(null); }}
+          onConfirm={confirmChange} />
+      )}
       {cancelling && (
         <Confirm title="Cancel your subscription?" danger confirmLabel="Cancel subscription" busy={switching === 'free'} error={err}
-          body={<p>You move to the Free plan right away and lose paid features. There is no refund for the rest of the period.</p>}
+          body={<p>Your plan stays active until the end of the period you have paid for. After that you move to the Free plan and are not charged again. You can undo this any time before then.</p>}
           onClose={() => setCancelling(false)}
           onConfirm={async () => {
             setSwitching('free'); setErr(null);
@@ -148,6 +167,8 @@ export default function PlanSection() {
   const [history, setHistory] = React.useState<HistoryRow[] | null>(null);
   const [billing, setBilling] = React.useState<'monthly' | 'annual' | null>(null);
   const [manage, setManage] = React.useState(false);
+  // Next charge date from the payment provider, not worked out here.
+  const [nextBillingAt, setNextBillingAt] = React.useState<string | null>(null);
   const [costs, setCosts] = React.useState<Array<[string, number]>>([]);
   const note = useNote();
   const plan = user?.plan || 'free';
@@ -157,7 +178,10 @@ export default function PlanSection() {
     fetch('/api/payments/history', { credentials: 'include' }).then(r => (r.ok ? r.json() : null))
       .then(d => setHistory(((d?.history || []) as Record<string, unknown>[]).map(historyRow))).catch(() => setHistory([]));
     fetch('/api/payments/checkout', { credentials: 'include' }).then(r => (r.ok ? r.json() : null))
-      .then(d => setBilling(d?.currentBilling === 'annual' || d?.currentBilling === 'monthly' ? d.currentBilling : null)).catch(() => {});
+      .then(d => {
+        setBilling(d?.currentBilling === 'annual' || d?.currentBilling === 'monthly' ? d.currentBilling : null);
+        setNextBillingAt(typeof d?.nextBillingAt === 'string' ? d.nextBillingAt : null);
+      }).catch(() => {});
     // /pricing links land here with ?plan=: open Manage plan straight away.
     if (parsePlanIntent(window.location.search)) setManage(true);
   }, []);
@@ -171,7 +195,16 @@ export default function PlanSection() {
   }, [isOwner]);
 
   const card = planCard(plan, billing);
-  const canCancel = hasActivePaidSubscription(plan, user?.settings);
+  const ending = scheduledCancellation(plan, user?.settings);
+  // Already set to end: offer "Keep my plan" instead of a second cancel.
+  const canCancel = hasActivePaidSubscription(plan, user?.settings) && !ending;
+  const [keeping, setKeeping] = React.useState(false);
+  const [keepErr, setKeepErr] = React.useState<string | null>(null);
+  const keepPlan = async () => {
+    setKeeping(true); setKeepErr(null);
+    try { await sendJson('/api/payments/cancel', 'POST', { resume: true }); window.location.reload(); }
+    catch (e) { setKeepErr((e as Error).message); setKeeping(false); }
+  };
   const u = usage.data;
 
   return (
@@ -185,8 +218,20 @@ export default function PlanSection() {
             <span className="st-plan-name" data-testid="st-plan-name">{card.name}</span>
             {card.price && <span className="st-plan-price" data-testid="st-plan-price">{card.price}</span>}
             {card.note && <span className="st-help">{card.note}</span>}
+            {!ending && nextBillingAt && (
+              <span className="st-help" data-testid="st-next-payment">Next payment {fmtDay(nextBillingAt)}</span>
+            )}
+            {ending && (
+              <span className="st-help" role="status" data-testid="st-plan-ending">
+                {ending.endsAt ? `Cancelled. Active until ${fmtDay(ending.endsAt)}, then moves to the Free plan.` : 'Cancelled. Active until the end of this billing period, then moves to the Free plan.'}
+              </span>
+            )}
+            {keepErr && <span className="pa-err" role="alert">{keepErr}</span>}
           </div>
-          {card.canChange && <button type="button" className="v3-btn v3-btn-primary" onClick={() => setManage(true)}>Manage plan</button>}
+          <span className="st-row">
+            {ending && <button type="button" className="v3-btn v3-btn-secondary" disabled={keeping} onClick={keepPlan}>{keeping ? 'Saving...' : 'Keep my plan'}</button>}
+            {card.canChange && <button type="button" className="v3-btn v3-btn-primary" onClick={() => setManage(true)}>Manage plan</button>}
+          </span>
         </div>
         {card.features.length > 0 && <ul className="st-feats">{card.features.map(f => <li key={f}>{f}</li>)}</ul>}
       </section>
@@ -194,7 +239,7 @@ export default function PlanSection() {
       <section className="st-card" aria-label="Usage this period">
         <div className="st-card-head">
           <h3>Usage this period</h3>
-          {u && <span className="st-help st-right" data-testid="st-days-left">{u.period.daysLeft} day{u.period.daysLeft === 1 ? '' : 's'} left in this period, renews {fmtDay(u.period.endsAt)}</span>}
+          {u && <span className="st-help st-right" data-testid="st-days-left">{u.period.daysLeft} day{u.period.daysLeft === 1 ? '' : 's'} left in this period, credits reset {fmtDay(u.period.endsAt)}</span>}
         </div>
         {usage.error ? <ErrorCard message={usage.error} onRetry={usage.reload} /> : !u ? <SkeletonCards label="Loading usage" n={1} /> : (
           <>

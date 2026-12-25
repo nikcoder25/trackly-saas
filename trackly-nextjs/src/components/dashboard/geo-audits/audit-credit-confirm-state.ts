@@ -9,6 +9,7 @@
 
 import type { CreditStatus } from '@/contexts/CreditsContext';
 import { GEO_AUDIT_PLATFORMS } from '@/lib/geo-audit-platforms';
+import { MIN_FULL_SCANS_PER_DAY } from '@/lib/constants';
 
 /** Per-unit cost - same constant the brand-run "Run query" popup
  *  uses (1 credit per LLM call). */
@@ -54,6 +55,9 @@ export interface AuditCreditState {
    */
   remainingAfter: number;
   isUnlimited: boolean;
+  /** Daily manual allowance for an audit of this size, and what is left of it. */
+  dailyCap: number;
+  dailyRemaining: number;
   /** True iff Confirm should be replaced with the Upgrade-Plan CTA. */
   blocked: boolean;
   /** Machine-friendly reason - useful for tests + future telemetry. */
@@ -83,8 +87,12 @@ export function computeAuditCreditState(
   const cost = computeAuditCost(costInput);
   const remaining = status?.remaining ?? 0;
   const monthlyCap = status?.monthlyCap ?? 0;
-  const dailyRemaining = status?.manualRemainingToday ?? 0;
-  const dailyCap = status?.manualDailyCap ?? 0;
+  // Same daily floor the server applies (withDailyFloor in lib/credits.ts):
+  // the cap is lifted so MIN_FULL_SCANS_PER_DAY audits of this size fit.
+  const planDailyCap = status?.manualDailyCap ?? 0;
+  const usedToday = status?.manualUsedToday ?? Math.max(0, planDailyCap - (status?.manualRemainingToday ?? 0));
+  const dailyCap = Math.max(planDailyCap, cost * MIN_FULL_SCANS_PER_DAY);
+  const dailyRemaining = Math.max(0, dailyCap - usedToday);
   const isUnlimited = (status?.monthlyCap ?? 0) >= 99_999 || status?.plan === 'owner';
   const remainingAfter = isUnlimited
     ? Infinity
@@ -92,14 +100,14 @@ export function computeAuditCreditState(
 
   if (isUnlimited) {
     return {
-      cost, remaining, monthlyCap, remainingAfter, isUnlimited,
+      cost, remaining, monthlyCap, remainingAfter, isUnlimited, dailyCap, dailyRemaining,
       blocked: false, blockReason: null, blockMessage: '',
     };
   }
 
   if (!status) {
     return {
-      cost, remaining, monthlyCap, remainingAfter, isUnlimited,
+      cost, remaining, monthlyCap, remainingAfter, isUnlimited, dailyCap, dailyRemaining,
       blocked: true, blockReason: 'no_status',
       blockMessage: 'Could not verify your credit balance - try again in a moment.',
     };
@@ -107,7 +115,7 @@ export function computeAuditCreditState(
 
   if (remaining < cost) {
     return {
-      cost, remaining, monthlyCap, remainingAfter, isUnlimited,
+      cost, remaining, monthlyCap, remainingAfter, isUnlimited, dailyCap, dailyRemaining,
       blocked: true, blockReason: 'monthly_exhausted',
       blockMessage:
         `Not enough monthly credits (${remaining.toLocaleString()} remaining, ` +
@@ -117,7 +125,7 @@ export function computeAuditCreditState(
 
   if (dailyCap > 0 && dailyCap < 9999 && dailyRemaining < cost) {
     return {
-      cost, remaining, monthlyCap, remainingAfter, isUnlimited,
+      cost, remaining, monthlyCap, remainingAfter, isUnlimited, dailyCap, dailyRemaining,
       blocked: true, blockReason: 'daily_cap_reached',
       blockMessage:
         `Daily manual cap reached (${dailyRemaining}/${dailyCap}). ` +
@@ -126,7 +134,7 @@ export function computeAuditCreditState(
   }
 
   return {
-    cost, remaining, monthlyCap, remainingAfter, isUnlimited,
+    cost, remaining, monthlyCap, remainingAfter, isUnlimited, dailyCap, dailyRemaining,
     blocked: false, blockReason: null, blockMessage: '',
   };
 }

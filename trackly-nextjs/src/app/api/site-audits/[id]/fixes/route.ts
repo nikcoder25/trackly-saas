@@ -7,7 +7,7 @@
 import { pool } from '@/lib/db';
 import { uid } from '@/lib/helpers';
 import { logError } from '@/lib/api-error';
-import { getPlanLimits, getEffectivePlan } from '@/lib/constants';
+import { getPlanLimits, getEffectivePlan, hasFixesAccess } from '@/lib/constants';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
 import { auditCaller } from '@/lib/site-audit/http';
 import { CHECKS } from '@/lib/site-audit/checks';
@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const planRow = await pool.query('SELECT plan, trial_ends_at FROM users WHERE id = $1', [c.target.userId]);
     const plan = getEffectivePlan(planRow.rows[0]?.plan || 'free', planRow.rows[0]?.trial_ends_at);
-    if (!getPlanLimits(plan).sentiment) {
+    if (!hasFixesAccess(plan)) {
       return Response.json({ error: 'Fixes to make are available on Starter plans and above.', planLimit: true }, { status: 403 });
     }
     const audit = await getAudit(c.target, id);

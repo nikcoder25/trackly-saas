@@ -1,4 +1,5 @@
 import { pool, safeConnect, auditLog } from '@/lib/db';
+import { billingDatesPatch } from '@/lib/dodo-period';
 import { verifyRequestAuthLive } from '@/lib/auth';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { logError, serverError } from '@/lib/api-error';
@@ -51,6 +52,17 @@ export async function POST(request: Request) {
       return Response.json({
         plan: row.plan || 'free',
         subscriptionId: null,
+        subscriptionStatus: row.settings?.subscription_status || null,
+        synced: false,
+      });
+    }
+
+    // Owner accounts have no billing; a leftover subscription id must not
+    // move them onto a paid tier or to free.
+    if (row.plan === 'owner') {
+      return Response.json({
+        plan: 'owner',
+        subscriptionId,
         subscriptionStatus: row.settings?.subscription_status || null,
         synced: false,
       });
@@ -135,6 +147,7 @@ export async function POST(request: Request) {
 
     const sub = await resp.json();
     const dodoStatus: string = sub.status || 'unknown';
+    // Plan comes from product_id only, never from subscription metadata.
     const dodoProductId: string | null = sub.product_id || null;
     const customerId: string | null = sub.customer?.customer_id || null;
 
@@ -148,7 +161,8 @@ export async function POST(request: Request) {
     // stripped the binding and dropped the user to free. We keep the current
     // plan and just record the status flag for those.
     const TERMINAL_STATUSES = new Set(['cancelled', 'canceled', 'expired']);
-    const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed']);
+    // past_due is a grace period: the customer keeps access.
+    const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed', 'past_due']);
     let expectedPlan: string | null;
     if (TERMINAL_STATUSES.has(dodoStatus)) {
       expectedPlan = 'free';
@@ -196,6 +210,11 @@ export async function POST(request: Request) {
         };
         if (dodoProductId) settingsUpdate.dodo_product_id = dodoProductId;
         if (customerId) settingsUpdate.dodo_customer_id = customerId;
+        // Renewal date and "active until" date straight from Dodo.
+        const dates = expectedPlan === 'free'
+          ? { merge: {}, clearScheduledCancel: false }
+          : billingDatesPatch(sub, subscriptionId, row.settings);
+        Object.assign(settingsUpdate, dates.merge);
         if (expectedPlan === 'free') {
           // Mirror cancel/webhook behaviour: strip bindings on downgrade - but
           // ONLY if the subscription_id we validated is still the one bound.
@@ -215,6 +234,12 @@ export async function POST(request: Request) {
             `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
             [JSON.stringify(settingsUpdate), user.id],
           );
+          if (dates.clearScheduledCancel) {
+            await client.query(
+              `UPDATE users SET settings = settings - 'cancel_scheduled_sub' - 'plan_ends_at' WHERE id = $1`,
+              [user.id],
+            );
+          }
         }
         await client.query('COMMIT');
       } catch (e) {

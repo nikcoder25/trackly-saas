@@ -1,5 +1,6 @@
 'use client';
 
+import { requestPlanChange, planChangeSummary, finishPlanChange } from '@/lib/plan-change-client';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
@@ -27,6 +28,8 @@ const EVENT_LABEL: Record<string, string> = {
   plan_renewed: 'Subscription renewed',
   subscription_on_hold: 'Subscription on hold',
   subscription_paused: 'Subscription paused',
+  subscription_past_due: 'Payment overdue',
+  payment_refunded: 'Payment refunded',
   superseded_sub_cancelled: 'Old subscription cancelled',
   payment_succeeded: 'Payment received',
 };
@@ -182,7 +185,7 @@ export default function AccountPage() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { toast(d.error || 'Failed to cancel subscription', 'error'); return; }
       refreshUser();
-      toast('Subscription cancelled');
+      toast(d.scheduled ? 'Subscription cancelled. Your plan stays active until the end of the paid period.' : 'Subscription cancelled');
     } catch { toast('Failed to cancel subscription', 'error'); }
   }
 
@@ -209,24 +212,16 @@ export default function AccountPage() {
     }
 
     try {
-      const res = await fetch('/api/payments/checkout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: target.toLowerCase() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast(data.error || 'Failed to start checkout', 'error');
-        return;
+      const key = target.toLowerCase();
+      let step = await requestPlanChange(key, 'monthly');
+      if (step.kind === 'preview') {
+        if (!confirm(planChangeSummary(targetPlan, 'monthly', step.amountDue, step.currency))) return;
+        step = await requestPlanChange(key, 'monthly', true);
       }
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        toast('No checkout URL returned. Please try again.', 'error');
-      }
-    } catch {
-      toast('Failed to start checkout. Please try again.', 'error');
+      if (step.kind === 'redirect') window.location.href = step.url;
+      else if (step.kind === 'changed') { toast('Plan change submitted'); await finishPlanChange(); }
+    } catch (e) {
+      toast((e as Error).message || 'Failed to start checkout. Please try again.', 'error');
     }
   }
 

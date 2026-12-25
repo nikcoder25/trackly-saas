@@ -518,4 +518,110 @@ describe('reconcile-payments cron - email parity with webhook', () => {
       fetchMock.restore();
     }
   });
+  it('T9: a held subscription (on_hold) keeps the paid plan and sends no email', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'pro',
+        settings: { subscription_id: 'sub_X', dodo_product_id: 'prod_pro', subscription_status: 'active' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'on_hold', product_id: 'prod_pro', customer: { customer_id: 'cus_X' },
+    }), { status: 200 }));
+    try {
+      const res = await cronReconcileGet(authedRequest());
+      expect(res.status).toBe(200);
+      expect(fake.recorded.some(q => /UPDATE users SET plan/.test(q.sql))).toBe(false);
+      const statusWrite = fake.recorded.find(q => /UPDATE users SET settings = settings \|\|/.test(q.sql));
+      expect(statusWrite?.params[0]).toBe(JSON.stringify({ subscription_status: 'on_hold' }));
+      expect(sendCancellation).not.toHaveBeenCalled();
+      expect(sendDowngrade).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T10: a cancelled subscription drops the binding and writes a billing event', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'agency',
+        settings: { subscription_id: 'sub_X', dodo_customer_id: 'cus_X', dodo_product_id: 'prod_agency' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'cancelled', product_id: 'prod_agency',
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fake.recorded.some(q => /settings - 'subscription_id'/.test(q.sql) && q.params[2] === 'sub_X')).toBe(true);
+      const ev = fake.recorded.find(q => /INSERT INTO billing_events/.test(q.sql));
+      expect(ev?.params.slice(2, 5)).toEqual(['plan_cancelled', 'agency', 'free']);
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T11: a free user with a dead subscription still bound gets it unbound', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'free',
+        settings: { subscription_id: 'sub_X', subscription_status: 'cancelled' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'cancelled', product_id: 'prod_pro',
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fake.recorded.some(q => /settings - 'subscription_id'/.test(q.sql))).toBe(true);
+      expect(sendCancellation).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T12: an owner account is never touched', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_O', email: 'o@test.com', plan: 'owner',
+        settings: { subscription_id: 'sub_X', dodo_product_id: 'prod_starter' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'active', product_id: 'prod_starter',
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fetchMock.calls.length).toBe(0);
+      expect(fake.recorded.some(q => /UPDATE users/.test(q.sql))).toBe(false);
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T13: metadata says pro, product_id is agency: the user stays on agency and gets Dodo\'s new billing date', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'agency',
+        settings: { subscription_id: 'sub_X', dodo_product_id: 'prod_agency', subscription_status: 'active', next_billing_date: '2027-01-10T00:00:00Z' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'active', product_id: 'prod_agency', metadata: { userId: 'user_A', plan: 'pro' },
+      next_billing_date: '2027-01-25T10:00:00Z', cancel_at_next_billing_date: false,
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fake.recorded.some(q => /UPDATE users SET plan/.test(q.sql))).toBe(false);
+      const dateWrite = fake.recorded.find(q => /settings \|\| \$1::jsonb/.test(q.sql) && /next_billing_date/.test(String(q.params[0])));
+      expect(JSON.parse(String(dateWrite?.params[0]))).toEqual({ next_billing_date: '2027-01-25T10:00:00Z' });
+    } finally {
+      fetchMock.restore();
+    }
+  });
 });

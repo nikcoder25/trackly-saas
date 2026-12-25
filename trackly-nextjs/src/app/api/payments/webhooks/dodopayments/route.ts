@@ -9,6 +9,8 @@ import {
 } from '@/lib/email';
 import { comparePlans } from '@/lib/plan-config';
 import { recordBillingEvent } from '@/lib/billing-events';
+import { fetchDodoPayment } from '@/lib/dodo-subscriptions';
+import { applyRefund, refundIsPartial, type RefundPayment } from '@/lib/dodo-refunds';
 import crypto from 'crypto';
 
 // Constant-time comparison for HMAC signatures. Attempts the given
@@ -74,8 +76,9 @@ const SUBSCRIPTION_UPDATE_EVENTS = new Set([
 const DOWNGRADE_EVENTS = new Set([
     'subscription.cancelled',
     'subscription.expired',
-    'refund.succeeded',
   ]);
+// 'refund.succeeded' is not here: it has its own branch (lib/dodo-refunds.ts).
+// Only a full refund of a payment on the bound subscription ends the plan.
 
 // Terminal subscription statuses: the subscription is permanently over.
 // When a 'subscription.updated' / 'subscription.plan_changed' /
@@ -690,7 +693,9 @@ export async function POST(request: Request) {
       const isUpdateFamily =
         eventType === 'subscription.updated'
         || eventType === 'subscription.plan_changed'
-        || eventType === 'subscription.renewed';
+        || eventType === 'subscription.renewed'
+        // Sent (with subscription.updated) when a scheduled cancel is removed.
+        || eventType === 'subscription.reactivated';
 
       let effectiveEventType = eventType;
       if (isUpdateFamily && payloadStatus && TERMINAL_SUBSCRIPTION_STATUSES.has(payloadStatus)) {
@@ -713,7 +718,11 @@ export async function POST(request: Request) {
           to: effectiveEventType,
           payload_status: payloadStatus,
         });
-      } else if (eventType === 'subscription.updated') {
+      } else if (isUpdateFamily && payloadStatus === 'past_due') {
+        // Grace period: a renewal payment is overdue and Dodo is retrying.
+        // The customer keeps access. Only the status flag changes.
+        effectiveEventType = 'subscription.past_due';
+      } else if (eventType === 'subscription.updated' || eventType === 'subscription.reactivated') {
         effectiveEventType = 'subscription.active';
       }
 
@@ -773,6 +782,31 @@ export async function POST(request: Request) {
         | { kind: 'upgrade' | 'downgrade' | 'cancellation'; email: string; from: string; to: string; subscriptionId?: string | null }
         | null = null;
 
+      // A refund names the payment, not the subscription or our user. Look
+      // the payment up before the transaction opens. A part refund never
+      // changes the plan, so it needs no lookup.
+      let refundPayment: RefundPayment | null = null;
+      if (eventType === 'refund.succeeded' && typeof eventData.status === 'string' && eventData.status !== 'succeeded') {
+        logger.warn('webhook.dodo.refund_not_succeeded', { event_id: eventId, status: eventData.status });
+        return Response.json({ received: true, ignored: 'refund_not_succeeded' });
+      }
+      if (eventType === 'refund.succeeded') {
+        // The payload has no subscription_id and may carry no user id: the
+        // payment_id is the way to the user. A part refund only needs it for
+        // the ledger row, so a failed lookup is not fatal there.
+        const paymentId = typeof eventData.payment_id === 'string' ? eventData.payment_id : '';
+        const lookup = paymentId ? await fetchDodoPayment(paymentId) : null;
+        if (lookup?.ok) {
+          refundPayment = lookup;
+        } else if (!refundIsPartial(eventData)) {
+          logger.error('webhook.dodo.refund_payment_lookup_failed', {
+            event_id: eventId, reason: lookup ? lookup.reason : 'missing_payment_id',
+          });
+          // 500 so Dodo retries: a full refund must not be dropped.
+          return Response.json({ error: 'Could not look up refunded payment, will retry' }, { status: 500 });
+        }
+      }
+
       // SERIALIZABLE transaction wrapped in a retry loop. Concurrent
       // webhooks for the same user can collide on the SERIALIZABLE
       // isolation level and fail with SQLSTATE 40001; we retry up to
@@ -816,6 +850,35 @@ export async function POST(request: Request) {
             // Extract userId from metadata (check multiple possible locations)
             const metadata = body.metadata || body.data?.metadata || body.payload?.metadata || {};
                   const userId = metadata.userId || metadata.user_id;
+
+            if (eventType === 'refund.succeeded') {
+              const outcome = await applyRefund(client, {
+                eventId, eventData, payment: refundPayment, eventTimestamp,
+              });
+              await client.query('COMMIT');
+              logger.info('webhook.dodo.refund_processed', { event_id: eventId, outcome: outcome.kind });
+              if (outcome.kind === 'no_user') {
+                logger.error('webhook.dodo.refund_user_not_found', { event_id: eventId });
+              }
+              if (outcome.kind === 'plan_ended') {
+                await auditLog('system', 'webhook_plan_change', 'user', outcome.userId, {
+                  previousPlan: outcome.previousPlan, newPlan: 'free', reason: 'full_refund',
+                  subscriptionId: outcome.subscriptionId, eventId,
+                }, 'webhook').catch(() => {});
+                if (outcome.email) {
+                  sendPlanCancellationEmail(
+                    outcome.email,
+                    { previousPlan: outcome.previousPlan },
+                    planCancellationIdempotencyKey(outcome.userId, outcome.subscriptionId),
+                  ).catch((err) => {
+                    logger.error('webhook.dodo.plan_email_error', {
+                      userId: outcome.userId, kind: 'cancellation', error: (err as Error).message,
+                    });
+                  });
+                }
+              }
+              return Response.json({ received: true, refund: outcome.kind });
+            }
 
             // Per-subscription stale-event skip (Bug 1a). Reject events
             // whose Dodo timestamp is older than the most recent event
@@ -1138,6 +1201,23 @@ export async function POST(request: Request) {
                         const settingsUpdate: Record<string, unknown> = {
                                       subscription_status: 'active',
                         };
+                        // `subscription.renewed` also fires for usage-only
+                        // charges. A real renewal moves next_billing_date;
+                        // a usage charge leaves it where it was.
+                        const priorSettings = (currentUser.settings ?? {}) as Record<string, unknown>;
+                        const payloadNextBilling = typeof eventData.next_billing_date === 'string' && eventData.next_billing_date
+                          ? eventData.next_billing_date : null;
+                        const billingPeriodAdvanced = !payloadNextBilling || payloadNextBilling !== priorSettings.next_billing_date;
+                        if (payloadNextBilling) settingsUpdate.next_billing_date = payloadNextBilling;
+                        // Keep "cancel at period end" in step with Dodo, so a
+                        // cancel or undo made in the customer portal shows here.
+                        let clearScheduledCancel = false;
+                        if (subscriptionId && eventData.cancel_at_next_billing_date === true) {
+                          settingsUpdate.cancel_scheduled_sub = subscriptionId;
+                          settingsUpdate.plan_ends_at = payloadNextBilling;
+                        } else if (subscriptionId && (eventData.cancel_at_next_billing_date === false || eventType === 'subscription.reactivated')) {
+                          clearScheduledCancel = priorSettings.cancel_scheduled_sub === subscriptionId;
+                        }
                                 if (subscriptionId) {
                                               settingsUpdate.subscription_id = subscriptionId;
                                 }
@@ -1181,6 +1261,12 @@ export async function POST(request: Request) {
                                       `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
                                       [JSON.stringify(settingsUpdate), userId]
                                     );
+                        if (clearScheduledCancel) {
+                          await client.query(
+                            `UPDATE users SET settings = settings - 'cancel_scheduled_sub' - 'plan_ends_at' WHERE id = $1`,
+                            [userId],
+                          );
+                        }
 
                         // Record the billing event inside the same SERIALIZABLE
                         // tx as the plan UPDATE so the user's billing history
@@ -1219,7 +1305,7 @@ export async function POST(request: Request) {
                                                           },
                                               });
                                   }
-                        } else if (effectiveEventType === 'subscription.renewed') {
+                        } else if (effectiveEventType === 'subscription.renewed' && billingPeriodAdvanced) {
                                   await recordBillingEvent({
                                               client,
                                               userId,
@@ -1499,6 +1585,29 @@ export async function POST(request: Request) {
                                               client,
                                               userId,
                                               eventType: 'subscription_on_hold',
+                                              subscriptionId: incomingSubscriptionId,
+                                              dodoEventId: eventId,
+                                              source: 'webhook',
+                                              details: { eventType, effectiveEventType, payloadStatus },
+                                  });
+                      }
+            }
+
+            // Handle past_due: grace period, the plan stays. Only for the
+            // subscription the user is on.
+            if (effectiveEventType === 'subscription.past_due' && userId && typeof userId === 'string') {
+                      const bound = await client.query(`SELECT settings->>'subscription_id' AS sub FROM users WHERE id = $1`, [userId]);
+                      const boundSub = bound.rows[0]?.sub;
+                      if (boundSub && (!incomingSubscriptionId || boundSub === incomingSubscriptionId)) {
+                                  await client.query(
+                                                `UPDATE users SET settings = settings || '{"subscription_status":"past_due"}'::jsonb WHERE id = $1`,
+                                                [userId]
+                                              );
+                                  logger.info('webhook.dodo.subscription_past_due', { userId, eventType });
+                                  await recordBillingEvent({
+                                              client,
+                                              userId,
+                                              eventType: 'subscription_past_due',
                                               subscriptionId: incomingSubscriptionId,
                                               dodoEventId: eventId,
                                               source: 'webhook',

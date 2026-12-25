@@ -1,5 +1,6 @@
 'use client';
 
+import { requestPlanChange, planChangeSummary, finishPlanChange } from '@/lib/plan-change-client';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { PLAN_LIMITS, BILLING_PORTAL_URL, PRICING_PLANS } from '@/lib/constants';
@@ -45,6 +46,8 @@ const HISTORY_EVENT_LABEL: Record<string, string> = {
   plan_renewed: 'Subscription renewed',
   subscription_on_hold: 'Subscription on hold',
   subscription_paused: 'Subscription paused',
+  subscription_past_due: 'Payment overdue',
+  payment_refunded: 'Payment refunded',
   superseded_sub_cancelled: 'Old subscription cancelled',
   payment_succeeded: 'Payment received',
 };
@@ -179,6 +182,7 @@ export default function BillingPage() {
   // on now. Empty until loaded, which keeps the annual toggle hidden.
   const [annualAvailable, setAnnualAvailable] = useState<Record<string, boolean>>({});
   const [currentBilling, setCurrentBilling] = useState<'monthly' | 'annual' | null>(null);
+  const [nextBillingAt, setNextBillingAt] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,6 +193,7 @@ export default function BillingPage() {
         const available: Record<string, boolean> = d.annual && typeof d.annual === 'object' ? d.annual : {};
         setAnnualAvailable(available);
         setCurrentBilling(d.currentBilling === 'annual' || d.currentBilling === 'monthly' ? d.currentBilling : null);
+        setNextBillingAt(typeof d.nextBillingAt === 'string' ? d.nextBillingAt : null);
         // /pricing CTAs carry ?plan=pro&billing=annual (directly, or via
         // signup's stash). Preselect the cycle when annual is actually
         // sellable for that plan, and jump to the grid.
@@ -219,7 +224,7 @@ export default function BillingPage() {
           : 'There is no active subscription to cancel. Contact support if you want to change this plan.');
         return;
       }
-      if (!confirm('Cancel your subscription? You will be moved to the Free plan right away and lose access to paid features immediately. There is no proration or refund for the remainder of the period.')) return;
+      if (!confirm('Cancel your subscription? Your plan stays active until the end of the period you have paid for. After that you move to the Free plan and are not charged again.')) return;
       setPlanSwitching(target);
       try {
         const res = await fetch('/api/payments/cancel', { method: 'POST', credentials: 'include' });
@@ -244,21 +249,15 @@ export default function BillingPage() {
 
     setPlanSwitching(target);
     try {
-      const res = await fetch('/api/payments/checkout', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: target, billing }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'Failed to start checkout');
-        setPlanSwitching('');
-        return;
+      let step = await requestPlanChange(target, billing);
+      if (step.kind === 'preview') {
+        if (!confirm(planChangeSummary(targetPlan, billing, step.amountDue, step.currency))) { setPlanSwitching(''); return; }
+        step = await requestPlanChange(target, billing, true);
       }
-      if (data.url) window.location.href = data.url;
-      else { alert('No checkout URL returned.'); setPlanSwitching(''); }
-    } catch {
+      if (step.kind === 'redirect') window.location.href = step.url;
+      else if (step.kind === 'changed') await finishPlanChange();
+    } catch (e) {
+      alert((e as Error).message || 'Failed to start checkout');
       setPlanSwitching('');
     }
   }
@@ -312,9 +311,10 @@ export default function BillingPage() {
   // of the subscription start, which for anyone who didn't subscribe on the 1st
   // is a different date. We don't currently store Dodo's next_billing_date, so
   // this label describes the credit cycle truthfully rather than asserting a
-  // charge date we can't compute. (Follow-up: persist next_billing_date from
-  // the subscription webhook and show the real anniversary here.)
+  // charge date we can't compute. The charge date is `nextBillingAt`, which
+  // comes from Dodo's next_billing_date.
   const renewLabel = fmtBillDate(creditStatus?.nextResetAt ?? null);
+  const nextPaymentLabel = nextBillingAt ? fmtBillDate(nextBillingAt) : null;
   const daysRemaining = periodInfo.daysRemainingInMonth;
   // "Active" = anything above free (trial, paid, owner). Cancel is only
   // offered when there is a real paid subscription behind it.
@@ -389,7 +389,7 @@ export default function BillingPage() {
                   : <><span className="mono">{currentPlanPricing?.price ?? monthlyPriceLabel}</span><i>/ month</i></>}
             </div>
             <div className="bh-renew">
-              {cycleSuffix} · credits renew <b>{renewLabel}</b>
+              {cycleSuffix} · credits renew <b>{renewLabel}</b>{nextPaymentLabel && <> · next payment <b>{nextPaymentLabel}</b></>}
             </div>
             <div className="bh-actions">
               <button className="btn-p" onClick={handleManagePlan}>Change plan</button>

@@ -1,7 +1,7 @@
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandLiteWithAccess } from '@/lib/helpers';
-import { getPlanLimits, getEffectivePlan } from '@/lib/constants';
+import { getPlanLimits, getEffectivePlan, hasFixesAccess } from '@/lib/constants';
 import { checkUserIpRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { logError } from '@/lib/api-error';
 import { siteOf } from '@/lib/source-type';
@@ -55,7 +55,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       pool.query('SELECT plan, trial_ends_at FROM users WHERE id = $1', [brand.userId || user.id]),
     ]);
     const plan = getEffectivePlan(planRow.rows[0]?.plan || 'free', planRow.rows[0]?.trial_ends_at);
-    const canAddFixes = access.role !== 'viewer' && !!getPlanLimits(plan).sentiment;
+    const canAddFixes = access.role !== 'viewer' && hasFixesAccess(plan);
     return Response.json(buildReport(brand, cites, days, listing, inFixes, canAddFixes));
   } catch (e) {
     logError('brands.sources_failed', e);

@@ -218,7 +218,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     if (safeBody.competitors && (safeBody.competitors as string[]).length > limits.competitors) {
-      return Response.json({ error: limits.competitors === 0 ? 'Competitor tracking is available on Pro plans and above.' : `Your plan allows up to ${limits.competitors} competitors.`, planLimit: true }, { status: 403 });
+      return Response.json({ error: limits.competitors === 0 ? 'Competitor tracking is available on Starter plans and above.' : `Your plan allows up to ${limits.competitors} competitors.`, planLimit: true }, { status: 403 });
     }
 
     // Validate schedule against plan limits

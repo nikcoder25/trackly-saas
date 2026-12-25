@@ -30,6 +30,7 @@ import { pool } from '@/lib/db';
 import { schemaOnce } from '@/lib/schema-once';
 import { reserveCredits, refundCredits } from '@/lib/credits';
 import { logger } from '@/lib/logger';
+import { MIN_FULL_SCANS_PER_DAY } from '@/lib/constants';
 import {
   queryAI,
   getDefaultModel,
@@ -704,5 +705,9 @@ export async function reserveAuditCredits(
   plan: string,
   totalExpected: number,
 ) {
-  return reserveCredits(userId, plan, totalExpected, 'manual');
+  // Same daily floor as a brand scan: an audit bigger than the plan's daily
+  // manual cap must still be runnable. Monthly credits bound the spend.
+  return reserveCredits(userId, plan, totalExpected, 'manual', undefined, {
+    minFullRunsPerDay: MIN_FULL_SCANS_PER_DAY,
+  });
 }

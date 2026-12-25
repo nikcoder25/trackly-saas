@@ -32,7 +32,7 @@ const PLAN_EXTRAS: Record<string, PlanExtras> = {
   starter:    { runsPerMonth: 15,    competitors: 3,    prioritySupport: false, sentiment: false, geoAudits: 20 },
   pro:        { runsPerMonth: 30,    competitors: 8,    prioritySupport: false, sentiment: true,  geoAudits: 75 },
   agency:     { runsPerMonth: 150,   competitors: 20,   prioritySupport: true,  sentiment: true,  geoAudits: 300 },
-  enterprise: { runsPerMonth: 30,    competitors: 100,  prioritySupport: true,  sentiment: true,  geoAudits: 5000 },
+  enterprise: { runsPerMonth: 500,    competitors: 100,  prioritySupport: true,  sentiment: true,  geoAudits: 5000 },
   owner:      { runsPerMonth: 99999, competitors: 9999, prioritySupport: true,  sentiment: true,  geoAudits: 99999 },
 };
 // Free plans do NOT auto-run: the cron scheduler's plan filter (see
@@ -76,6 +76,16 @@ export interface PlanLimits {
   scheduledRuns: boolean;
   minScheduleHours: number;
   geoAudits: number;
+}
+
+/**
+ * Recommendations and "Fixes to make" are on every plan except Free, as the
+ * upgrade messages say ("Starter plans and above"). They used to gate on the
+ * sentiment flag, which Starter does not have, so Starter was told to upgrade
+ * to the plan it was already on.
+ */
+export function hasFixesAccess(plan: string | null | undefined): boolean {
+  return !!plan && plan !== 'free' && plan in PLAN_LIMITS;
 }
 
 export function getPlanLimits(plan: string): PlanLimits {
