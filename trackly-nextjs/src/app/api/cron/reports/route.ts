@@ -54,9 +54,8 @@ export async function GET(request: Request) {
       [frequency],
     );
     usersTargeted = users.rows.length;
-    if (!usersTargeted) {
-      return Response.json({ frequency, usersTargeted: 0, emailsSent: 0, emailsFailed: 0, ms: Date.now() - started });
-    }
+    // No early return when this is empty: the per-client auto-generate
+    // schedules below are separate and must still run.
 
     for (const user of users.rows) {
       // Per-user counters so we only advance `lastSent` when this user's

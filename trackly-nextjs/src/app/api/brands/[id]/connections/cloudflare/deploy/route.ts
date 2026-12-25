@@ -9,7 +9,8 @@
  * probe the live marker → activate the brand's `edge` CMS connection.
  *
  * Body: { apiToken?: string } — optional when a stored token exists.
- * Requires write access (viewers cannot deploy).
+ * Requires write access (viewers cannot deploy). The stored token is the
+ * owner's alone: a team member must send their own, and it is not stored.
  */
 
 import { pool } from '@/lib/db';
@@ -36,6 +37,10 @@ export async function POST(
       return Response.json({ error: 'Viewers cannot manage connections.' }, { status: 403 });
     }
     const ownerId = access.brand.userId || user.id;
+    // The stored token reaches every site on the owner's Cloudflare account,
+    // so only the owner may use it or replace it. A team member can deploy
+    // with a token of their own, which is used once and not stored.
+    const isOwner = ownerId === user.id;
 
     const website = access.brand.website as string | undefined;
     if (!website) return Response.json({ error: 'Set the brand website first (Brand Setup).' }, { status: 400 });
@@ -44,6 +49,11 @@ export async function POST(
     let body: { apiToken?: unknown } = {};
     try { body = (await request.json()) as { apiToken?: unknown }; } catch { /* empty body is fine */ }
     let apiToken = typeof body.apiToken === 'string' ? body.apiToken.trim() : '';
+    if (!apiToken && !isOwner) {
+      return Response.json({
+        error: 'Only the account owner can deploy with the saved Cloudflare token. Paste a Cloudflare API token of your own, or ask the owner to deploy.',
+      }, { status: 403 });
+    }
     if (!apiToken) {
       const stored = await getLatestUserConnection(ownerId, 'cloudflare');
       apiToken = typeof stored?.creds?.apiToken === 'string' ? String(stored.creds.apiToken) : '';
@@ -59,7 +69,7 @@ export async function POST(
     }
     // Store (or refresh) so future sites deploy with no token entry — the
     // cron auto-connect picks up new brands from this account automatically.
-    await upsertConnection({ userId: ownerId, brandId: id, provider: 'cloudflare', creds: { apiToken } });
+    if (isOwner) await upsertConnection({ userId: ownerId, brandId: id, provider: 'cloudflare', creds: { apiToken } });
 
     const result = await provisionEdgeForBrand(apiToken, id, ownerId, website);
     if (!result.ok) {

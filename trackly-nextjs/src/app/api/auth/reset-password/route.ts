@@ -35,7 +35,14 @@ export async function POST(request: NextRequest) {
 
     const entry = result.rows[0];
     const hash = await bcrypt.hash(newPassword, AUTH.bcryptRounds);
-    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, entry.user_id]);
+    // Also clear the failed-login lockout: the user has just proved they own
+    // the mailbox, and the page tells them they can log in now.
+    await pool.query(
+      `UPDATE users SET password_hash = $1,
+              settings = COALESCE(settings, '{}'::jsonb) || '{"failed_login_attempts":0,"last_failed_login":null}'::jsonb
+        WHERE id = $2`,
+      [hash, entry.user_id],
+    );
     await revokeAllSessions(pool, entry.user_id);
     await pool.query('DELETE FROM password_reset_tokens WHERE token = $1', [tokenHash]);
 

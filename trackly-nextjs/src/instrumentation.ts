@@ -162,7 +162,13 @@ export async function register() {
     // operator opts in with CRON_SELF_TRIGGER=true.
     const cronSecret = process.env.CRON_SECRET;
     const appUrl = process.env.APP_URL;
-    if (cronSecret && appUrl && process.env.CRON_SELF_TRIGGER === 'true') {
+    // CRON_INPROCESS_SCHEDULER=true starts the full in-app timer instead
+    // (src/lib/inprocess-cron.ts): every scheduled job, on time, with a
+    // claim per slot shared by all servers. It includes the hourly /api/cron
+    // call, so the older single-job trigger below stays off when it is on.
+    const { startInProcessCron } = await import('./lib/inprocess-cron');
+    const fullScheduler = startInProcessCron();
+    if (!fullScheduler && cronSecret && appUrl && process.env.CRON_SELF_TRIGGER === 'true') {
       const INITIAL_DELAY_MS = 30_000; // 30 seconds
 
       // Default: 60 minutes (matches the `0 * * * *` GH Actions schedule).
