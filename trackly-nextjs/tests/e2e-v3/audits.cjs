@@ -147,10 +147,20 @@ async function common(page, tag, tab) {
     expect(!/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(text), 'numeric date in UI');
     expect(!/Fetch \+ score/i.test(text), 'dev wording');
   });
-  await check(`${tag} Audit health strip with three rings`, async () => {
-    for (const id of ['health-page', 'health-city', 'health-listings']) {
+  await check(`${tag} Audit health strip: Site audit first, then the three checks, one wording`, async () => {
+    for (const id of ['health-site', 'health-page', 'health-city', 'health-listings']) {
       expect(await page.locator(`[data-testid="${id}"] .av3-ring`).count() === 1, `${id} ring`);
     }
+    const order = await page.locator('.av3-health-grid > .av3-hl').evaluateAll(els => els.map(e => e.getAttribute('data-testid')));
+    expect(order.join(',') === 'health-site,health-page,health-city,health-listings', `order ${order}`);
+    const site = page.locator('[data-testid="health-site"]');
+    expect((await site.locator('a').getAttribute('href')) === '/dashboard/audits', 'Site audit link');
+    const brand = await page.locator('.av3-page').getAttribute('data-brand');
+    const st = await site.getAttribute('data-state');
+    const t = await site.innerText();
+    if (brand === A) expect(st === 'score' && /\d+ of 100/.test(t) && /\d+ pages?/.test(t) && /What to fix/.test(t), `A site line: ${st} ${t}`);
+    if (brand === B) expect(st === 'none' && /Not run yet/.test(t), `B site line: ${st} ${t}`);
+    expect(!/Not run for this client/.test(await page.locator('.av3-health').innerText()), 'second wording for not run');
   });
 }
 
@@ -363,6 +373,38 @@ async function main() {
 
   /* ── old URLs ── */
   console.log('\n== redirects');
+  /* ── Audit health: the Site audit line while running and after a failed try (stored states, fed to the card) ── */
+  for (const vp of [VIEWPORTS[0], VIEWPORTS[VIEWPORTS.length - 1]]) {
+    const w = vp.width;
+    const { ctx, page } = await open(browser, vp, null);
+    let state = 'running';
+    const rowOf = o => ({ id: 'sa_x', domain: 'coolbreezehvac.com', status: 'done', startedBy: 'auto', phase: 'done', reason: null, score: 80, pagesDone: 110, pagesTotal: 110, createdAt: '2026-12-24T05:00:00Z', startedAt: '2026-12-24T05:00:00Z', finishedAt: '2026-12-24T05:09:00Z', ...o });
+    await page.route(u => u.pathname === '/api/site-audits' && u.searchParams.get('lite') === '1', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(
+      state === 'running'
+        ? { brandId: B, siteId: null, active: rowOf({ status: 'running', score: null, finishedAt: null }), latest: null, lastFailed: null }
+        : { brandId: B, siteId: null, active: null, latest: rowOf({}), lastFailed: rowOf({ id: 'sa_y', status: 'failed', score: null, reason: 'The site did not answer in time.', finishedAt: '2026-12-25T05:00:00Z' }) }) }));
+    for (const tab of ['page', 'city', 'listings']) {
+      await check(`[${w}] ${tab}: Site audit line says running, then failed with the short reason`, async () => {
+        state = 'running';
+        await page.goto(`${BASE}/dashboard/audits/${tab}?brand=${B}`, { waitUntil: 'domcontentloaded' });
+        await ready(page, tab, B);
+        const site = page.locator('[data-testid="health-site"]');
+        expect((await site.getAttribute('data-state')) === 'running' && /Running now/.test(await site.innerText()), `running: ${await site.innerText()}`);
+        state = 'failed';
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await ready(page, tab, B);
+        const t = await site.innerText();
+        expect((await site.getAttribute('data-state')) === 'failed', 'failed state');
+        expect(/Failed on Dec 2[45]: The site did not answer in time\. The score is from Dec 2[34]\./.test(t) && /80 of 100/.test(t), `failed: ${t}`);
+        expect(!t.includes('\u2014'), 'em dash');
+        const m = await page.evaluate(measure);
+        expect(m.sw <= m.vw + 1 && !m.bad.length, `overflow ${m.bad.join(' | ')}`);
+        if (SHOTS && tab === 'page') await page.screenshot({ path: path.join(SHOTS, `audit-health-i-${w}.png`), fullPage: false });
+      });
+    }
+    await ctx.close();
+  }
+
   for (const [from, to] of [
     ['/dashboard/geo-audit', '/dashboard/audits/page'],
     ['/dashboard/geo-audits', '/dashboard/audits/city'],

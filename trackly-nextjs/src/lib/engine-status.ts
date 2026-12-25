@@ -13,7 +13,7 @@
  * tracked. It is never the "best" or "weakest" engine.
  */
 import { PLATFORM_COLORS, isGoogleAiEngine, capPlatformsForPlan, PLAN_LIMITS, getPlanPlatforms } from './constants';
-import { pickFailureMessage, isBreakerMessage } from './engine-failure';
+import { pickFailureMessage, isBreakerMessage, isOwnNote } from './engine-failure';
 
 export { pickFailureMessage };
 
@@ -31,8 +31,10 @@ export interface EngineFailure {
   kind: FailureKind;
   /** One plain sentence for the customer. */
   text: string;
-  /** The provider's own words, for admins. Empty when none was stored. */
+  /** The stored error text, for admins. Empty when none was stored. */
   detail: string;
+  /** `detail` is our own scanner's note (a stop, a skip, a time limit), not the provider's words. */
+  ours?: boolean;
   /** What the account owner can do about it, for admins. */
   fix?: string;
 }
@@ -90,6 +92,11 @@ export function canonicalEngine(raw: unknown): string | null {
  * some calls failed, so the sentence says how many instead of "every".
  */
 export function classifyFailure(engine: string, message: string, scope?: { failed: number; total: number }): EngineFailure {
+  const f = classify(engine, message, scope);
+  return isOwnNote(message) ? { ...f, ours: true } : f;
+}
+
+function classify(engine: string, message: string, scope?: { failed: number; total: number }): EngineFailure {
   const m = message.toLowerCase();
   const detail = message.slice(0, 400);
   const part = !!scope && scope.failed < scope.total;

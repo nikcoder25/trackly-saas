@@ -10,6 +10,7 @@
 // Nothing here starts an audit, a re-run or a delete without a confirm
 // dialog that states what it costs.
 
+import { siteHealthLine, NOT_RUN, type SiteHealthData } from './site-health';
 import UnlinkedChecks from './UnlinkedChecks';
 import { initials } from '@/lib/initials';
 import * as React from 'react';
@@ -96,6 +97,7 @@ const enc = encodeURIComponent;
 const usePageData = () => useClientList<PageData>(id => `/api/page-audits?brandId=${enc(id)}`);
 const useCityData = () => useClientList<CityData>(id => `/api/geo-audits?brandId=${enc(id)}`);
 const useNapData = () => useClientList<NapData>(id => `/api/nap-audits?brandId=${enc(id)}`);
+const useSiteHealth = () => useClientList<SiteHealthData>(id => `/api/site-audits?brandId=${enc(id)}&lite=1`);
 
 /** Re-load while something is still running (the worker finishes in the background). */
 function usePollWhile(active: boolean, reload: () => Promise<void>, ms = 5000) {
@@ -253,21 +255,24 @@ function latestNap(nap: NapData | null): NapAudit | null {
   return sortNap(nap?.audits ?? []).find(a => a.score != null) ?? null;
 }
 
-function HealthItem({ name, value, label, extra, href, testid }: { name: string; value: number | null; label: string; extra?: string; href?: string; testid: string }) {
+function HealthItem({ name, value, label, extra, href, testid, link = 'What to fix', state }: { name: string; value: number | null; label: string; extra?: string; href?: string; testid: string; link?: string; state?: string }) {
   return (
-    <div className="av3-hl" data-testid={testid}>
+    <div className="av3-hl" data-testid={testid} data-state={state}>
       <Ring value={value} label={name} />
       <div className="av3-hl-copy">
         <span className="av3-hl-name">{name}{extra && <span className="av3-hl-extra"> {extra}</span>}</span>
         <span className="av3-hl-sub">{label}</span>
-        {href && <Link className="av3-lk" href={href}>What to fix</Link>}
+        {href && <Link className="av3-lk" href={href}>{link}</Link>}
       </div>
     </div>
   );
 }
 
 function HealthStrip({ page, city, nap, legacy }: { page: Loaded<PageData>; city: Loaded<CityData>; nap: Loaded<NapData>; legacy: PageAuditItem[] }) {
-  if (page.loading || city.loading || nap.loading) return <Skeleton rows={1} />;
+  const site = useSiteHealth();
+  usePollWhile(!!site.data?.active, site.reload, 8000);
+  if (page.loading || city.loading || nap.loading || site.loading) return <Skeleton rows={1} />;
+  const sa = siteHealthLine(site.data, shortDate);
   const p = latestPage(page.data, legacy);
   const c = latestCity(city.data);
   const cityRunning = (city.data?.audits ?? []).some(a => a.status === 'queued' || a.status === 'running');
@@ -276,14 +281,16 @@ function HealthStrip({ page, city, nap, legacy }: { page: Loaded<PageData>; city
     <section className="v3-card av3-health v3-rise" aria-label="Audit health">
       <h2 className="av3-k">Audit health</h2>
       <div className="av3-health-grid">
+        {!site.error && <HealthItem testid="health-site" name="Site audit" value={sa.value} extra={sa.extra} label={sa.label} state={sa.state}
+          href="/dashboard/audits" link={sa.link} />}
         <HealthItem testid="health-page" name="Page check" value={p ? p.score : null}
-          label={p ? `${shortDate(p.createdAt)} · ${hostKey(p.url)}` : 'Not run for this client'}
+          label={p ? `${shortDate(p.createdAt)} · ${hostKey(p.url)}` : NOT_RUN}
           href={p ? pageCheckHref(p) : undefined} />
         <HealthItem testid="health-city" name="By city" value={c && c.mentionRate != null ? Math.round(c.mentionRate * 100) : null}
-          label={c && c.mentionRate != null ? `Named in ${Math.round(c.mentionRate * 100)}% of answers · ${shortDate(c.completedAt || c.createdAt)}` : cityRunning ? 'Running now' : 'Not run yet'}
+          label={c && c.mentionRate != null ? `Named in ${Math.round(c.mentionRate * 100)}% of answers · ${shortDate(c.completedAt || c.createdAt)}` : cityRunning ? 'Running now' : NOT_RUN}
           href={c ? `/dashboard/geo-audits/${enc(c.id)}` : undefined} />
         <HealthItem testid="health-listings" name="Listings" value={n ? n.score : null} extra={n ? `${n.score} of 100` : undefined}
-          label={n ? `Last checked ${shortDate(napWhen(n))}` : 'Not run yet'}
+          label={n ? `Last checked ${shortDate(napWhen(n))}` : NOT_RUN}
           href={n ? `/dashboard/nap-audits/${enc(n.id)}` : undefined} />
       </div>
     </section>

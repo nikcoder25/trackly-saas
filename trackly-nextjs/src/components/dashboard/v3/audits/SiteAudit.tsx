@@ -281,7 +281,7 @@ function RunningCard({ a, line }: { a: AuditRow; line?: string }) {
 
 /* ─────────────────────────── results ─────────────────────────── */
 
-function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: Data | null; onAddFix: ((c: Check) => void) | null; adding: string | null; inFixes: Set<string> }) {
+function Results({ a, data, onAddFix, adding, inFixes, runAbove }: { a: FullAudit; data: Data | null; onAddFix: ((c: Check) => void) | null; adding: string | null; inFixes: Set<string>; /** The Run site audit button is on this page, above the results. */ runAbove?: boolean }) {
   const s = a.summary!;
   const [open, setOpen] = React.useState<string | null>(null);
   const [allIssues, setAllIssues] = React.useState(false);
@@ -305,7 +305,7 @@ function Results({ a, data, onAddFix, adding, inFixes }: { a: FullAudit; data: D
   return (
     <div className="sa3-results" data-testid="audit-results" data-audit={a.id}>
       {data?.rules != null && (s.rules ?? 1) < data.rules && (
-        <p className="av3-msg" role="status" data-testid="audit-old-rules"><b>This audit used the earlier rules.</b> Its score and results are kept as they were. The next audit uses the current rules.{data.canRun ? ' To check the site again now, press Run site audit on the Site audit tab.' : ''}</p>
+        <p className="av3-msg" role="status" data-testid="audit-old-rules"><b>This audit used the earlier rules.</b> Its score and results are kept as they were. The next audit uses the current rules.{data.canRun ? (runAbove ? ' To check the site again now, press Run site audit above.' : ' To check the site again now, press Run site audit on the Site audit tab.') : ''}</p>
       )}
       {a.status === 'partial' && a.reason && (
         <p className="av3-msg" role="status" data-testid="audit-partial"><b>Part of the site was checked.</b> {a.reason} The score covers what was read.</p>
@@ -545,7 +545,7 @@ export function SiteAuditTab({ auditId }: { auditId?: string }) {
             {shown?.summary ? (
               <>
                 {data?.active && <p className="av3-cost" data-testid="showing-older">Below: the audit from {shortDate(when(shown))}, until the new one is done.</p>}
-                <Results a={shown} data={auditId ? (data ? { ...data, previousScore: null } : null) : data} onAddFix={canRun && isClient ? addFix : null} adding={adding} inFixes={inFixes} />
+                <Results a={shown} data={auditId ? (data ? { ...data, previousScore: null } : null) : data} onAddFix={canRun && isClient ? addFix : null} adding={adding} inFixes={inFixes} runAbove={!auditId && canRun && !!data?.target.hasWebsite} />
               </>
             ) : !data?.active && !auditId && data && !data.target.hasWebsite ? (
               <section className="v3-card av3-empty v3-rise" data-testid="audit-no-website">
