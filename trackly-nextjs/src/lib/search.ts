@@ -21,6 +21,7 @@
  * accessible set returns nothing instead of everything.
  */
 import { pool } from '@/lib/db';
+import { teamBrandSql } from '@/lib/team-scope';
 import { logError } from '@/lib/api-error';
 import {
   distinctMentionedRunsSql,
@@ -87,7 +88,7 @@ export async function resolveAccessibleBrandIds(userId: string): Promise<string[
      UNION
      SELECT b.id FROM brands b
        JOIN team_members tm ON b.user_id = tm.owner_id
-      WHERE tm.member_id = $1`,
+      WHERE tm.member_id = $1 AND ${teamBrandSql('tm', 'b.id')}`,
     [userId]
   );
   return res.rows.map((r: { id: string }) => r.id);

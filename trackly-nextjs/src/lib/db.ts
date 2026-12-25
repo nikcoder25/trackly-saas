@@ -115,6 +115,8 @@ function runMigrations(): Promise<void> {
           UNIQUE (owner_id, member_id)
         );
         CREATE INDEX IF NOT EXISTS team_members_member_id_idx ON team_members(member_id);
+        -- Brands this member can open. NULL = all of the owner's (lib/team-scope).
+        ALTER TABLE team_members ADD COLUMN IF NOT EXISTS brand_ids JSONB;
         CREATE TABLE IF NOT EXISTS audit_logs (
           id SERIAL PRIMARY KEY,
           user_id TEXT,

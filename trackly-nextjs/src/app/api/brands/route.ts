@@ -1,4 +1,5 @@
 import { pool, ensureColumns } from '@/lib/db';
+import { teamBrandSql } from '@/lib/team-scope';
 import { autoAuditBrand } from '@/lib/site-audit/auto';
 import { verifyRequestAuth, requireVerifiedAuth } from '@/lib/auth';
 import { clientBrandOf } from '@/lib/client-access/guard';
@@ -97,7 +98,7 @@ export async function GET(request: Request) {
          FROM brands b
          JOIN team_members tm ON b.user_id = tm.owner_id
          JOIN users u ON u.id = tm.owner_id
-         WHERE tm.member_id = $1`, 's.id, s.user_id, s.created_at, s.updated_at, s.team_role, s.owner_name, s.owner_email')} ORDER BY s.created_at`,
+         WHERE tm.member_id = $1 AND ${teamBrandSql('tm', 'b.id')}`, 's.id, s.user_id, s.created_at, s.updated_at, s.team_role, s.owner_name, s.owner_email')} ORDER BY s.created_at`,
         [user.id]
       ),
       // Query plan from database (not JWT) so upgrades are reflected immediately

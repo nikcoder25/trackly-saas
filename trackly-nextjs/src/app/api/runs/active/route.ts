@@ -1,4 +1,5 @@
 import { pool } from '@/lib/db';
+import { teamBrandSql } from '@/lib/team-scope';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { getStaleRunMinutes } from '@/lib/run-reconciler';
 
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
             b.user_id = $2
             OR EXISTS (
               SELECT 1 FROM team_members tm
-               WHERE tm.owner_id = b.user_id AND tm.member_id = $2
+               WHERE tm.owner_id = b.user_id AND tm.member_id = $2 AND ${teamBrandSql('tm', 'b.id')}
             )
           )
         ORDER BY ar.started_at DESC

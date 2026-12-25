@@ -96,6 +96,7 @@ export const V3_SECTIONS: V3Section[] = [
       { href: '/dashboard/settings/access', label: 'Client access', also: ['/dashboard/rank-tracking/clients'] },
       { href: '/dashboard/settings/profile', label: 'Profile and security' },
       { href: '/dashboard/settings/plan', label: 'Plan and usage', also: ['/dashboard/billing/ledger'] },
+      { href: '/dashboard/settings/team', label: 'Team access' },
       { href: '/dashboard/settings/apps', label: 'Connected apps' },
       { href: '/dashboard/admin', label: 'Owner area', adminOnly: true },
     ],
@@ -137,6 +138,7 @@ export const CLASSIC_SETTINGS_FALLBACK: Record<string, string> = {
   access: '/dashboard/rank-tracking/clients',
   profile: '/dashboard/account',
   plan: '/dashboard/billing',
+  team: '/dashboard/account',
   apps: '/dashboard/account',
 };
 
@@ -224,6 +226,7 @@ export const V3_PAGE_BLURBS: Record<string, string> = {
   '/dashboard/settings/access': 'Who can sign in to see this client.',
   '/dashboard/settings/profile': 'For your whole account, all clients.',
   '/dashboard/settings/plan': 'For your whole account, all clients.',
+  '/dashboard/settings/team': 'Share chosen clients with another Livesov account.',
   '/dashboard/settings/apps': 'Apps linked to your Livesov account.',
   '/dashboard/admin': 'Owner tools for users, runs and system health.',
 };

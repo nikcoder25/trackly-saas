@@ -14,6 +14,7 @@
  */
 
 import { pool } from '@/lib/db';
+import { teamBrandSql } from '@/lib/team-scope';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { clientBrandOf } from '@/lib/client-access/guard';
 import { logError, serverError } from '@/lib/api-error';
@@ -29,7 +30,7 @@ WITH b AS (
          CASE WHEN jsonb_typeof(b.data->'runs') = 'array' THEN b.data->'runs' ELSE '[]'::jsonb END AS runs,
          CASE WHEN b.user_id = $2 THEN 'owner' ELSE tm.role END AS role
     FROM brands b
-    LEFT JOIN team_members tm ON tm.owner_id = b.user_id AND tm.member_id = $2
+    LEFT JOIN team_members tm ON tm.owner_id = b.user_id AND tm.member_id = $2 AND ${teamBrandSql('tm', 'b.id')}
    WHERE b.id = $1 AND (b.user_id = $2 OR tm.member_id IS NOT NULL)
    LIMIT 1
 ), idx AS (
