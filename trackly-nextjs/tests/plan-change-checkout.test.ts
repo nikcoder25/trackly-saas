@@ -100,7 +100,8 @@ describe('checkout: plan change on the same subscription', () => {
     expect(calls[0].method).toBe('POST');
     expect(calls[0].body).toEqual({
       product_id: 'prod_pro', quantity: 1,
-      proration_billing_mode: 'prorated_immediately', on_payment_failure: 'prevent_change',
+      proration_billing_mode: 'prorated_immediately', effective_at: 'immediately',
+      on_payment_failure: 'prevent_change',
       metadata: { userId: 'user_A', plan: 'pro', billing: 'monthly' },
     });
     expect(calls.some(c => /\/checkouts$/.test(c.url))).toBe(false);
@@ -152,6 +153,21 @@ describe('checkout: plan change on the same subscription', () => {
     const res = await post({ plan: 'pro', confirm: true });
     expect(res.status).toBe(500);
     expect((await res.json()).error).toMatch(/Nothing was charged/);
+  });
+
+  it('a pending change also blocks the price preview with 409', async () => {
+    setUser('starter', starterSub);
+    mockDodo(c => (/\/preview$/.test(c.url) ? new Response('pending', { status: 409 }) : undefined));
+    const res = await post({ plan: 'pro' });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already in progress/);
+  });
+
+  it('a past_due subscription is sent to the portal', async () => {
+    setUser('starter', { ...starterSub, subscription_status: 'past_due' });
+    mockDodo();
+    expect((await post({ plan: 'pro' })).status).toBe(409);
+    expect(calls.length).toBe(0);
   });
 
   it('a pending change at the provider reads as in progress', async () => {

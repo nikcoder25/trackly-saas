@@ -21,6 +21,8 @@ import {
 // Subscription statuses where the card on file is not working. A plan
 // change would try to charge it, so the customer fixes the card first.
 const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed', 'past_due']);
+// Dodo answers 409 while an earlier plan change is still pending.
+const PENDING_CHANGE = 'A plan change is already in progress. Wait a minute and reload.';
 
 // Tells the billing UI which plans can be bought annually and which cycle
 // the user is on now, so the Monthly/Annual toggle only shows when usable.
@@ -95,6 +97,9 @@ export async function POST(request: Request) {
             userId: user.id, reason: preview.reason,
             status: preview.reason === 'provider_error' ? preview.status : undefined,
           });
+          if (preview.reason === 'provider_error' && preview.status === 409) {
+            return Response.json({ error: PENDING_CHANGE }, { status: 409 });
+          }
           return serverError({ message: 'Could not work out the price of this change. Please try again.' });
         }
         return Response.json({
@@ -119,7 +124,7 @@ export async function POST(request: Request) {
         const status = change.reason === 'provider_error' ? change.status : undefined;
         logger.error('payments.plan_change.failed', { userId: user.id, reason: change.reason, status });
         if (status === 409) {
-          return Response.json({ error: 'A plan change is already in progress. Wait a minute and reload.' }, { status: 409 });
+          return Response.json({ error: PENDING_CHANGE }, { status: 409 });
         }
         return serverError({
           message: 'Could not change your plan. Nothing was charged. Check your card in the customer portal or try again.',

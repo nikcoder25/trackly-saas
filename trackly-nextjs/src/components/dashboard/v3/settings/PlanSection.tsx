@@ -32,7 +32,7 @@ interface HistoryRow { date: string; event: string; amount: string }
 
 const EVENT_LABEL: Record<string, string> = {
   plan_upgraded: 'Plan upgraded', plan_downgraded: 'Plan downgraded', plan_cancelled: 'Subscription cancelled',
-  plan_renewed: 'Subscription renewed', subscription_on_hold: 'Subscription on hold', subscription_paused: 'Subscription paused',
+  plan_renewed: 'Subscription renewed', subscription_on_hold: 'Subscription on hold', subscription_paused: 'Subscription paused', subscription_past_due: 'Payment overdue',
   superseded_sub_cancelled: 'Old subscription cancelled', payment_succeeded: 'Payment received', payment_refunded: 'Payment refunded', payment_failed: 'Payment failed',
 };
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);

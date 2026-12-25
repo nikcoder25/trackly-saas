@@ -145,15 +145,15 @@ describe('refund.succeeded webhook', () => {
     expect((await res.json()).refund).toBe('plan_ended');
   });
 
-  it('part refund keeps the plan and does not call Dodo at all', async () => {
+  it('part refund keeps the plan and never cancels at Dodo', async () => {
     const db = fakeDb(proUser());
     safeConnectFn.mockResolvedValue(db);
-    mockDodo({});
+    mockDodo({ payment: { subscription_id: 'sub_X', metadata: { userId: 'user_A' } } });
 
     const res = await webhookPost(signedRefund(refund({ is_partial: true, amount: 1000 })));
     expect(res.status).toBe(200);
     expect((await res.json()).refund).toBe('partial');
-    expect(calls.length).toBe(0);
+    expect(calls.some(c => c.method === 'PATCH')).toBe(false);
     expect(db.recorded.some(r => /UPDATE users SET plan/.test(r.sql))).toBe(false);
     expect(db.recorded.some(r => /settings - 'subscription_id'/.test(r.sql))).toBe(false);
     const ev = db.recorded.find(r => /INSERT INTO billing_events/.test(r.sql));
@@ -199,6 +199,34 @@ describe('refund.succeeded webhook', () => {
     mockDodo({ payment: 503 });
     const res = await webhookPost(signedRefund(refund()));
     expect(res.status).toBe(500);
+    expect(db.recorded.length).toBe(0);
+  });
+
+  it('part refund with no customer in the payload finds the user through payment_id', async () => {
+    const db = fakeDb(proUser());
+    safeConnectFn.mockResolvedValue(db);
+    mockDodo({ payment: { subscription_id: 'sub_X', metadata: { userId: 'user_A' } } });
+    const res = await webhookPost(signedRefund({ refund_id: 'r', payment_id: 'pay_1', is_partial: true, status: 'succeeded', amount: 500, currency: 'USD' }));
+    expect((await res.json()).refund).toBe('partial');
+    expect(calls[0].url).toMatch(/\/payments\/pay_1$/);
+  });
+
+  it('part refund still answers 200 when the payment lookup fails', async () => {
+    const db = fakeDb(proUser());
+    safeConnectFn.mockResolvedValue(db);
+    mockDodo({ payment: 503 });
+    const res = await webhookPost(signedRefund(refund({ is_partial: true })));
+    expect(res.status).toBe(200);
+    expect((await res.json()).refund).toBe('partial');
+  });
+
+  it('a refund whose status is not succeeded changes nothing', async () => {
+    const db = fakeDb(proUser());
+    safeConnectFn.mockResolvedValue(db);
+    mockDodo({});
+    const res = await webhookPost(signedRefund(refund({ status: 'failed' })));
+    expect(res.status).toBe(200);
+    expect(calls.length).toBe(0);
     expect(db.recorded.length).toBe(0);
   });
 

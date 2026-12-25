@@ -46,6 +46,10 @@ function statusFor(eventType: string): string {
       return 'on_hold';
     case 'subscription_paused':
       return 'paused';
+    case 'subscription_past_due':
+      return 'past_due';
+    case 'payment_refunded':
+      return 'refunded';
     case 'superseded_sub_cancelled':
       return 'orphan_cancelled';
     case 'payment_succeeded':

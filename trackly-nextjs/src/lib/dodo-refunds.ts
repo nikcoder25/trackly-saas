@@ -45,7 +45,7 @@ export async function applyRefund(
   input: {
     eventId: string;
     eventData: Record<string, unknown>;
-    /** null only for a part refund, which needs no payment lookup. */
+    /** null only for a part refund whose payment lookup failed. */
     payment: RefundPayment | null;
     eventTimestamp: Date | null;
   },

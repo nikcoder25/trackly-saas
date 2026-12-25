@@ -136,6 +136,8 @@ function planChangeBody(productId: string) {
     product_id: productId,
     quantity: 1,
     proration_billing_mode: 'prorated_immediately' as const,
+    effective_at: 'immediately' as const,
+    // Dodo's default is the business setting, so always say it.
     on_payment_failure: 'prevent_change' as const,
   };
 }

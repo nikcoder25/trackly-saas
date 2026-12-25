@@ -159,7 +159,8 @@ export async function POST(request: Request) {
     // stripped the binding and dropped the user to free. We keep the current
     // plan and just record the status flag for those.
     const TERMINAL_STATUSES = new Set(['cancelled', 'canceled', 'expired']);
-    const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed']);
+    // past_due is a grace period: the customer keeps access.
+    const HELD_STATUSES = new Set(['on_hold', 'paused', 'failed', 'past_due']);
     let expectedPlan: string | null;
     if (TERMINAL_STATUSES.has(dodoStatus)) {
       expectedPlan = 'free';

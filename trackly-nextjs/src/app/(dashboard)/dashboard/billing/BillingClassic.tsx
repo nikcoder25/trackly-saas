@@ -46,6 +46,8 @@ const HISTORY_EVENT_LABEL: Record<string, string> = {
   plan_renewed: 'Subscription renewed',
   subscription_on_hold: 'Subscription on hold',
   subscription_paused: 'Subscription paused',
+  subscription_past_due: 'Payment overdue',
+  payment_refunded: 'Payment refunded',
   superseded_sub_cancelled: 'Old subscription cancelled',
   payment_succeeded: 'Payment received',
 };
