@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { BILLING_PORTAL_URL } from '@/lib/constants';
 import { planCard } from '@/lib/plan-card';
-import { getPlanSwitchDirection, hasActivePaidSubscription } from '@/lib/plan-rank';
+import { getPlanSwitchDirection, hasActivePaidSubscription, scheduledCancellation } from '@/lib/plan-rank';
 import { parsePlanIntent, takePlanIntent } from '@/lib/plan-intent';
 import ComparePlansGrid from '@/components/dashboard/billing/ComparePlansGrid';
 import { sendJson, Confirm, Dialog, ErrorCard, useNote, useScopedJson } from '../pa/common';
@@ -130,7 +130,7 @@ function ManagePlan({ plan, canCancel, onClose }: { plan: string; canCancel: boo
       </div>
       {cancelling && (
         <Confirm title="Cancel your subscription?" danger confirmLabel="Cancel subscription" busy={switching === 'free'} error={err}
-          body={<p>You move to the Free plan right away and lose paid features. There is no refund for the rest of the period.</p>}
+          body={<p>Your plan stays active until the end of the period you have paid for. After that you move to the Free plan and are not charged again. You can undo this any time before then.</p>}
           onClose={() => setCancelling(false)}
           onConfirm={async () => {
             setSwitching('free'); setErr(null);
@@ -171,7 +171,16 @@ export default function PlanSection() {
   }, [isOwner]);
 
   const card = planCard(plan, billing);
-  const canCancel = hasActivePaidSubscription(plan, user?.settings);
+  const ending = scheduledCancellation(plan, user?.settings);
+  // Already set to end: offer "Keep my plan" instead of a second cancel.
+  const canCancel = hasActivePaidSubscription(plan, user?.settings) && !ending;
+  const [keeping, setKeeping] = React.useState(false);
+  const [keepErr, setKeepErr] = React.useState<string | null>(null);
+  const keepPlan = async () => {
+    setKeeping(true); setKeepErr(null);
+    try { await sendJson('/api/payments/cancel', 'POST', { resume: true }); window.location.reload(); }
+    catch (e) { setKeepErr((e as Error).message); setKeeping(false); }
+  };
   const u = usage.data;
 
   return (
@@ -185,8 +194,17 @@ export default function PlanSection() {
             <span className="st-plan-name" data-testid="st-plan-name">{card.name}</span>
             {card.price && <span className="st-plan-price" data-testid="st-plan-price">{card.price}</span>}
             {card.note && <span className="st-help">{card.note}</span>}
+            {ending && (
+              <span className="st-help" role="status" data-testid="st-plan-ending">
+                {ending.endsAt ? `Cancelled. Active until ${fmtDay(ending.endsAt)}, then moves to the Free plan.` : 'Cancelled. Active until the end of this billing period, then moves to the Free plan.'}
+              </span>
+            )}
+            {keepErr && <span className="pa-err" role="alert">{keepErr}</span>}
           </div>
-          {card.canChange && <button type="button" className="v3-btn v3-btn-primary" onClick={() => setManage(true)}>Manage plan</button>}
+          <span className="st-row">
+            {ending && <button type="button" className="v3-btn v3-btn-secondary" disabled={keeping} onClick={keepPlan}>{keeping ? 'Saving...' : 'Keep my plan'}</button>}
+            {card.canChange && <button type="button" className="v3-btn v3-btn-primary" onClick={() => setManage(true)}>Manage plan</button>}
+          </span>
         </div>
         {card.features.length > 0 && <ul className="st-feats">{card.features.map(f => <li key={f}>{f}</li>)}</ul>}
       </section>

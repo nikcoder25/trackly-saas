@@ -186,7 +186,7 @@ beforeEach(() => {
 });
 
 describe('/api/payments/cancel - transactional Dodo PATCH + DB UPDATE', () => {
-  it('T1: happy path - Dodo 2xx and DB UPDATE both succeed inside one COMMIT', async () => {
+  it('T1: active subscription - cancel is scheduled for period end, plan is kept', async () => {
     const fake = makeFakeClient({
       user: {
         email: 'a@test.com',
@@ -198,7 +198,10 @@ describe('/api/payments/cancel - transactional Dodo PATCH + DB UPDATE', () => {
 
     const fetchMock = installFetchMock(async (url) => {
       if (/\/subscriptions\/sub_X$/.test(url)) {
-        return new Response(JSON.stringify({ id: 'sub_X', status: 'cancelled' }), { status: 200 });
+        return new Response(JSON.stringify({
+          id: 'sub_X', status: 'active', cancel_at_next_billing_date: true,
+          next_billing_date: '2027-03-01T00:00:00Z',
+        }), { status: 200 });
       }
       return new Response('{}', { status: 200 });
     });
@@ -207,41 +210,104 @@ describe('/api/payments/cancel - transactional Dodo PATCH + DB UPDATE', () => {
       const res = await cancelPost(buildRequest());
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.success).toBe(true);
+      expect(body).toMatchObject({ success: true, scheduled: true, plan: 'pro', endsAt: '2027-03-01T00:00:00Z' });
 
-      // Exactly one PATCH to Dodo with status:cancelled.
+      // Exactly one PATCH, and it schedules: it does not cancel now.
       const patchCalls = fetchMock.calls.filter(
         c => /\/subscriptions\/sub_X$/.test(c.url) && c.init?.method === 'PATCH',
       );
       expect(patchCalls.length).toBe(1);
       const sentBody = typeof patchCalls[0].init?.body === 'string' ? patchCalls[0].init.body : '';
-      expect(sentBody).toContain('"status":"cancelled"');
+      expect(JSON.parse(sentBody)).toEqual({ cancel_at_next_billing_date: true });
 
-      // BEGIN ... SELECT FOR UPDATE ... UPDATE ... COMMIT - exactly one of each,
-      // and a SELECT FOR UPDATE locked the row.
+      // The plan and the subscription binding are untouched.
       const stmtSeq = fake.recorded.map(r => r.sql.replace(/\s+/g, ' ').trim());
-      const beginIdx = stmtSeq.findIndex(s => /^BEGIN ISOLATION LEVEL SERIALIZABLE/.test(s));
-      const selectIdx = stmtSeq.findIndex(s => /SELECT email, plan, settings.*FOR UPDATE/.test(s));
-      const updateIdx = stmtSeq.findIndex(s => /UPDATE users SET plan = 'free'/.test(s));
-      const commitIdx = stmtSeq.findIndex(s => /^COMMIT/.test(s));
-
-      expect(beginIdx).toBeGreaterThanOrEqual(0);
-      expect(selectIdx).toBeGreaterThan(beginIdx);
-      expect(updateIdx).toBeGreaterThan(selectIdx);
-      expect(commitIdx).toBeGreaterThan(updateIdx);
-
-      // No ROLLBACK on the happy path.
+      expect(stmtSeq.find(s => /UPDATE users SET plan = 'free'/.test(s))).toBeUndefined();
+      const flag = fake.recorded.find(r => /UPDATE users SET settings = settings \|\| \$2::jsonb/.test(r.sql));
+      expect(flag, 'expected the scheduled flag to be stored').toBeTruthy();
+      expect(JSON.parse(String(flag!.params[1]))).toEqual({
+        cancel_scheduled_sub: 'sub_X', plan_ends_at: '2027-03-01T00:00:00Z',
+      });
+      expect(stmtSeq.find(s => /^COMMIT/.test(s))).toBeTruthy();
       expect(stmtSeq.find(s => /^ROLLBACK/.test(s))).toBeUndefined();
 
-      // Success audit row written.
-      const successAudit = auditLogFn.mock.calls.find(c => c[1] === 'subscription_cancelled');
-      expect(successAudit, 'expected subscription_cancelled audit row').toBeTruthy();
+      // No cancellation email yet: the plan has not ended.
+      expect(sendPlanCancellationEmailFn).not.toHaveBeenCalled();
+      expect(auditLogFn.mock.calls.find(c => c[1] === 'subscription_cancel_scheduled')).toBeTruthy();
+      expect(auditLogFn.mock.calls.find(c => c[1] === 'subscription_cancelled')).toBeFalsy();
+    } finally {
+      fetchMock.restore();
+    }
+  });
 
-      // No COMMIT-failure audit row.
-      const driftAudit = auditLogFn.mock.calls.find(
-        c => c[1] === 'cancel_db_commit_failed_after_dodo_success',
-      );
-      expect(driftAudit, 'happy path must not write drift audit row').toBeFalsy();
+  it('T1b: subscription not active (failed renewal) - cancelled at Dodo now and plan drops to free', async () => {
+    const fake = makeFakeClient({
+      user: { email: 'a@test.com', plan: 'pro', settings: { subscription_id: 'sub_X' } },
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () =>
+      new Response(JSON.stringify({ id: 'sub_X', status: 'on_hold' }), { status: 200 }));
+
+    try {
+      const res = await cancelPost(buildRequest());
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.scheduled).toBeUndefined();
+
+      const bodies = fetchMock.calls.filter(c => c.init?.method === 'PATCH')
+        .map(c => JSON.parse(String(c.init?.body)));
+      expect(bodies).toEqual([{ cancel_at_next_billing_date: true }, { status: 'cancelled' }]);
+
+      const stmtSeq = fake.recorded.map(r => r.sql.replace(/\s+/g, ' ').trim());
+      expect(stmtSeq.find(s => /UPDATE users SET plan = 'free'/.test(s))).toBeTruthy();
+      expect(auditLogFn.mock.calls.find(c => c[1] === 'subscription_cancelled')).toBeTruthy();
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T1c: undo - resume clears the schedule at Dodo and locally', async () => {
+    const fake = makeFakeClient({
+      user: {
+        email: 'a@test.com', plan: 'pro',
+        settings: { subscription_id: 'sub_X', cancel_scheduled_sub: 'sub_X', plan_ends_at: '2027-03-01T00:00:00Z' },
+      },
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () =>
+      new Response(JSON.stringify({ id: 'sub_X', status: 'active', cancel_at_next_billing_date: false }), { status: 200 }));
+
+    try {
+      const res = await cancelPost(new Request('http://t/api/payments/cancel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': '127.0.0.1' },
+        body: JSON.stringify({ resume: true }),
+      }));
+      expect(res.status).toBe(200);
+      expect((await res.json()).resumed).toBe(true);
+      const bodies = fetchMock.calls.filter(c => c.init?.method === 'PATCH')
+        .map(c => JSON.parse(String(c.init?.body)));
+      expect(bodies).toEqual([{ cancel_at_next_billing_date: false }]);
+      expect(fake.recorded.some(r => /settings - 'cancel_scheduled_sub' - 'plan_ends_at'/.test(r.sql))).toBe(true);
+    } finally {
+      fetchMock.restore();
+    }
+  });
+
+  it('T1d: undo with nothing scheduled is refused without calling Dodo', async () => {
+    const fake = makeFakeClient({
+      user: { email: 'a@test.com', plan: 'pro', settings: { subscription_id: 'sub_X' } },
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response('{}', { status: 200 }));
+    try {
+      const res = await cancelPost(new Request('http://t/api/payments/cancel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resume: true }),
+      }));
+      expect(res.status).toBe(400);
+      expect(fetchMock.calls.length).toBe(0);
     } finally {
       fetchMock.restore();
     }
@@ -455,7 +521,7 @@ describe('/api/payments/cancel - transactional Dodo PATCH + DB UPDATE', () => {
 
     const fetchMock = installFetchMock(async (url) => {
       if (/\/subscriptions\/sub_X$/.test(url)) {
-        return new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 });
+        return new Response('gone', { status: 410 });
       }
       return new Response('{}', { status: 200 });
     });

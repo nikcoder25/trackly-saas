@@ -219,7 +219,7 @@ export default function BillingPage() {
           : 'There is no active subscription to cancel. Contact support if you want to change this plan.');
         return;
       }
-      if (!confirm('Cancel your subscription? You will be moved to the Free plan right away and lose access to paid features immediately. There is no proration or refund for the remainder of the period.')) return;
+      if (!confirm('Cancel your subscription? Your plan stays active until the end of the period you have paid for. After that you move to the Free plan and are not charged again.')) return;
       setPlanSwitching(target);
       try {
         const res = await fetch('/api/payments/cancel', { method: 'POST', credentials: 'include' });

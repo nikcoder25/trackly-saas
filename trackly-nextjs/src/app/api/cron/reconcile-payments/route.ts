@@ -418,6 +418,29 @@ export async function GET(request: Request) {
             }
           }
 
+          // Keep the "cancels at period end" flag in step with Dodo, so a
+          // cancel or an undo made in the customer portal shows in the app.
+          if (dodoStatus === 'active' && user.plan !== 'free') {
+            const dodoScheduled = subscription.cancel_at_next_billing_date === true;
+            const localScheduled = user.settings?.cancel_scheduled_sub === subscriptionId;
+            if (dodoScheduled && !localScheduled) {
+              await client.query(
+                `UPDATE users SET settings = settings || $1::jsonb
+                  WHERE id = $2 AND settings->>'subscription_id' IS NOT DISTINCT FROM $3`,
+                [JSON.stringify({
+                  cancel_scheduled_sub: subscriptionId,
+                  plan_ends_at: typeof subscription.next_billing_date === 'string' ? subscription.next_billing_date : null,
+                }), user.id, subscriptionId]
+              );
+            } else if (!dodoScheduled && subscription.cancel_at_next_billing_date === false && localScheduled) {
+              await client.query(
+                `UPDATE users SET settings = settings - 'cancel_scheduled_sub' - 'plan_ends_at'
+                  WHERE id = $1 AND settings->>'cancel_scheduled_sub' IS NOT DISTINCT FROM $2`,
+                [user.id, subscriptionId]
+              );
+            }
+          }
+
           // Also check if subscription_status in settings matches Dodo status
           const currentStatus = user.settings?.subscription_status;
           if (isTerminal && user.plan === expectedPlan) {

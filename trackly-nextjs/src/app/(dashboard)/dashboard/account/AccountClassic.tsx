@@ -182,7 +182,7 @@ export default function AccountPage() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { toast(d.error || 'Failed to cancel subscription', 'error'); return; }
       refreshUser();
-      toast('Subscription cancelled');
+      toast(d.scheduled ? 'Subscription cancelled. Your plan stays active until the end of the paid period.' : 'Subscription cancelled');
     } catch { toast('Failed to cancel subscription', 'error'); }
   }
 

@@ -25,3 +25,19 @@ describe('summarizePlanRevenue', () => {
       .toEqual([{ plan: 'enterprise', count: 1, price_per_user: 0, estimated_mrr: 0 }]);
   });
 });
+
+import { scheduledCancellation } from '@/lib/plan-rank';
+
+describe('scheduledCancellation', () => {
+  const s = { subscription_id: 'sub_A', cancel_scheduled_sub: 'sub_A', plan_ends_at: '2027-03-01T00:00:00Z' };
+  it('reports the end date for the bound subscription', () => {
+    expect(scheduledCancellation('pro', s)).toEqual({ endsAt: '2027-03-01T00:00:00Z' });
+  });
+  it('ignores a flag left from an older subscription', () => {
+    expect(scheduledCancellation('pro', { ...s, subscription_id: 'sub_B' })).toBeNull();
+  });
+  it('is null on free, and when nothing is scheduled', () => {
+    expect(scheduledCancellation('free', s)).toBeNull();
+    expect(scheduledCancellation('pro', { subscription_id: 'sub_A' })).toBeNull();
+  });
+});

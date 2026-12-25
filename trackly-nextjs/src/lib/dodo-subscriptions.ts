@@ -46,3 +46,58 @@ export async function cancelDodoSubscription(subscriptionId: string): Promise<Do
   const text = await resp.text().catch(() => '');
   return { ok: false, reason: 'provider_error', status: resp.status, bodyPreview: text.slice(0, 200) };
 }
+
+export type DodoScheduleResult =
+  | {
+      ok: true;
+      status: number;
+      /** 404/409/410: the subscription is already gone at the provider. */
+      alreadyCancelled: boolean;
+      /** Provider status after the change ('active', 'on_hold', ...), when it sent one. */
+      subscriptionStatus: string | null;
+      /** End of the paid period (Dodo `next_billing_date`), when it sent one. */
+      endsAt: string | null;
+    }
+  | Exclude<DodoCancelResult, { ok: true }>;
+
+/**
+ * PATCH /subscriptions/{id} with `cancel_at_next_billing_date`. With `true`
+ * the subscription stays active until the end of the period already paid for
+ * and then ends without another charge; `false` undoes that. Never throws.
+ */
+export async function setDodoCancelAtPeriodEnd(
+  subscriptionId: string,
+  cancelAtPeriodEnd: boolean,
+): Promise<DodoScheduleResult> {
+  const apiKey = process.env.DODO_PAYMENTS_API_KEY;
+  if (!apiKey) return { ok: false, reason: 'not_configured' };
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${dodoBaseUrl()}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cancel_at_next_billing_date: cancelAtPeriodEnd }),
+    });
+  } catch (e) {
+    return { ok: false, reason: 'network_error', error: (e as Error).message };
+  }
+
+  if (resp.ok) {
+    const data = await resp.json().catch(() => null) as Record<string, unknown> | null;
+    const endsAt = typeof data?.next_billing_date === 'string' && !Number.isNaN(Date.parse(data.next_billing_date))
+      ? data.next_billing_date : null;
+    return {
+      ok: true,
+      status: resp.status,
+      alreadyCancelled: false,
+      subscriptionStatus: typeof data?.status === 'string' ? data.status : null,
+      endsAt,
+    };
+  }
+  if (ALREADY_CANCELLED_STATUSES.has(resp.status)) {
+    return { ok: true, status: resp.status, alreadyCancelled: true, subscriptionStatus: null, endsAt: null };
+  }
+  const text = await resp.text().catch(() => '');
+  return { ok: false, reason: 'provider_error', status: resp.status, bodyPreview: text.slice(0, 200) };
+}
