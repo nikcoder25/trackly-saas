@@ -143,3 +143,42 @@ describe('subscription.renewed', () => {
     expect(merged(db).some(m => m.next_billing_date === '2027-03-01T00:00:00Z')).toBe(true);
   });
 });
+
+describe('plan comes from product_id, never from stale metadata', () => {
+  // Seen in Dodo test mode: after Pro -> Agency on the same subscription,
+  // metadata.plan still says "pro" while product_id is the Agency product.
+  const agencyUser = () => bound({ dodo_product_id: 'prod_agency' });
+  const stale = (over: Record<string, unknown> = {}) => sub({
+    product_id: 'prod_agency', metadata: { userId: 'user_A', plan: 'pro', billing: 'monthly' }, ...over,
+  });
+
+  it('plan_changed with metadata pro and product agency moves the user to agency', async () => {
+    const db = fakeDb(bound());
+    safeConnectFn.mockResolvedValue(db);
+    const res = await webhookPost(signed('subscription.plan_changed', stale({ next_billing_date: '2027-01-25T10:00:00Z' })));
+    expect(res.status).toBe(200);
+    expect(planWrites(db).map(r => r.params[0])).toEqual(['agency']);
+    const m = merged(db);
+    expect(m.some(x => x.dodo_product_id === 'prod_agency' && x.next_billing_date === '2027-01-25T10:00:00Z')).toBe(true);
+  });
+
+  for (const type of ['subscription.renewed', 'subscription.updated', 'subscription.active', 'payment.succeeded']) {
+    it(`${type} with metadata pro and product agency keeps an agency user on agency`, async () => {
+      const db = fakeDb(agencyUser());
+      (db as unknown as { user?: unknown }).user = undefined;
+      db.query.mockImplementation(async (sql: string, params: unknown[] = []) => {
+        db.recorded.push({ sql: sql.replace(/\s+/g, ' ').trim(), params });
+        if (/INSERT INTO webhook_events/.test(sql)) return { rows: [{ event_id: params[0] }] };
+        if (/SELECT settings FROM users WHERE id = \$1/.test(sql)) return { rows: [{ settings: agencyUser() }] };
+        if (/FROM users/.test(sql) && /^\s*SELECT/i.test(sql)) return { rows: [{ id: 'user_A', email: 'a@test.com', plan: 'agency', settings: agencyUser() }] };
+        if (/INSERT INTO billing_events/.test(sql)) return { rows: [{ id: 'be' }] };
+        return { rows: [] };
+      });
+      safeConnectFn.mockResolvedValue(db);
+      const res = await webhookPost(signed(type, stale()));
+      expect(res.status).toBe(200);
+      expect(planWrites(db).some(r => r.params[0] !== 'agency')).toBe(false);
+      expect(merged(db).some(x => x.dodo_product_id === 'prod_pro')).toBe(false);
+    });
+  }
+});

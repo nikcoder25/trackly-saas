@@ -29,11 +29,14 @@ const PENDING_CHANGE = 'A plan change is already in progress. Wait a minute and 
 export async function GET(request: Request) {
   const authResult = await requireVerifiedAuth(request, pool);
   if (authResult instanceof Response) return authResult;
-  const result = await pool.query('SELECT settings FROM users WHERE id = $1', [authResult.id]);
+  const result = await pool.query('SELECT plan, settings FROM users WHERE id = $1', [authResult.id]);
   const settings = (result.rows[0]?.settings ?? {}) as Record<string, unknown>;
+  const nextBilling = settings.next_billing_date;
   return Response.json({
     annual: annualAvailability(),
     currentBilling: billingCycleForProduct(settings.dodo_product_id),
+    // Next charge date as Dodo reports it. Null until a sync has stored one.
+    nextBillingAt: hasActivePaidSubscription(result.rows[0]?.plan, settings) && typeof nextBilling === 'string' ? nextBilling : null,
   });
 }
 
@@ -130,6 +133,9 @@ export async function POST(request: Request) {
           message: 'Could not change your plan. Nothing was charged. Check your card in the customer portal or try again.',
         });
       }
+      // The cycle restarts at the change, so the stored renewal date is
+      // stale. Drop it; the webhook or refresh writes Dodo's new one.
+      await pool.query(`UPDATE users SET settings = settings - 'next_billing_date' WHERE id = $1`, [user.id]).catch(() => {});
       auditLog(user.id, 'plan_change_requested', 'user', user.id, {
         fromPlan: u.plan, toPlan: plan, billing, subscriptionId, paymentId: change.paymentId,
       }, getClientIp(request)).catch(() => {});

@@ -1,4 +1,5 @@
 import { pool, safeConnect, auditLog } from '@/lib/db';
+import { billingDatesPatch } from '@/lib/dodo-period';
 import { acquireCronLock } from '@/lib/cron-lock';
 import { logger } from '@/lib/logger';
 import {
@@ -211,6 +212,8 @@ export async function GET(request: Request) {
 
           const subscription = await response.json();
           const dodoStatus = subscription.status;
+          // The plan comes from product_id only. Subscription metadata keeps
+          // the plan name from the first checkout and is stale after a plan change.
           const dodoProductId = subscription.product_id;
           
           // Determine what plan the user should have based on Dodo data
@@ -421,18 +424,17 @@ export async function GET(request: Request) {
           // Keep the "cancels at period end" flag in step with Dodo, so a
           // cancel or an undo made in the customer portal shows in the app.
           if (dodoStatus === 'active' && user.plan !== 'free') {
-            const dodoScheduled = subscription.cancel_at_next_billing_date === true;
-            const localScheduled = user.settings?.cancel_scheduled_sub === subscriptionId;
-            if (dodoScheduled && !localScheduled) {
+            // Dates come from Dodo each run: a prorated plan change moves
+            // next_billing_date, so a stored date goes stale.
+            const dates = billingDatesPatch(subscription, subscriptionId, user.settings);
+            if (Object.keys(dates.merge).length) {
               await client.query(
                 `UPDATE users SET settings = settings || $1::jsonb
                   WHERE id = $2 AND settings->>'subscription_id' IS NOT DISTINCT FROM $3`,
-                [JSON.stringify({
-                  cancel_scheduled_sub: subscriptionId,
-                  plan_ends_at: typeof subscription.next_billing_date === 'string' ? subscription.next_billing_date : null,
-                }), user.id, subscriptionId]
+                [JSON.stringify(dates.merge), user.id, subscriptionId]
               );
-            } else if (!dodoScheduled && subscription.cancel_at_next_billing_date === false && localScheduled) {
+            }
+            if (dates.clearScheduledCancel) {
               await client.query(
                 `UPDATE users SET settings = settings - 'cancel_scheduled_sub' - 'plan_ends_at'
                   WHERE id = $1 AND settings->>'cancel_scheduled_sub' IS NOT DISTINCT FROM $2`,

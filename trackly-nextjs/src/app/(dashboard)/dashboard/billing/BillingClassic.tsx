@@ -182,6 +182,7 @@ export default function BillingPage() {
   // on now. Empty until loaded, which keeps the annual toggle hidden.
   const [annualAvailable, setAnnualAvailable] = useState<Record<string, boolean>>({});
   const [currentBilling, setCurrentBilling] = useState<'monthly' | 'annual' | null>(null);
+  const [nextBillingAt, setNextBillingAt] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,6 +193,7 @@ export default function BillingPage() {
         const available: Record<string, boolean> = d.annual && typeof d.annual === 'object' ? d.annual : {};
         setAnnualAvailable(available);
         setCurrentBilling(d.currentBilling === 'annual' || d.currentBilling === 'monthly' ? d.currentBilling : null);
+        setNextBillingAt(typeof d.nextBillingAt === 'string' ? d.nextBillingAt : null);
         // /pricing CTAs carry ?plan=pro&billing=annual (directly, or via
         // signup's stash). Preselect the cycle when annual is actually
         // sellable for that plan, and jump to the grid.
@@ -309,9 +311,10 @@ export default function BillingPage() {
   // of the subscription start, which for anyone who didn't subscribe on the 1st
   // is a different date. We don't currently store Dodo's next_billing_date, so
   // this label describes the credit cycle truthfully rather than asserting a
-  // charge date we can't compute. (Follow-up: persist next_billing_date from
-  // the subscription webhook and show the real anniversary here.)
+  // charge date we can't compute. The charge date is `nextBillingAt`, which
+  // comes from Dodo's next_billing_date.
   const renewLabel = fmtBillDate(creditStatus?.nextResetAt ?? null);
+  const nextPaymentLabel = nextBillingAt ? fmtBillDate(nextBillingAt) : null;
   const daysRemaining = periodInfo.daysRemainingInMonth;
   // "Active" = anything above free (trial, paid, owner). Cancel is only
   // offered when there is a real paid subscription behind it.
@@ -386,7 +389,7 @@ export default function BillingPage() {
                   : <><span className="mono">{currentPlanPricing?.price ?? monthlyPriceLabel}</span><i>/ month</i></>}
             </div>
             <div className="bh-renew">
-              {cycleSuffix} · credits renew <b>{renewLabel}</b>
+              {cycleSuffix} · credits renew <b>{renewLabel}</b>{nextPaymentLabel && <> · next payment <b>{nextPaymentLabel}</b></>}
             </div>
             <div className="bh-actions">
               <button className="btn-p" onClick={handleManagePlan}>Change plan</button>

@@ -602,4 +602,26 @@ describe('reconcile-payments cron - email parity with webhook', () => {
       fetchMock.restore();
     }
   });
+
+  it('T13: metadata says pro, product_id is agency: the user stays on agency and gets Dodo\'s new billing date', async () => {
+    const fake = makeFakeClient({
+      users: [{
+        id: 'user_A', email: 'a@test.com', plan: 'agency',
+        settings: { subscription_id: 'sub_X', dodo_product_id: 'prod_agency', subscription_status: 'active', next_billing_date: '2027-01-10T00:00:00Z' },
+      }],
+    });
+    safeConnectFn.mockResolvedValue(fake);
+    const fetchMock = installFetchMock(async () => new Response(JSON.stringify({
+      status: 'active', product_id: 'prod_agency', metadata: { userId: 'user_A', plan: 'pro' },
+      next_billing_date: '2027-01-25T10:00:00Z', cancel_at_next_billing_date: false,
+    }), { status: 200 }));
+    try {
+      await cronReconcileGet(authedRequest());
+      expect(fake.recorded.some(q => /UPDATE users SET plan/.test(q.sql))).toBe(false);
+      const dateWrite = fake.recorded.find(q => /settings \|\| \$1::jsonb/.test(q.sql) && /next_billing_date/.test(String(q.params[0])));
+      expect(JSON.parse(String(dateWrite?.params[0]))).toEqual({ next_billing_date: '2027-01-25T10:00:00Z' });
+    } finally {
+      fetchMock.restore();
+    }
+  });
 });

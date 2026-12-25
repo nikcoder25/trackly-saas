@@ -167,6 +167,8 @@ export default function PlanSection() {
   const [history, setHistory] = React.useState<HistoryRow[] | null>(null);
   const [billing, setBilling] = React.useState<'monthly' | 'annual' | null>(null);
   const [manage, setManage] = React.useState(false);
+  // Next charge date from the payment provider, not worked out here.
+  const [nextBillingAt, setNextBillingAt] = React.useState<string | null>(null);
   const [costs, setCosts] = React.useState<Array<[string, number]>>([]);
   const note = useNote();
   const plan = user?.plan || 'free';
@@ -176,7 +178,10 @@ export default function PlanSection() {
     fetch('/api/payments/history', { credentials: 'include' }).then(r => (r.ok ? r.json() : null))
       .then(d => setHistory(((d?.history || []) as Record<string, unknown>[]).map(historyRow))).catch(() => setHistory([]));
     fetch('/api/payments/checkout', { credentials: 'include' }).then(r => (r.ok ? r.json() : null))
-      .then(d => setBilling(d?.currentBilling === 'annual' || d?.currentBilling === 'monthly' ? d.currentBilling : null)).catch(() => {});
+      .then(d => {
+        setBilling(d?.currentBilling === 'annual' || d?.currentBilling === 'monthly' ? d.currentBilling : null);
+        setNextBillingAt(typeof d?.nextBillingAt === 'string' ? d.nextBillingAt : null);
+      }).catch(() => {});
     // /pricing links land here with ?plan=: open Manage plan straight away.
     if (parsePlanIntent(window.location.search)) setManage(true);
   }, []);
@@ -213,6 +218,9 @@ export default function PlanSection() {
             <span className="st-plan-name" data-testid="st-plan-name">{card.name}</span>
             {card.price && <span className="st-plan-price" data-testid="st-plan-price">{card.price}</span>}
             {card.note && <span className="st-help">{card.note}</span>}
+            {!ending && nextBillingAt && (
+              <span className="st-help" data-testid="st-next-payment">Next payment {fmtDay(nextBillingAt)}</span>
+            )}
             {ending && (
               <span className="st-help" role="status" data-testid="st-plan-ending">
                 {ending.endsAt ? `Cancelled. Active until ${fmtDay(ending.endsAt)}, then moves to the Free plan.` : 'Cancelled. Active until the end of this billing period, then moves to the Free plan.'}
@@ -231,7 +239,7 @@ export default function PlanSection() {
       <section className="st-card" aria-label="Usage this period">
         <div className="st-card-head">
           <h3>Usage this period</h3>
-          {u && <span className="st-help st-right" data-testid="st-days-left">{u.period.daysLeft} day{u.period.daysLeft === 1 ? '' : 's'} left in this period, renews {fmtDay(u.period.endsAt)}</span>}
+          {u && <span className="st-help st-right" data-testid="st-days-left">{u.period.daysLeft} day{u.period.daysLeft === 1 ? '' : 's'} left in this period, credits reset {fmtDay(u.period.endsAt)}</span>}
         </div>
         {usage.error ? <ErrorCard message={usage.error} onRetry={usage.reload} /> : !u ? <SkeletonCards label="Loading usage" n={1} /> : (
           <>
