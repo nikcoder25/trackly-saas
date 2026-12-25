@@ -149,3 +149,48 @@ describe('resolveLastRunTime - edge cases', () => {
     expect(out.lastRunTime).toBe(Date.parse(fallback));
   });
 });
+
+describe('resolveLastRunTime: a "Retry failed" is not a scan', () => {
+  const scan = Date.parse('2026-12-24T07:04:52Z');
+  const retry = Date.parse('2026-12-24T13:32:20Z');
+
+  it('times the next scan from the scan the retry fixed, not from the retry', () => {
+    const out = resolveLastRunTime(retry, [
+      { time: '2026-12-23T07:06:08Z' },
+      { time: '2026-12-24T07:04:52Z', retriedAt: '2026-12-24T13:32:18Z' },
+    ]);
+    expect(out).toEqual({ lastRunTime: scan, lastRunSource: 'retried_scan' });
+  });
+
+  it('a retry of an older scan still times from the newest scan', () => {
+    const out = resolveLastRunTime(retry, [
+      { time: '2026-12-23T07:06:08Z', retriedAt: '2026-12-24T13:32:18Z' },
+      { time: '2026-12-24T07:04:52Z' },
+    ]);
+    expect(out.lastRunTime).toBe(scan);
+  });
+
+  it('a full scan with no retry stamp keeps the active_runs time', () => {
+    const out = resolveLastRunTime(retry, [{ time: '2026-12-24T07:04:52Z' }, { time: '2026-12-24T13:32:20Z' }]);
+    expect(out).toEqual({ lastRunTime: retry, lastRunSource: 'active_runs' });
+  });
+
+  it('a full scan after an earlier retry wins', () => {
+    const later = Date.parse('2026-12-25T07:10:00Z');
+    const out = resolveLastRunTime(later, [
+      { time: '2026-12-24T07:04:52Z', retriedAt: '2026-12-24T13:32:18Z' },
+      { time: '2026-12-25T07:09:58Z' },
+    ]);
+    expect(out).toEqual({ lastRunTime: later, lastRunSource: 'active_runs' });
+  });
+
+  it('ignores reaper entries and bad stamps', () => {
+    const out = resolveLastRunTime(retry, [
+      { time: '2026-12-24T07:04:52Z', retriedAt: '2026-12-24T13:32:18Z' },
+      { time: '2026-12-24T13:40:00Z', watchdogReap: true },
+      { time: 'not a date' },
+    ]);
+    expect(out.lastRunTime).toBe(scan);
+    expect(resolveLastRunTime(retry, null).lastRunSource).toBe('active_runs');
+  });
+});
