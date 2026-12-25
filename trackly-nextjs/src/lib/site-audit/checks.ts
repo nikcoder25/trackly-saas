@@ -8,7 +8,7 @@
  * address to compare with): it never invents a result.
  */
 import { AI_CRAWLERS, LIMITS, SITE_AUDIT_PAGE_CAP } from './constants';
-import { classifyPage, type PageKind } from './classify';
+import { classifyPage, classifySite, type PageKind, type SiteKind } from './classify';
 import { parseRobotsFile, rulesFor, robotsAllow } from './robots';
 import { digitsOf, pageKey, type PageFacts } from './html';
 import type { CrawlState, ImageInfo } from './crawler';
@@ -57,7 +57,7 @@ export const CHECKS: Def[] = [
   { id: 'render_blocking', group: 'speed', weight: 1, label: 'Render-blocking scripts and styles', why: 'Files that load before the page shows keep visitors looking at a blank screen.', fix: 'Load scripts with "defer" or "async" and combine style files.', done: 'Deferred the scripts that held up page loading.' },
 
   { id: 'localbusiness_schema', group: 'schema', weight: 3, label: 'LocalBusiness schema with name, address, phone and hours', why: 'This code hands Google and AI the business facts in a form they trust.', fix: 'Add LocalBusiness schema to the home page with the name, address, phone and opening hours.', done: 'Added LocalBusiness schema with the business details.' },
-  { id: 'service_schema', group: 'schema', weight: 2, label: 'Service schema on service pages', why: 'Service schema tells search engines exactly what the business offers.', fix: 'Add Service schema to each service page.', done: 'Added Service schema to the service pages.' },
+  { id: 'service_schema', group: 'schema', weight: 2, label: 'Service schema on service and location pages', why: 'Service schema tells search engines exactly what the business offers.', fix: 'Add Service schema to each service and location page.', done: 'Added Service schema to the service and location pages.' },
   { id: 'faq_schema', group: 'schema', weight: 1, label: 'FAQ schema on question content', why: 'AI engines lift answers straight from marked-up questions.', fix: 'Add FAQPage schema to the pages that answer questions.', done: 'Added FAQ schema to the question content.' },
   { id: 'review_schema', group: 'schema', weight: 1, label: 'Review and rating markup', why: 'Rating markup shows that real customers vouch for the business.', fix: 'Add AggregateRating or Review schema where real customer reviews are shown.', done: 'Added review and rating markup.' },
   { id: 'schema_errors', group: 'schema', weight: 2, label: 'Schema errors', why: 'Schema with an error is ignored, as if it were not there.', fix: 'Fix the schema code on these pages and test it with Google\'s Rich Results Test.', done: 'Fixed the schema errors.' },
@@ -122,7 +122,7 @@ export const CWV_NOT_SET_UP = 'Not measured: the speed check is not set up. It n
 const NO_REASON = 'Not measured: this check could not be run in this audit.';
 
 export { notMeasuredReason } from './reason';
-export { classifyPage, type PageKind } from './classify';
+export { classifyPage, classifySite, type PageKind } from './classify';
 
 const MAX_PAGES_PER_CHECK = 500;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -133,15 +133,20 @@ const wordsOf = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9\s]/g, '
 const fmtBytes = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 const fileOf = (url: string) => { try { return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || url); } catch { return url; } };
 
-/** A service page (kept for callers that only have an address). The checks use classifyPage. */
+/** A service page (kept for callers that only have an address). The checks use classifySite. */
 export function isServicePage(url: string, home: string): boolean {
   return classifyPage({ url }, home) === 'service';
 }
 
 /** The class of every page read, by address. Stored with the audit and shown on the page row. */
 export function pageKinds(d: Pick<SiteData, 'pages' | 'state' | 'ctx'>): Map<string, PageKind> {
+  return new Map([...siteKinds(d)].map(([url, k]) => [url, k.kind]));
+}
+
+/** Class and place of every page, from the whole site (see classifySite). */
+function siteKinds(d: Pick<SiteData, 'pages' | 'state' | 'ctx'>): Map<string, SiteKind> {
   const cities = [d.ctx.city, ...d.ctx.areas].map(c => c.trim()).filter(Boolean);
-  return new Map(d.pages.map(p => [p.url, classifyPage(p, d.state.home, cities, d.ctx.city.trim())]));
+  return classifySite(d.pages, d.state.home, cities, d.ctx.city.trim());
 }
 
 const worst = (levels: CheckStatus[]): CheckStatus => (levels.includes('error') ? 'error' : levels.includes('warning') ? 'warning' : 'pass');
@@ -294,25 +299,37 @@ export function runChecks(d: SiteData): CheckResult[] {
     else set('duplicate', 'warning', `${plural(pages.length, 'page')} share the same text with another page.`, pages);
   }
   const cities = [...new Set([ctx.city, ...ctx.areas].map(c => c.trim()).filter(Boolean))];
-  const kindOf = (p: PageFacts) => classifyPage(p, home, cities, ctx.city.trim());
+  // The class comes from the whole site: a town page is known by the pages that link to it and by
+  // its siblings, so it does not need its town to be saved in Settings.
+  const kinds = siteKinds(d);
+  const kindOf = (p: PageFacts) => kinds.get(p.url)?.kind ?? 'other';
+  const placeOf = (p: PageFacts) => kinds.get(p.url)?.place || '';
   // Real service pages, and the pages for one city. Blog posts, legal pages and the rest are left out.
   const servicePages = indexable.filter(p => kindOf(p) === 'service');
   const locationPages = indexable.filter(p => kindOf(p) === 'location');
   const moneyPages = [...servicePages, ...locationPages];
   {
-    if (!cities.length) set('service_city', 'not_measured', 'Not measured: no city is saved for this business. Add the city in Settings.');
+    // The places the site's own location pages are for count as cities, beside the saved ones.
+    const known = [...new Set([...cities, ...locationPages.map(placeOf).filter(Boolean)].map(c => c.toLowerCase()))];
+    if (!known.length) set('service_city', 'not_measured', 'Not measured: no city is saved for this business and the site has no location pages. Add the city in Settings.');
     else if (!moneyPages.length) set('service_city', 'not_measured', 'Not measured: the audit found no service or location pages on this site.');
+    else if (!cities.length && !locationPages.length) set('service_city', 'not_measured', 'Not measured: no city is saved for this business. Add the city in Settings.');
     else {
-      const has = (s: string) => cities.some(c => s.toLowerCase().includes(c.toLowerCase()));
+      const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+      const has = (s: string) => known.some(c => flat(s).includes(flat(c)));
       const pages: AffectedPage[] = [];
-      for (const p of moneyPages) {
+      // With no saved city a service page cannot be judged (we do not know the city it should name).
+      // A location page can: it must name its own place.
+      const judged = cities.length ? moneyPages : locationPages;
+      for (const p of judged) {
         const inTitle = has(p.title);
         const inH1 = p.h1.some(has);
         if (!inTitle || !inH1) pages.push({ url: p.url, note: !inTitle && !inH1 ? 'No city in the title or the H1' : !inTitle ? 'No city in the title' : 'No city in the H1' });
       }
-      const what = `${plural(servicePages.length, 'service page')} and ${plural(locationPages.length, 'location page')}`;
-      if (!pages.length) set('service_city', 'pass', `All ${what} name a city in the title and the H1.`);
-      else set('service_city', pages.length > moneyPages.length / 2 ? 'error' : 'warning', `${pages.length} of ${moneyPages.length} pages (${what}) ${pages.length === 1 ? 'does' : 'do'} not name a city in the title and the H1. Blog posts are not counted.`, pages);
+      const what = cities.length ? `${plural(servicePages.length, 'service page')} and ${plural(locationPages.length, 'location page')}` : plural(locationPages.length, 'location page');
+      const left = !cities.length && servicePages.length ? ` The ${plural(servicePages.length, 'service page')} ${servicePages.length === 1 ? 'was' : 'were'} not judged: no city is saved for this business. Add the city in Settings.` : '';
+      if (!pages.length) set('service_city', 'pass', `All ${what} name a city in the title and the H1.${left}`);
+      else set('service_city', pages.length > judged.length / 2 ? 'error' : 'warning', `${pages.length} of ${judged.length} pages (${what}) ${pages.length === 1 ? 'does' : 'do'} not name a city in the title and the H1. Blog posts are not counted.${left}`, pages);
     }
   }
 
@@ -440,10 +457,12 @@ export function runChecks(d: SiteData): CheckResult[] {
   }
   {
     const offers = (p: PageFacts) => hasType(p, /^(Service|Offer|OfferCatalog)$/);
-    if (servicePages.length) {
-      const pages = servicePages.filter(p => !offers(p)).map(p => ({ url: p.url, note: 'No Service schema' }));
-      if (!pages.length) set('service_schema', 'pass', `All ${plural(servicePages.length, 'service page')} have Service schema.`);
-      else set('service_schema', 'warning', `${pages.length} of ${plural(servicePages.length, 'service page')} ${pages.length === 1 ? 'has' : 'have'} no Service schema.`, pages);
+    if (moneyPages.length) {
+      // A location page sells the service in one place, so it is judged like a service page.
+      const what = `${plural(servicePages.length, 'service page')} and ${plural(locationPages.length, 'location page')}`;
+      const pages = moneyPages.filter(p => !offers(p)).map(p => ({ url: p.url, note: 'No Service schema' }));
+      if (!pages.length) set('service_schema', 'pass', `All ${what} have Service schema.`);
+      else set('service_schema', 'warning', `${pages.length} of ${moneyPages.length} pages (${what}) ${pages.length === 1 ? 'has' : 'have'} no Service schema.`, pages);
     } else if (live.some(offers)) set('service_schema', 'pass', 'Service schema is on the site.');
     else set('service_schema', 'warning', 'No Service schema was found on the site.');
   }
@@ -483,20 +502,25 @@ export function runChecks(d: SiteData): CheckResult[] {
     }
   }
   {
-    if (!cities.length) set('city_pages', 'not_measured', 'Not measured: no city is saved for this business. Add the cities served in Settings.');
+    const places = [...new Set(locationPages.map(placeOf).filter(Boolean))];
+    const sample = places.slice(0, 3).join(', ') + (places.length > 3 ? ' and more' : '');
+    const found = `The site has ${plural(locationPages.length, 'location page')}${sample ? ` (${sample})` : ''}.`;
+    if (!cities.length && !locationPages.length) set('city_pages', 'not_measured', 'Not measured: no city is saved for this business and the site has no location pages. Add the cities served in Settings.');
+    else if (!cities.length) set('city_pages', 'pass', `${found} No city is saved for this business, so add the cities served in Settings to check that each one has a page.`);
     else {
       const covered = (city: string, i: number) => {
         const s = slug(city);
         const c = city.toLowerCase();
         return live.some(p => {
           const isHome = pageKey(p.url) === homeKey;
+          if (placeOf(p).toLowerCase() === c) return true;
           if (isHome) return i === 0 && ctx.city.trim() !== '' && (p.title.toLowerCase().includes(c) || p.h1.some(h => h.toLowerCase().includes(c)));
           return slug(pathOf(p.url)).includes(s) || p.title.toLowerCase().includes(c) || p.h1.some(h => h.toLowerCase().includes(c));
         });
       };
       const missing = cities.filter((c, i) => !covered(c, i));
-      if (!missing.length) set('city_pages', 'pass', `Every saved city has a page: ${cities.join(', ')}.`);
-      else set('city_pages', missing.length === cities.length ? 'error' : 'warning', `No page was found for: ${missing.join(', ')}.`);
+      if (!missing.length) set('city_pages', 'pass', `Every saved city has a page: ${cities.join(', ')}. ${found}`);
+      else set('city_pages', missing.length === cities.length ? 'error' : 'warning', `No page was found for: ${missing.join(', ')}. ${found}`);
     }
   }
   {
@@ -552,9 +576,10 @@ export function runChecks(d: SiteData): CheckResult[] {
     const key = [homePage, ...moneyPages].filter((p): p is PageFacts => !!p);
     const pages = key.filter(p => p.firstAnswerAt == null || p.firstAnswerAt > LIMITS.directAnswerChars)
       .map(p => ({ url: p.url, note: p.firstAnswerAt == null ? 'No paragraph of 20 words or more' : `The first real paragraph starts ${p.firstAnswerAt.toLocaleString('en-US')} characters after the main heading` }));
+    const what = [homePage ? 'the home page' : '', plural(servicePages.length, 'service page'), plural(locationPages.length, 'location page')].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
     if (!key.length) set('direct_answers', 'not_measured', 'Not measured: no key page could be read.');
-    else if (!pages.length) set('direct_answers', 'pass', `All ${plural(key.length, 'key page')} (home, service and location pages) have a clear paragraph soon after the main heading.`);
-    else set('direct_answers', pages.some(p => pageKey(p.url) === homeKey) ? 'error' : 'warning', `${pages.length} of ${plural(key.length, 'key page')} (home, service and location pages) ${pages.length === 1 ? 'has' : 'have'} no clear paragraph within ${LIMITS.directAnswerChars.toLocaleString('en-US')} characters of the main heading. The site menu is not counted.`, pages);
+    else if (!pages.length) set('direct_answers', 'pass', `All ${plural(key.length, 'key page')} (${what}) have a clear paragraph soon after the main heading.`);
+    else set('direct_answers', pages.some(p => pageKey(p.url) === homeKey) ? 'error' : 'warning', `${pages.length} of ${plural(key.length, 'key page')} (${what}) ${pages.length === 1 ? 'has' : 'have'} no clear paragraph within ${LIMITS.directAnswerChars.toLocaleString('en-US')} characters of the main heading. The site menu is not counted.`, pages);
   }
   {
     if (!homePage) set('plain_facts', 'not_measured', 'Not measured: the home page could not be read.');

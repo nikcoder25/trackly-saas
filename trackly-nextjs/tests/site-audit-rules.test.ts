@@ -58,7 +58,7 @@ describe('F2: direct answers measure the page, not the site menu', () => {
   });
   it('the check: all real-shape key pages pass; the late and the empty one are named with what was found', () => {
     const ok = data([factsOf('/', realHome()), factsOf('/furnace-repair/', realService()), factsOf('/hvac-contractor-laurel-mt/', realCity())]);
-    expect(get(ok, 'direct_answers')).toMatchObject({ status: 'pass', summary: 'All 3 key pages (home, service and location pages) have a clear paragraph soon after the main heading.' });
+    expect(get(ok, 'direct_answers')).toMatchObject({ status: 'pass', summary: 'All 3 key pages (the home page, 1 service page and 1 location page) have a clear paragraph soon after the main heading.' });
     const bad = data([factsOf('/', realHome()), factsOf('/furnace-repair/', realService()), factsOf('/ac-repair/', realLateAnswer()), factsOf('/mini-split-systems/', realNoAnswer())]);
     const c = get(bad, 'direct_answers');
     expect(c.status).toBe('warning');
