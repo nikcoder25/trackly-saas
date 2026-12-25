@@ -6,10 +6,11 @@ import { isRedirectCitationHost } from '@/lib/citation-hosts';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess, uid, decryptApiKeys, loadTenantFairnessSettings } from '@/lib/helpers';
 import { setTenantFairness } from '@/lib/fairness-scheduler';
-import { getPlanLimits, getEffectivePlan, capPlatformsForPlan, GOOGLE_AI_ENGINES, MIN_FULL_SCANS_PER_DAY } from '@/lib/constants';
+import { getPlanLimits, getEffectivePlan, capPlatformsForPlan, GOOGLE_AI_ENGINES, MIN_FULL_SCANS_PER_DAY, isGoogleAiEngine } from '@/lib/constants';
+import { breakerMessage } from '@/lib/engine-failure';
 import { countTrackedPromptsForOwner } from '@/lib/prompt-quota';
 import { reserveTrialPromptBudget, releaseTrialPromptBudget } from '@/lib/anti-abuse';
-import { queryAI, getDefaultModel, estimateCost, circuitBreakerCheck, resetApiKeyFailures, pickBestKey, withDeepRetry, withCacheAndRetry, isTransientError, acquirePlatformSlot, resolveChatGPTModel } from '@/lib/ai-platforms';
+import { queryAI, getDefaultModel, estimateCost, circuitBreakerCheck, apiKeyFailureReason, resetApiKeyFailures, pickBestKey, withDeepRetry, withCacheAndRetry, isTransientError, acquirePlatformSlot, resolveChatGPTModel } from '@/lib/ai-platforms';
 import { isSearchEnabled, getRunCacheMaxAgeSeconds } from '@/lib/response-cache';
 import { resolveSearchModelWithBudget } from '@/lib/search-budget';
 import { reconcileStaleRuns } from '@/lib/run-reconciler';
@@ -987,6 +988,9 @@ async function executeRunBackgroundInner(
       raw: result.text,
       tokensIn: result.tokensIn, tokensOut: result.tokensOut, cost,
       cacheHit: fromCache, status,
+      // Google showed no AI answer for this question: a real result, not
+      // a failure. Marked so the engine page can say so (engine-status).
+      noAnswer: isGoogleAiEngine(plat) && !result.text.trim() ? true : undefined,
     };
     allResults.push(entry);
     totalQ++;
@@ -1179,7 +1183,7 @@ async function executeRunBackgroundInner(
           // counter so a bad customer key doesn't pollute the global
           // breaker.
           if (keySource === 'server' && circuitBreakerCheck(rawKey)) {
-            throw new Error('Circuit breaker open for API key - too many auth failures');
+            throw new Error(breakerMessage(apiKeyFailureReason(rawKey)));
           }
           // Diagnostic breadcrumb: record the exact platform + query we
           // are about to call BEFORE awaiting queryAI. If the call hangs,

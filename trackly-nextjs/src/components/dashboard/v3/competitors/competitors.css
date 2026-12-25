@@ -208,6 +208,8 @@
 .v3 .cv3-rate-bar { width: 120px; }
 .v3 .cv3-table tr.cv3-amber > td, .v3 .cv3-table tr.cv3-amber > th { background: #FFFBF4; }
 .v3 .cv3-fail { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--v3-warn-text); }
+.v3 .cv3-last { display: inline-flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.v3 .cv3-notshown { flex-basis: 100%; font-size: 13px; white-space: normal; max-width: 46ch; }
 .v3 .cv3-health-foot { margin: 0; font-size: 13px; }
 
 @media (max-width: 1100px) {

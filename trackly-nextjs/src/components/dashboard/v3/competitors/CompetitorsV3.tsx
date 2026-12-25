@@ -12,11 +12,11 @@ import Link from 'next/link';
 import { useBrands } from '@/contexts/BrandContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/dashboard/Toast';
-import { applyEngineAccess, trackedEngines, engineStateLabel, type EngineSummary } from '@/lib/engine-status';
+import { applyEngineAccess, trackedEngines, engineStateLabel, notShownNote, type EngineSummary } from '@/lib/engine-status';
 import { pointsFor, shortDay, labelIndexes, engineChange, type TrendRange, type TrendPoint } from '@/lib/sov-trend';
 import { rivalLabel } from '../overview-model';
 import { V3Icon } from '../icons';
-import { WhyPopover } from '../OverviewV3';
+import { WhyPopover, whyItem } from '../OverviewV3';
 import { EngineIcon } from '../pa/EngineIcon';
 import './competitors.css';
 
@@ -682,21 +682,28 @@ export function EngineHealthTab() {
               <tbody>
                 {engines.map(e => {
                   const ok = e.state === 'ok';
+                  const partial = ok && !!e.partial && !!e.failure;
                   return (
-                    <tr key={e.name} className={ok ? '' : 'cv3-amber'} data-engine={e.name} data-state={e.state}>
+                    <tr key={e.name} className={ok && !partial ? '' : 'cv3-amber'} data-engine={e.name} data-state={partial ? 'partial' : e.state}>
                       <th scope="row"><span className="cv3-eng"><EngineIcon name={e.name} size={28} muted={!ok} />{e.name}</span></th>
                       <td>{ok ? (
                         <span className="cv3-rate"><span className="v3-num">{e.sov}%</span><span className="v3-bar cv3-rate-bar" aria-hidden="true"><i style={{ width: `${e.sov}%` }} /></span></span>
                       ) : <span className="v3-dim">No answers to score</span>}</td>
-                      <td>{ok
-                        ? <span className="cv3-chip good"><V3Icon name="check" size={14} />Working</span>
-                        : <span className="cv3-chip warn">{e.state === 'no-answers' ? 'Not answering' : engineStateLabel(e.state)}</span>}</td>
+                      <td>{!ok
+                        ? <span className="cv3-chip warn">{e.state === 'no-answers' ? 'Not answering' : engineStateLabel(e.state)}</span>
+                        : partial
+                          ? <span className="cv3-chip warn" data-testid="engine-partial">Partly answering</span>
+                          : <span className="cv3-chip good"><V3Icon name="check" size={14} />Working</span>}</td>
                       <td>{ok ? (
-                        <span>{e.answered} of {plural(e.total, 'call')} answered{e.failed > 0 ? `, ${e.failed} failed` : ''}</span>
+                        <span className={partial ? 'cv3-fail' : 'cv3-last'}>
+                          <span>{e.answered} of {plural(e.total, 'call')} answered{e.failed > 0 ? `, ${e.failed} failed` : ''}</span>
+                          {partial && <WhyPopover items={[whyItem(e)]} showDetail={showDetail} />}
+                          {notShownNote(e) && <span className="v3-dim cv3-notshown" data-testid="engine-not-shown">{notShownNote(e)}. That is a real result, not a failed call.</span>}
+                        </span>
                       ) : (
                         <span className="cv3-fail">
                           <span>{e.state === 'no-answers' ? `${e.failed} of ${plural(e.total, 'call')} failed` : e.failure?.text}</span>
-                          {e.state === 'no-answers' && <WhyPopover items={[{ engine: e.name, text: e.failure?.text || '', detail: e.failure?.detail }]} showDetail={showDetail} />}
+                          {e.state === 'no-answers' && <WhyPopover items={[whyItem(e)]} showDetail={showDetail} />}
                         </span>
                       )}</td>
                     </tr>

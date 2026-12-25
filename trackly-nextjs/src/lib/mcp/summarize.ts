@@ -242,7 +242,7 @@ export function mentionList(brand: AnyObj, opts: { engine?: string; question?: s
     lastScanAt: iso(runTime(last)),
     total: rows.length,
     answers: rows.slice(0, limit).map(r => {
-      const answer = String(r.answer || r.response || '');
+      const answer = String(r.answer || r.response || r.raw || r.snippet || r.context || '');
       const sources = (Array.isArray(r.sources) ? r.sources : Array.isArray(r.citations) ? r.citations : []).slice(0, 5).map(String);
       return {
         engine: engineName(r.platform) || String(r.platform || ''),

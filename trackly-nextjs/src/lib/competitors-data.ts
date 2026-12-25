@@ -14,7 +14,7 @@ import { pool } from './db';
 import { getPlanLimits, getEffectivePlan } from './constants';
 import type { ArchivedScan } from './sov-trend';
 
-export type LiteResult = { platform?: string; error?: unknown; errorMessage?: unknown; mentioned?: boolean };
+export type LiteResult = { platform?: string; error?: unknown; errorMessage?: unknown; mentioned?: boolean; noAnswer?: boolean };
 export type LiteRun = Record<string, unknown> & { id?: string; time?: string; allResults?: LiteResult[] };
 
 /**
@@ -28,7 +28,14 @@ export async function loadLiteRuns(brandId: string): Promise<LiteRun[]> {
             CASE WHEN jsonb_typeof(r.run->'allResults') = 'array' THEN (
               SELECT COALESCE(jsonb_agg(jsonb_build_object(
                        'platform', x->'platform', 'error', x->'error',
-                       'errorMessage', x->'errorMessage', 'mentioned', x->'mentioned') ORDER BY i), '[]'::jsonb)
+                       'errorMessage', x->'errorMessage', 'mentioned', x->'mentioned',
+                       -- Google showed no AI answer: flagged by the scan, or (scans stored
+                       -- before the flag) a Google AI answer that came back with no text.
+                       'noAnswer', (COALESCE(x->>'noAnswer', '') = 'true'
+                         OR (lower(COALESCE(x->>'platform', '')) LIKE 'google ai%'
+                             AND COALESCE(x->>'error', 'false') IN ('false', 'null', '')
+                             AND x ? 'snippet' AND btrim(COALESCE(x->>'snippet', '')) = ''
+                             AND btrim(COALESCE(x->>'context', '')) = ''))) ORDER BY i), '[]'::jsonb)
                 FROM jsonb_array_elements(r.run->'allResults') WITH ORDINALITY AS e(x, i)
             ) END AS results
        FROM brands b,
