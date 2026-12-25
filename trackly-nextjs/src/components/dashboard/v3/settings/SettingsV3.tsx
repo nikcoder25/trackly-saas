@@ -5,7 +5,7 @@
  *   This client   (follows the top-left client switcher, the only switcher)
  *     Client details, Prompts, Alerts
  *   Your account  (account-wide, all clients)
- *     Profile and security, Plan and usage, Connected apps
+ *     Profile and security, Plan and usage, Team access, Connected apps
  *
  * Owners and admins also get an "Owner area" link to the admin page, which
  * is not a Settings section. The nav stays in view while a section scrolls.
@@ -25,9 +25,10 @@ import AlertsSection from './AlertsSection';
 import ProfileSection from './ProfileSection';
 import PlanSection from './PlanSection';
 import AppsSection from './AppsSection';
+import TeamSection from './TeamSection';
 import ClientAccessSection from './ClientAccessSection';
 
-export type SettingsSectionId = 'client' | 'prompts' | 'alerts' | 'access' | 'profile' | 'plan' | 'apps';
+export type SettingsSectionId = 'client' | 'prompts' | 'alerts' | 'access' | 'profile' | 'plan' | 'team' | 'apps';
 
 export const CLIENT_SECTIONS: Array<{ id: SettingsSectionId; label: string }> = [
   { id: 'client', label: 'Client details' },
@@ -38,6 +39,7 @@ export const CLIENT_SECTIONS: Array<{ id: SettingsSectionId; label: string }> = 
 export const ACCOUNT_SECTIONS: Array<{ id: SettingsSectionId; label: string }> = [
   { id: 'profile', label: 'Profile and security' },
   { id: 'plan', label: 'Plan and usage' },
+  { id: 'team', label: 'Team access' },
   { id: 'apps', label: 'Connected apps' },
 ];
 
@@ -92,6 +94,7 @@ export default function SettingsV3({ section }: { section: SettingsSectionId }) 
           {section === 'access' && <ClientAccessSection />}
           {section === 'profile' && <ProfileSection />}
           {section === 'plan' && <PlanSection />}
+          {section === 'team' && <TeamSection />}
           {section === 'apps' && <AppsSection />}
         </div>
       </div>

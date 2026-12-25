@@ -26,10 +26,10 @@ describe('v3 dashboard nav', () => {
       '/dashboard/audits', '/dashboard/audits/city', '/dashboard/audits/listings', '/dashboard/audits/page',
       '/dashboard/competitors/engines', '/dashboard/competitors/trend',
       '/dashboard/settings/access', '/dashboard/settings/alerts', '/dashboard/settings/apps', '/dashboard/settings/client',
-      '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts',
+      '/dashboard/settings/plan', '/dashboard/settings/profile', '/dashboard/settings/prompts', '/dashboard/settings/team',
     ]);
     expect(new Set(V3_ALL_HREFS).size).toBe(V3_ALL_HREFS.length);
-    expect(V3_ALL_HREFS.length).toBe(28);
+    expect(V3_ALL_HREFS.length).toBe(29);
   });
 
   it('shows Prompts & answers as 4 tabs in order', () => {
@@ -85,7 +85,7 @@ describe('v3 dashboard nav', () => {
     const settings = V3_SECTIONS.find(s => s.id === 'settings')!;
     expect(settings.tabs.map(t => t.href)).toEqual([
       '/dashboard/settings/client', '/dashboard/settings/prompts', '/dashboard/settings/alerts', '/dashboard/settings/access',
-      '/dashboard/settings/profile', '/dashboard/settings/plan', '/dashboard/settings/apps', '/dashboard/admin',
+      '/dashboard/settings/profile', '/dashboard/settings/plan', '/dashboard/settings/team', '/dashboard/settings/apps', '/dashboard/admin',
     ]);
     expect(settings.tabs.find(t => t.href === '/dashboard/admin')).toMatchObject({ label: 'Owner area', adminOnly: true });
   });
@@ -104,7 +104,7 @@ describe('v3 dashboard nav', () => {
   it('opens the classic page for a Settings section in classic', () => {
     expect(CLASSIC_SETTINGS_FALLBACK).toEqual({
       client: '/dashboard/setup', prompts: '/dashboard/setup', alerts: '/dashboard/alerts',
-      profile: '/dashboard/account', plan: '/dashboard/billing', apps: '/dashboard/account',
+      profile: '/dashboard/account', plan: '/dashboard/billing', team: '/dashboard/account', apps: '/dashboard/account',
       access: '/dashboard/rank-tracking/clients',
     });
   });

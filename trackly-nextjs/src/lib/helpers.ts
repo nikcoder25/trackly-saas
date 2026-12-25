@@ -4,6 +4,7 @@
 import { requestClientBrand } from './client-access/request';
 import crypto from 'crypto';
 import { pool } from './db';
+import { teamBrandSql } from '@/lib/team-scope';
 import { getPlanLimits, getEffectivePlan } from './constants';
 
 export function uid(): string {
@@ -219,7 +220,7 @@ export async function getBrandWithAccess(brandId: string, userId: string) {
   const teamResult = await pool.query(
     `SELECT b.*, tm.role AS team_role FROM brands b
      JOIN team_members tm ON b.user_id = tm.owner_id
-     WHERE b.id = $1 AND tm.member_id = $2`,
+     WHERE b.id = $1 AND tm.member_id = $2 AND ${teamBrandSql('tm', 'b.id')}`,
     [brandId, userId]
   );
   if (teamResult.rows.length) {
@@ -243,7 +244,7 @@ export async function getBrandLiteWithAccess(brandId: string, userId: string) {
             (b.data - 'runs' - 'mentions' - 'sovHistory') AS data,
             CASE WHEN b.user_id = $2 THEN NULL ELSE tm.role END AS team_role
        FROM brands b
-       LEFT JOIN team_members tm ON tm.owner_id = b.user_id AND tm.member_id = $2
+       LEFT JOIN team_members tm ON tm.owner_id = b.user_id AND tm.member_id = $2 AND ${teamBrandSql('tm', 'b.id')}
       WHERE b.id = $1 AND (b.user_id = $2 OR tm.member_id IS NOT NULL)
       LIMIT 1`,
     [brandId, userId]
