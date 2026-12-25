@@ -56,8 +56,20 @@ export interface PageFacts {
   phones: string[];
   mapEmbed: boolean;
   gbpLink: boolean;
-  /** Where the first real paragraph starts in the visible text; null when there is none. */
+  /**
+   * How much of the page's own text comes before its first real paragraph
+   * (20 words or more), counted from the main heading, so the site menu is
+   * left out. null when the page has no such paragraph.
+   */
   firstAnswerAt: number | null;
+  /** WordPress says what this is in the body class: a blog post or a page. '' when it does not say. */
+  wpKind?: 'post' | 'page' | '';
+  /** The page carries a publish date (article:published_time). */
+  published?: boolean;
+  /** The page loads with 200 but says "page not found". */
+  soft404?: boolean;
+  /** Class given when the audit ended (lib/site-audit/classify). */
+  kind?: string;
   /** Page check score (lib/page-check), the same number the Page check tab gives. */
   score: number | null;
 }
@@ -218,6 +230,55 @@ export function scanSchema(html: string): SchemaScan {
 
 const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 16);
 
+const INLINE = /<\/?(a|span|strong|b|em|i|u|mark|small|sup|sub|abbr|cite|time|font|label)\b[^>]*>/gi;
+
+/**
+ * How far into the page's own text the first real paragraph starts.
+ *
+ * "Own text" starts at the main heading (H1). The site header and its menu
+ * come before it and are not part of what the page says, so they are left
+ * out: on a real page builder site the menu alone is 1,500 to 2,000
+ * characters. With no H1 the count starts at <main>, or after the header.
+ * A paragraph is any block of 20 words or more, in a <p> or in the plain
+ * <div> a page builder writes. Menus, forms and buttons are skipped.
+ * `body` must already have scripts, styles and comments removed.
+ */
+export function firstAnswerPosition(body: string): number | null {
+  let start = body.search(/<h1\b/i);
+  if (start < 0) start = body.search(/<main\b/i);
+  if (start < 0) { const h = body.search(/<\/header>/i); start = h >= 0 ? h + 9 : 0; }
+  const own = body.slice(start)
+    .replace(/<(nav|form|select|button|footer|svg|iframe)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<img\b[^>]*>/gi, ' ')
+    .replace(INLINE, '');
+  let at = 0;
+  for (const raw of own.split(/<[^>]+>/)) {
+    const t = decodeHtmlEntities(raw).replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    if (t.split(' ').length >= 20) return at;
+    at += t.length + 1;
+  }
+  return null;
+}
+
+/** A page that loads with 200 but whose title or heading says it does not exist. */
+export function looksNotFound(title: string, h1: string[]): boolean {
+  const re = /\b(page not found|404 not found|error 404|404 error|nothing (was )?found|page (does not|doesn't|can't be|cannot be) (exist|found))\b|^404\b/i;
+  return re.test(title) || h1.some(h => re.test(h));
+}
+
+/**
+ * A "checking your browser" page from a firewall, sent in place of the real
+ * page. It is short and has one of a few well-known titles.
+ */
+export function looksLikeChallenge(html: string): boolean {
+  if (html.length > 60_000) return false;
+  const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim();
+  if (/^(just a moment|one moment,? please|attention required|access denied|please wait|checking your browser|verifying (you are|that you are) human|security check|robot check|are you a robot|bot verification)/i.test(title)) return true;
+  return /request is being verified|verify(ing)? (that )?you are (a )?human|enable javascript and cookies to continue|cf-browser-verification|challenge-platform/i.test(html) && html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length < 120;
+}
+
 /** Read one loaded HTML page. `url` is its final address; `siteHostName` the audited site's host without www. */
 export function extractPage(html: string, url: string, siteHostName: string): Omit<PageFacts, 'status' | 'depth' | 'inSitemap' | 'ms' | 'bytes' | 'score' | 'error'> {
   const noComments = html.replace(/<!--[\s\S]*?-->/g, '');
@@ -264,7 +325,9 @@ export function extractPage(html: string, url: string, siteHostName: string): Om
   let imgsNoAlt = 0;
   for (const i of imgTags) {
     if (!('alt' in i)) imgsNoAlt++;
-    const src = i.src || i['data-src'] || i['data-lazy-src'] || '';
+    // Lazy-load plugins keep the real address in a data attribute and put a tiny placeholder in src.
+    const lazy = i['data-src'] || i['data-lazy-src'] || i['data-lzl-src'] || i['data-original'] || i['data-nitro-lazy-src'] || '';
+    const src = (i.src && !/^data:/i.test(i.src) ? i.src : '') || lazy || i.src || '';
     noteMixed(src);
     const abs = src && !/^data:/i.test(src) ? normalizeUrl(src, url) : null;
     if (abs && !imgSrcs.includes(abs) && imgSrcs.length < 40) imgSrcs.push(abs);
@@ -291,20 +354,14 @@ export function extractPage(html: string, url: string, siteHostName: string): Om
   const lower = decoded.toLowerCase();
   const words = decoded ? decoded.split(/\s+/).length : 0;
 
-  // The first real paragraph: 20 words or more. Its place in the visible text
-  // says whether a reader (or an AI engine) gets an answer near the top.
-  let firstAnswerAt: number | null = null;
   const bodyStart = noCode.search(/<body\b/i);
   const body = bodyStart >= 0 ? noCode.slice(bodyStart) : noCode;
-  const pRe = /<p\b[^>]*>([\s\S]*?)<\/p>/gi;
-  let pm: RegExpExecArray | null;
-  while ((pm = pRe.exec(body))) {
-    const t = textOf(pm[1]);
-    if (t.split(/\s+/).length >= 20) {
-      firstAnswerAt = textOf(body.slice(0, pm.index)).length;
-      break;
-    }
-  }
+  const firstAnswerAt = firstAnswerPosition(body);
+
+  const bodyClass = ` ${(tagAttrs(noCode, 'body')[0]?.class || '').toLowerCase()} `;
+  const wpKind: 'post' | 'page' | '' = /\s(single-post|postid-\d+)\s/.test(bodyClass) ? 'post' : /\s(page-id-\d+|page)\s/.test(bodyClass) && /\swp-|\spage-template/.test(bodyClass) ? 'page' : '';
+  const published = !!metaBy('article:published_time');
+  const soft404 = looksNotFound(titles[0] || '', h1);
 
   const canonical = canonicalRaw ? normalizeUrl(canonicalRaw, url) : null;
   return {
@@ -337,5 +394,8 @@ export function extractPage(html: string, url: string, siteHostName: string): Om
     mapEmbed,
     gbpLink,
     firstAnswerAt,
+    wpKind,
+    published,
+    soft404,
   };
 }

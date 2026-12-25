@@ -228,7 +228,10 @@ describe('site audit checks', () => {
     });
     it('service plus city: a service page with no city in its title and H1', () => {
       const c = get(withPage('/services/furnace-repair-billings', svc({ title: 'Furnace Repair by Certified Technicians | Platinum', h1: 'Furnace Repair' })), 'service_city');
-      expect(c).toMatchObject({ status: 'error', pages: [{ note: 'No city in the title or the H1' }] });
+      // 1 of the 2 pages judged (the service page and the Laurel location page): a warning. More than half is an error.
+      expect(c).toMatchObject({ status: 'warning', pages: [{ note: 'No city in the title or the H1' }] });
+      expect(c.summary).toBe('1 of 2 pages (1 service page and 1 location page) does not name a city in the title and the H1. Blog posts are not counted.');
+      expect(get(runChecks(data({ pages: facts({ ...good(), '/services/furnace-repair-billings': svc({ title: 'Furnace Repair by Certified Technicians | Platinum', h1: 'Furnace Repair' }), '/laurel': page({ title: 'Heating and Cooling Near You | Platinum HVAC', h1: 'Heating and Cooling', canonical: `${O}/laurel`, links: NAV, seed: 'laurel' }) }) })), 'service_city').status).toBe('error');
       expect(get(withPage('/services/furnace-repair-billings', svc({ h1: 'Furnace Repair' })), 'service_city').pages[0].note).toBe('No city in the H1');
       expect(get(runChecks(data({ ctx: { name: 'X', city: '', areas: [], nap: null } })), 'service_city').status).toBe('not_measured');
       expect(isServicePage(`${O}/services/furnace-repair-billings`, `${O}/`)).toBe(true);
@@ -284,10 +287,14 @@ describe('site audit checks', () => {
       expect(c).toMatchObject({ status: 'warning', pages: [{ url: `${O}/about`, note: '1 heavy image in an old format, for example hero.jpg (234 KB)' }] });
       expect(get(runChecks(data({ images: null })), 'image_weight').status).toBe('not_measured');
     });
-    it('render-blocking files: more than 2 blocking scripts or 4 style files', () => {
-      const head = '<script src="/a.js"></script><script src="/b.js"></script><script src="/c.js"></script><script src="/d.js" defer></script>';
+    it('render-blocking files: more than 5 blocking scripts or 60 style files', () => {
+      const three = '<script src="/a.js"></script><script src="/b.js"></script><script src="/c.js"></script><script src="/d.js" defer></script>';
+      // What real page builder sites load (3 blocking scripts, about 50 style files) is not a warning: a rule every site fails says nothing.
+      const usual = get(withPage('/contact', page({ title: 'Contact Platinum HVAC in Billings Montana', description: 'Call or visit us in Billings.', h1: 'Contact Platinum HVAC', canonical: `${O}/contact`, links: NAV, seed: 'contact', head: three + '<link rel="stylesheet" href="/s.css">'.repeat(51) })), 'render_blocking');
+      expect(usual).toMatchObject({ status: 'pass', summary: 'No page loads a pile of files before it shows. The heaviest page loads 3 blocking scripts and 51 style files.' });
+      const head = three + '<script src="/e.js"></script><script src="/f.js"></script><script src="/g.js"></script>';
       const c = get(withPage('/contact', page({ title: 'Contact Platinum HVAC in Billings Montana', description: 'Call or visit us in Billings.', h1: 'Contact Platinum HVAC', canonical: `${O}/contact`, links: NAV, seed: 'contact', head })), 'render_blocking');
-      expect(c).toMatchObject({ status: 'warning', pages: [{ url: `${O}/contact`, note: '3 blocking scripts, 0 style files' }] });
+      expect(c).toMatchObject({ status: 'warning', pages: [{ url: `${O}/contact`, note: '6 blocking scripts, 0 style files' }] });
     });
   });
 
@@ -366,8 +373,14 @@ describe('site audit checks', () => {
       expect(get(runChecks(data({ state: state({ llms: null }) })), 'llms_txt').status).toBe('not_measured');
     });
     it('direct answers near the top of the home and service pages', () => {
-      const c = get(withPage('/services/furnace-repair-billings', svc({ lead: null, words: 12, body: `<div>${'menu item '.repeat(200)}</div><p>${'We repair furnaces in Billings every day of the week for families. '.repeat(3)}</p>` })), 'direct_answers');
-      expect(c).toMatchObject({ status: 'warning', pages: [{ url: `${O}/services/furnace-repair-billings`, note: 'The first real paragraph comes late on the page' }] });
+      // After the heading: a long strip of short items, and only then the paragraph.
+      const strip = Array.from({ length: 120 }, (_, i) => `<div><span>Badge ${i} for trust</span></div>`).join('');
+      const c = get(withPage('/services/furnace-repair-billings', svc({ lead: null, words: 12, body: `${strip}<p>${'We repair furnaces in Billings every day of the week for families. '.repeat(3)}</p>` })), 'direct_answers');
+      expect(c.status).toBe('warning');
+      expect(c.pages).toHaveLength(1);
+      expect(c.pages[0].url).toBe(`${O}/services/furnace-repair-billings`);
+      expect(c.pages[0].note).toMatch(/^The first real paragraph starts [\d,]+ characters after the main heading$/);
+      expect(c.summary).toBe('1 of 3 key pages (home, service and location pages) has no clear paragraph within 1,200 characters of the main heading. The site menu is not counted.');
     });
     it('business facts as text: the name and a phone number on the home page', () => {
       const html = good()['/'].replace('<a href="tel:+14065550134">(406) 555-0134</a> Platinum HVAC LLC,', '<a href="tel:+14065550134"><img src="/phone.png" alt="Call"></a>');

@@ -41,7 +41,32 @@ export const SITE_AUDIT_MAX_IMAGES = 150;
 export const SITE_AUDIT_MAX_SITEMAPS = 10;
 export const SITE_AUDIT_MAX_SITEMAP_URLS = 5_000;
 
-export const SITE_AUDIT_UA = 'Mozilla/5.0 (compatible; LivesovBot/1.0; +https://livesov.com)';
+/**
+ * The name the checker gives every site. Plain and honest: who it is and where
+ * to read about it. Some firewalls drop the connection for an unknown bot
+ * that starts with "Mozilla/5.0 (compatible; ...", because that is how fake
+ * browsers look, so the plain name comes first.
+ */
+export const SITE_AUDIT_UA = 'LivesovBot/1.0 (+https://livesov.com)';
+/**
+ * The same name in the long form search engine bots use. Tried once, and only
+ * when a site did not answer the plain name at all (no HTTP answer). Never
+ * after a refusal such as 403: a site that says no is not asked again.
+ */
+export const SITE_AUDIT_UA_LONG = 'Mozilla/5.0 (compatible; LivesovBot/1.0; +https://livesov.com)';
+
+/**
+ * A first audit that fails is tried again by itself, with a growing wait:
+ * after 10 minutes, then 1 hour, then 6 hours. After that the site waits for
+ * the monthly re-check. One entry per retry.
+ */
+export const SITE_AUDIT_RETRY_WAITS_MIN = [10, 60, 360] as const;
+
+/**
+ * Version of the rules the checks use. Stored with each audit. An audit keeps
+ * the results it was given; a rule change only shows in the next audit.
+ */
+export const SITE_AUDIT_RULES = 2;
 /** The name this crawler answers to in robots.txt. */
 export const SITE_AUDIT_ROBOTS_NAME = 'LivesovBot';
 
@@ -54,8 +79,8 @@ export const LIMITS = {
   titleMax: 60,
   thinWords: 200,
   depthMax: 3,
-  blockingScripts: 2,
-  stylesheets: 4,
+  blockingScripts: 5,
+  stylesheets: 60,
   heavyImageBytes: 100 * 1024,
   oversizedImageBytes: 300 * 1024,
   hugeImageBytes: 1024 * 1024,

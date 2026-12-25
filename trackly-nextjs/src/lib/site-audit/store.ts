@@ -16,12 +16,13 @@ import type { PageCheckReport } from '@/lib/page-check';
 import type { CrawlState } from './crawler';
 import type { PageFacts } from './html';
 import type { AuditContext, CheckResult } from './checks';
+import { isPageKind, looksLegal, type PageKind } from './classify';
 import type { AuditSummary } from './score';
 import { SITE_AUDIT_HARD_LIMIT_MINUTES, SITE_AUDIT_MAX_ATTEMPTS, SITE_AUDIT_STALE_SECONDS } from './constants';
 
 export type SiteAuditStatus = 'queued' | 'running' | 'done' | 'partial' | 'failed';
 /** Who started it: a person (manual) or one of the automatic triggers. */
-export type StartedBy = 'manual' | 'auto_new' | 'auto_changed' | 'auto_first' | 'auto_monthly';
+export type StartedBy = 'manual' | 'auto_new' | 'auto_changed' | 'auto_first' | 'auto_monthly' | 'auto_retry';
 
 export const ensureSiteAuditSchema: () => Promise<void> = schemaOnce(async () => {
   await pool.query(`
@@ -71,6 +72,9 @@ export const ensureSiteAuditSchema: () => Promise<void> = schemaOnce(async () =>
       UNIQUE (audit_id, url)
     )
   `);
+  // Added later. A new empty column: no stored row is rewritten.
+  await pool.query(`ALTER TABLE site_audits ADD COLUMN IF NOT EXISTS cause TEXT`);
+  await pool.query(`ALTER TABLE site_audit_pages ADD COLUMN IF NOT EXISTS kind TEXT`);
 });
 
 /** The website an audit is for: a client's site, or one of the owner's own websites. */
@@ -92,6 +96,8 @@ export interface SiteAuditRow {
   startedBy: StartedBy;
   phase: string;
   reason: string | null;
+  /** The raw cause of a failure (for example "network:ECONNRESET" or "http:403"). null on audits from before it was kept. */
+  cause: string | null;
   score: number | null;
   pagesDone: number;
   pagesTotal: number;
@@ -105,6 +111,8 @@ export interface StoredSummary extends AuditSummary {
   checks: CheckResult[];
   /** Check ids, the costliest first. */
   fixFirst: string[];
+  /** Version of the rules that produced these results. Missing on audits from before it was kept (version 1). */
+  rules?: number;
   pagesRead: number;
   pageCap: number;
   sitemapPages: number;
@@ -112,18 +120,18 @@ export interface StoredSummary extends AuditSummary {
 
 interface DbRow {
   id: string; user_id: string; brand_id: string | null; site_id: string | null; domain: string; status: SiteAuditStatus;
-  started_by: StartedBy; phase: string; reason: string | null; score: number | null; pages_done: number; pages_total: number;
+  started_by: StartedBy; phase: string; reason: string | null; cause: string | null; score: number | null; pages_done: number; pages_total: number;
   attempts: number; created_at: Date | string; started_at: Date | string | null; finished_at: Date | string | null;
   summary?: StoredSummary | null; state?: CrawlState | null;
 }
 
 const iso = (v: Date | string | null) => (v == null ? null : typeof v === 'string' ? v : v.toISOString());
-const COLS = 'id, user_id, brand_id, site_id, domain, status, started_by, phase, reason, score, pages_done, pages_total, attempts, created_at, started_at, finished_at';
+const COLS = 'id, user_id, brand_id, site_id, domain, status, started_by, phase, reason, cause, score, pages_done, pages_total, attempts, created_at, started_at, finished_at';
 
 function toRow(r: DbRow): SiteAuditRow {
   return {
     id: r.id, userId: r.user_id, brandId: r.brand_id, siteId: r.site_id, domain: r.domain, status: r.status, startedBy: r.started_by,
-    phase: r.phase, reason: r.reason, score: r.score == null ? null : Number(r.score), pagesDone: Number(r.pages_done), pagesTotal: Number(r.pages_total),
+    phase: r.phase, reason: r.reason, cause: r.cause ?? null, score: r.score == null ? null : Number(r.score), pagesDone: Number(r.pages_done), pagesTotal: Number(r.pages_total),
     attempts: Number(r.attempts), createdAt: iso(r.created_at)!, startedAt: iso(r.started_at), finishedAt: iso(r.finished_at),
   };
 }
@@ -175,14 +183,28 @@ export async function getAudit(t: Pick<AuditTarget, 'userId' | 'brandId' | 'site
   return r.rows[0] ? { ...toRow(r.rows[0]), summary: r.rows[0].summary ?? null } : null;
 }
 
-export interface PageListItem { id: string; url: string; status: number; score: number | null; title: string | null; errors: number; warnings: number }
+export interface PageListItem { id: string; url: string; status: number; score: number | null; title: string | null; errors: number; warnings: number; /** Page class; null on audits from before pages had one. */ kind: PageKind | null }
 
 /** The pages of one audit, worst first: lowest score, then most errors. Pages that did not load come last. */
 export async function auditPages(auditId: string): Promise<PageListItem[]> {
-  const r = await pool.query(
-    `SELECT id, url, status, score, title, errors, warnings FROM site_audit_pages WHERE audit_id = $1
-      ORDER BY (score IS NULL), score ASC, errors DESC, warnings DESC, url ASC`, [auditId]);
-  return r.rows.map(x => ({ id: String(x.id), url: x.url, status: Number(x.status), score: x.score == null ? null : Number(x.score), title: x.title, errors: Number(x.errors), warnings: Number(x.warnings) }));
+  await ensureSiteAuditSchema();
+  const r = await pool.query(`SELECT id, url, status, score, title, errors, warnings, kind FROM site_audit_pages WHERE audit_id = $1`, [auditId]);
+  const rows: PageListItem[] = r.rows.map(x => ({ id: String(x.id), url: x.url, status: Number(x.status), score: x.score == null ? null : Number(x.score), title: x.title, errors: Number(x.errors), warnings: Number(x.warnings), kind: isPageKind(x.kind) ? x.kind : null }));
+  return rows.sort(worstFirst);
+}
+
+/**
+ * Worst pages first: most errors, then most warnings, then the lowest page
+ * score. Legal pages (privacy, terms) go last whatever their numbers, because
+ * nobody fixes a ranking problem there first.
+ */
+export function worstFirst(a: Pick<PageListItem, 'url' | 'errors' | 'warnings' | 'score' | 'kind'>, b: Pick<PageListItem, 'url' | 'errors' | 'warnings' | 'score' | 'kind'>): number {
+  const legal = (p: typeof a) => (p.kind ? p.kind === 'legal' : looksLegal(p.url)) ? 1 : 0;
+  return legal(a) - legal(b)
+    || b.errors - a.errors
+    || b.warnings - a.warnings
+    || (a.score ?? 101) - (b.score ?? 101)
+    || a.url.localeCompare(b.url);
 }
 
 export async function auditPage(auditId: string, pageId: string): Promise<{ id: string; url: string; status: number; score: number | null; report: PageCheckReport | null } | null> {
@@ -250,7 +272,8 @@ export async function countPages(auditId: string): Promise<number> {
 }
 
 /** Close an audit with its results. The crawl state is dropped: it is only needed while running. */
-export async function finishSiteAudit(id: string, r: { status: 'done' | 'partial'; reason: string | null; summary: StoredSummary; pageCounts: Map<string, { errors: number; warnings: number }> }): Promise<void> {
+export async function finishSiteAudit(id: string, r: { status: 'done' | 'partial'; reason: string | null; summary: StoredSummary; pageCounts: Map<string, { errors: number; warnings: number }>; kinds?: Map<string, PageKind> }): Promise<void> {
+  await ensureSiteAuditSchema();
   const urls = [...r.pageCounts.keys()];
   if (urls.length) {
     await pool.query(
@@ -259,6 +282,15 @@ export async function finishSiteAudit(id: string, r: { status: 'done' | 'partial
         WHERE p.audit_id = $1 AND p.url = v.url`,
       [id, urls, urls.map(u => r.pageCounts.get(u)!.errors), urls.map(u => r.pageCounts.get(u)!.warnings)]);
   }
+  // The class of each page of this audit (its own rows, written once as it ends).
+  const kindUrls = [...(r.kinds?.keys() ?? [])];
+  if (kindUrls.length) {
+    await pool.query(
+      `UPDATE site_audit_pages p SET kind = v.kind
+         FROM (SELECT UNNEST($2::text[]) AS url, UNNEST($3::text[]) AS kind) v
+        WHERE p.audit_id = $1 AND p.url = v.url`,
+      [id, kindUrls, kindUrls.map(u => r.kinds!.get(u)!)]);
+  }
   await pool.query(
     `UPDATE site_audits SET status = $2, reason = $3, score = $4, summary = $5::jsonb, state = NULL, phase = 'finished',
             pages_done = $6::int, pages_total = GREATEST(pages_total, $6::int), finished_at = NOW(), heartbeat_at = NOW()
@@ -266,10 +298,11 @@ export async function finishSiteAudit(id: string, r: { status: 'done' | 'partial
     [id, r.status, r.reason, r.summary.score, JSON.stringify(r.summary), r.summary.pagesRead]);
 }
 
-export async function failSiteAudit(id: string, reason: string): Promise<void> {
+export async function failSiteAudit(id: string, reason: string, cause: string | null = null): Promise<void> {
+  await ensureSiteAuditSchema();
   await pool.query(
-    `UPDATE site_audits SET status = 'failed', reason = $2, state = NULL, phase = 'finished', finished_at = NOW(), heartbeat_at = NOW()
-      WHERE id = $1 AND status IN ('queued','running')`, [id, reason.slice(0, 500)]);
+    `UPDATE site_audits SET status = 'failed', reason = $2, cause = $3, state = NULL, phase = 'finished', finished_at = NOW(), heartbeat_at = NOW()
+      WHERE id = $1 AND status IN ('queued','running')`, [id, reason.slice(0, 500), cause ? cause.slice(0, 120) : null]);
 }
 
 /**
@@ -315,6 +348,7 @@ export async function anyRunningFresh(account?: string): Promise<boolean> {
 }
 
 export async function rawAudit(id: string): Promise<(SiteAuditRow & { state: CrawlState | null }) | null> {
+  await ensureSiteAuditSchema();
   const r = await pool.query<DbRow>(`SELECT ${COLS}, state FROM site_audits WHERE id = $1`, [id]);
   return r.rows[0] ? { ...toRow(r.rows[0]), state: r.rows[0].state ?? null } : null;
 }
@@ -403,6 +437,7 @@ export async function reportSiteHealth(brandId: string): Promise<ReportSiteHealt
   try {
     const has = await pool.query<{ t: string | null }>(`SELECT to_regclass('public.site_audits')::text AS t`);
     if (!has.rows[0]?.t) return null;
+    await ensureSiteAuditSchema();
     const r = await pool.query<DbRow>(
       `SELECT ${COLS}, summary FROM site_audits
         WHERE brand_id = $1 AND status IN ('done','partial') AND score IS NOT NULL

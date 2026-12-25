@@ -121,7 +121,10 @@ async function main() {
   if (saved.length !== 2) throw new Error(`run tests/e2e-v3/seed-site-audit.ts first (found ${saved.length} audits)`);
   const [now, old] = saved;
   const sum = now.summary;
-  const pagesDb = (await db.query(`SELECT id, url, score, errors, warnings FROM site_audit_pages WHERE audit_id = $1 ORDER BY (score IS NULL), score ASC, errors DESC, warnings DESC, url ASC`, [now.id])).rows;
+  const FAIL_REASON = 'aspenplumbing.com closed the connection without answering our checker (LivesovBot). The site can still be up for visitors: a firewall may drop bots it does not know. Ask the site\'s host or firewall to allow LivesovBot, then run the audit again.';
+  // Worst first: most errors, then most warnings, then the lowest page score. Legal pages last.
+  const pagesDb = (await db.query(`SELECT id, url, score, errors, warnings, kind FROM site_audit_pages WHERE audit_id = $1`, [now.id])).rows
+    .sort((a, b) => (a.kind === 'legal') - (b.kind === 'legal') || b.errors - a.errors || b.warnings - a.warnings || (a.score ?? 101) - (b.score ?? 101) || a.url.localeCompare(b.url));
   const listings = (await db.query(`SELECT score FROM nap_audits WHERE brand_id = $1 AND user_id = $2 AND score IS NOT NULL ORDER BY COALESCE(last_run_at, created_at) DESC LIMIT 1`, [A, OWNER])).rows[0];
   const before = (await db.query(`SELECT (SELECT COUNT(*)::int FROM site_audits) a, (SELECT COUNT(*)::int FROM site_audit_pages) p, (SELECT COUNT(*)::int FROM recommendations) r`)).rows[0];
 
@@ -248,7 +251,17 @@ async function main() {
       await page.locator('[data-testid="page-search"]').fill('zzz-no-such-page');
       expect(/No page matches/.test(await page.locator('[data-testid="pages"]').innerText()), 'no match note');
       await page.locator('[data-testid="page-search"]').fill('');
-      expect(norm(await page.locator('[data-testid="pages"] .v3-card-sub').innerText()) === 'Worst pages first. The page report is today’s Page check, kept as it is.', 'pages note');
+      expect(norm(await page.locator('[data-testid="pages"] .v3-card-sub').innerText()) === 'Worst pages first: most errors, then most warnings. Privacy and terms pages are last. Open a page for its full report.', 'pages note');
+      expect(!/kept as it is|today.s Page check/i.test(await page.locator('.v3-main').innerText()), 'mock-up wording on the page');
+      // The first row has the most errors, and no row with fewer errors comes before one with more.
+      expect(pagesDb.every((p, i) => i === 0 || pagesDb[i - 1].kind === 'legal' === (p.kind === 'legal') ? i === 0 || pagesDb[i - 1].errors >= p.errors || p.kind === 'legal' : true), 'errors order');
+      // Each row says what kind of page it is, from the stored class.
+      const kinds = await page.locator('[data-testid="page-rows"] li').evaluateAll(els => els.map(e => [e.querySelector('.sa3-purl').getAttribute('title'), e.querySelector('[data-testid="page-kind"]')?.textContent || '']));
+      const label = { home: 'Home', service: 'Service', location: 'Location', blog: 'Blog', legal: 'Legal', other: 'Other' };
+      for (const [url, text] of kinds) { const k = pagesDb.find(p => p.url === url).kind; expect(text === label[k], `${url}: "${text}" for ${k}`); }
+      const kindOf = path => pagesDb.find(p => new URL(p.url).pathname === path)?.kind;
+      expect(kindOf('/') === 'home' && kindOf('/services/ac-repair-denver') === 'service' && kindOf('/blog/when-to-replace-a-furnace') === 'blog' && kindOf('/about') === 'other', `classes ${JSON.stringify(pagesDb.map(p => [new URL(p.url).pathname, p.kind]))}`);
+      expect(await page.locator('[data-testid="audit-old-rules"]').count() === 0, 'old rules note on a new audit');
     });
     await check(`${tag} results: Past audits lists both audits with the score over time`, async () => {
       const box = page.locator('[data-testid="past-audits"]');
@@ -302,6 +315,9 @@ async function main() {
       await page.waitForSelector(`[data-testid="audit-results"][data-audit="${old.id}"]`, { timeout: 30000 });
       expect(await page.locator('[data-testid="site-health"] svg.av3-ring').getAttribute('aria-label') === `Site health: ${old.score} of 100`, 'ring');
       expect(await page.locator('[data-testid="run-site-audit"]').count() === 0, 'Run button on a past audit');
+      // Stored before the rule change: its numbers are shown as stored, with a note, and no page class is made up for it.
+      expect(norm(await page.locator('[data-testid="audit-old-rules"]').innerText()) === 'This audit used the earlier rules. Its score and results are kept as they were. The next audit uses the current rules. To check the site again now, press Run site audit on the Site audit tab.', 'old rules note');
+      expect(await page.locator('[data-testid="page-kind"]').count() === 0, 'a page class on an audit that has none stored');
       expect(await page.locator('[data-testid="past-audits"]').count() === 0, 'past list on a past audit');
       expect(!/since the last audit/.test(await page.locator('[data-testid="health-line"]').innerText()), 'a change line on a past audit');
       await noOverflow(page); await clean(page);
@@ -387,14 +403,19 @@ async function main() {
       await db.query(`UPDATE site_audits SET phase = 'scoring', heartbeat_at = NOW() WHERE id = $1`, [RUNNING_ID]);
       await page.waitForFunction(() => /Working out the score/.test(document.querySelector('[data-testid="audit-progress"]')?.textContent || ''), null, { timeout: 15000 });
       // The audit ends as failed (the site went down): the page shows it without a reload.
-      await db.query(`UPDATE site_audits SET status = 'failed', phase = 'finished', reason = 'We could not reach aspenplumbing.com. The site may be down.', finished_at = NOW() WHERE id = $1`, [RUNNING_ID]);
+      await db.query(`UPDATE site_audits SET status = 'failed', phase = 'finished', reason = $2, cause = 'network:ECONNRESET', finished_at = NOW() WHERE id = $1`, [RUNNING_ID, FAIL_REASON]);
       await page.waitForSelector(root('failed'), { timeout: 15000 });
     });
     await check(`${tag} failed: the plain reason, and the button to run again`, async () => {
       const t = norm(await page.locator('[data-testid="audit-failed"]').innerText());
-      expect(t.includes('The last audit could not be finished') && t.includes('We could not reach aspenplumbing.com. The site may be down.') && t.includes('Nothing was changed on the site.'), `failed "${t}"`);
+      expect(t.includes('The last audit could not be finished') && t.includes(FAIL_REASON) && t.includes('Nothing was changed on the site.'), `failed "${t}"`);
+      expect(!/may be down/.test(t), 'a refusal worded as "may be down"');
+      // The raw cause is on the page, and what happens next.
+      expect(norm(await page.locator('[data-testid="audit-cause"]').innerText()) === 'Technical detail: network:ECONNRESET', 'cause');
+      const next = norm(await page.locator('[data-testid="audit-retry"]').innerText());
+      expect(/^It will be tried again by itself (within a few minutes|around .+) \(3 automatic tries left\)\. You can also run it with the button\.$/.test(next), `retry "${next}"`);
       expect(await page.locator('[data-testid="run-site-audit"]').isEnabled(), 'run button after a failure');
-      expect(/Failed\. We could not reach/.test(await page.locator('[data-testid="past-audits"]').innerText()), 'past row');
+      expect(/Failed\. aspenplumbing\.com closed the connection/.test(await page.locator('[data-testid="past-audits"]').innerText()), 'past row');
       expect(await page.locator('.v3-main svg.av3-ring').count() === 0, 'a score after a failed first audit');
       await noOverflow(page); await clean(page);
       await shot(page, `site-audit-failed-${w}.png`);

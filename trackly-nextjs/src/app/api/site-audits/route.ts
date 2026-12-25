@@ -13,7 +13,7 @@ import { logError } from '@/lib/api-error';
 import { rateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
 import { auditCaller, noStore } from '@/lib/site-audit/http';
-import { SITE_AUDIT_HARD_LIMIT_MINUTES, SITE_AUDIT_PAGE_CAP, SITE_AUDIT_RECHECK_DAYS } from '@/lib/site-audit/constants';
+import { SITE_AUDIT_HARD_LIMIT_MINUTES, SITE_AUDIT_PAGE_CAP, SITE_AUDIT_RECHECK_DAYS, SITE_AUDIT_RULES } from '@/lib/site-audit/constants';
 import { pageSpeedEnabled } from '@/lib/site-audit/cwv';
 import { auditLine } from '@/lib/site-audit/auto';
 import { CHECKS, GROUPS } from '@/lib/site-audit/checks';
@@ -52,6 +52,8 @@ export async function GET(request: Request): Promise<Response> {
       canRun: c.canRun,
       pageCap: SITE_AUDIT_PAGE_CAP,
       recheckDays: SITE_AUDIT_RECHECK_DAYS,
+      // The rules a new audit would use. An older audit keeps the results it was given.
+      rules: SITE_AUDIT_RULES,
       speedMeasured: pageSpeedEnabled(),
       active,
       latest: full ? { ...full, pages: await auditPages(full.id) } : null,

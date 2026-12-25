@@ -43,7 +43,7 @@ export async function startSite(routes: Record<string, string | number | Handler
 export const localFetcher: Fetcher = async (url, o) => {
   const u = new URL(url);
   if (u.hostname !== '127.0.0.1') throw Object.assign(new Error(`test fetcher refused ${u.hostname}`), { code: 'ENOTFOUND' });
-  return fetch(url, { method: o.method, redirect: o.follow ? 'follow' : 'manual', signal: AbortSignal.timeout(o.timeoutMs), headers: { 'user-agent': 'LivesovBot-test' } });
+  return fetch(url, { method: o.method, redirect: o.follow ? 'follow' : 'manual', signal: AbortSignal.timeout(o.timeoutMs), headers: { 'user-agent': o.ua || 'LivesovBot-test' } });
 };
 
 export const testDeps = (over: Partial<CrawlDeps> = {}): CrawlDeps => ({

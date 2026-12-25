@@ -16,15 +16,15 @@
  * site from a test.
  */
 import { parseRobotsFile, rulesFor, robotsAllow, type RobotsGroup } from './robots';
-import { crawlable, emptyFacts, extractPage, normalizeUrl, pageKey, siteHost, type PageFacts } from './html';
+import { crawlable, emptyFacts, extractPage, looksLikeChallenge, normalizeUrl, pageKey, siteHost, type PageFacts } from './html';
 import { scorePage, type PageCheckReport } from '@/lib/page-check';
 import {
   SITE_AUDIT_DELAY_MS, SITE_AUDIT_FETCH_TIMEOUT_MS, SITE_AUDIT_MAX_CRAWL_MINUTES, SITE_AUDIT_MAX_DELAY_MS,
   SITE_AUDIT_MAX_PAGE_BYTES, SITE_AUDIT_MAX_SITEMAPS, SITE_AUDIT_MAX_SITEMAP_URLS, SITE_AUDIT_PAGE_CAP,
-  SITE_AUDIT_ROBOTS_NAME,
+  SITE_AUDIT_ROBOTS_NAME, SITE_AUDIT_UA, SITE_AUDIT_UA_LONG,
 } from './constants';
 
-export interface FetchOptions { method: 'GET' | 'HEAD'; timeoutMs: number; maxBytes: number; follow?: boolean }
+export interface FetchOptions { method: 'GET' | 'HEAD'; timeoutMs: number; maxBytes: number; follow?: boolean; /** The checker name to send. Defaults to SITE_AUDIT_UA. */ ua?: string }
 /** A fetch that does not follow redirects unless `follow` is set. Throws on a network failure. */
 export type Fetcher = (url: string, o: FetchOptions) => Promise<Response>;
 
@@ -32,6 +32,8 @@ export interface CrawlDeps {
   fetcher: Fetcher;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
+  /** The checker name this audit settled on (see startCrawl). */
+  ua?: string;
   /** Overrides for tests. */
   pageCap?: number;
   delayMs?: number;
@@ -74,6 +76,10 @@ export interface CrawlState {
   failRun: number;
   httpToHttps: boolean | null;
   llms: boolean | null;
+  /** Why the llms.txt address does not count as an llms.txt file. */
+  llmsNote?: string;
+  /** The checker name the site answered to. Kept for the whole audit. */
+  ua?: string;
   /** Set when the crawl was cut short; the audit then ends as partial. */
   stop: string | null;
   done: boolean;
@@ -82,6 +88,8 @@ export interface CrawlState {
 export interface Fetched {
   status: number;
   error?: 'timeout' | 'dns' | 'network' | 'too_large' | 'refused';
+  /** The raw error code behind `error` (ECONNRESET, ENOTFOUND, CERT_HAS_EXPIRED ...), when there is one. */
+  code?: string;
   location: string | null;
   contentType: string;
   robotsTag: string;
@@ -89,6 +97,13 @@ export interface Fetched {
   body: string;
   ms: number;
   bytes: number;
+}
+
+/** The raw code of a failed request, for the stored cause. Letters, digits and _ only. */
+function rawCode(e: unknown): string {
+  const err = e as { name?: string; code?: unknown; cause?: { code?: unknown; name?: string } } | null;
+  const c = err?.code ?? err?.cause?.code ?? err?.cause?.name ?? err?.name ?? '';
+  return String(c).replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);
 }
 
 function classify(e: unknown): Fetched['error'] {
@@ -107,7 +122,7 @@ export async function fetchOnce(url: string, deps: CrawlDeps, o: Partial<FetchOp
   const started = deps.now();
   const base: Fetched = { status: 0, location: null, contentType: '', robotsTag: '', contentLength: null, body: '', ms: 0, bytes: 0 };
   try {
-    const res = await deps.fetcher(url, { method: o.method ?? 'GET', timeoutMs, maxBytes: o.maxBytes ?? SITE_AUDIT_MAX_PAGE_BYTES, follow: o.follow });
+    const res = await deps.fetcher(url, { method: o.method ?? 'GET', timeoutMs, maxBytes: o.maxBytes ?? SITE_AUDIT_MAX_PAGE_BYTES, follow: o.follow, ua: deps.ua });
     const cl = Number(res.headers.get('content-length'));
     const out: Fetched = {
       ...base,
@@ -129,7 +144,7 @@ export async function fetchOnce(url: string, deps: CrawlDeps, o: Partial<FetchOp
     out.ms = deps.now() - started;
     return out;
   } catch (e) {
-    return { ...base, error: classify(e), ms: deps.now() - started };
+    return { ...base, error: classify(e), code: rawCode(e), ms: deps.now() - started };
   }
 }
 
@@ -209,21 +224,42 @@ async function readSitemaps(origin: string, host: string, robotsSitemaps: string
 
 export type StartResult =
   | { ok: true; state: CrawlState; home: PageResult }
-  | { ok: false; reason: string };
+  /** `cause` is the raw reason, kept on the audit so a failure can be diagnosed later. */
+  | { ok: false; reason: string; cause: string };
 
-/** Plain words for a home page that could not be opened. */
-function homeFailure(host: string, f: PageFetch, timeoutMs: number): string | null {
+const ALLOW = 'Ask the site\'s host or firewall to allow LivesovBot, then run the audit again.';
+/** The other side hung up: reset, closed socket, empty reply. */
+const DROPPED_CODE = /^(ECONNRESET|EPIPE|ECONNABORTED|UND_ERR_SOCKET|UND_ERR_CLOSED|HPE_)/;
+const TLS_CODE = /^(CERT_|ERR_TLS|ERR_SSL|UNABLE_TO_|DEPTH_ZERO|SELF_SIGNED|EPROTO)/;
+
+/**
+ * Plain words for a home page that could not be opened, with the raw cause.
+ * Each case says what really happened. "May be down" is only said when the
+ * site did not answer in time, never for a refusal.
+ */
+export function homeFailure(host: string, f: { leaves: string | null; loop: boolean; res: Fetched }, timeoutMs: number): { reason: string; cause: string } | null {
   const r = f.res;
-  if (f.leaves) return `${host} sends visitors to ${f.leaves}. If the business moved to that address, change the website in Settings and run the audit again.`;
-  if (f.loop) return `${host} redirects in a loop, so the home page never opens.`;
-  if (r.error === 'dns') return `We could not find ${host}. Check that the website address is right.`;
-  if (r.error === 'timeout') return `${host} took longer than ${Math.round(timeoutMs / 1000)} seconds to answer. The site may be down or very slow.`;
-  if (r.error === 'refused') return `${host} is not a public website address.`;
-  if (r.error) return `We could not reach ${host}. The site may be down.`;
-  if ([401, 403, 406, 429].includes(r.status) || r.status === 503) return `${host} blocked our checker (HTTP ${r.status}). Ask the site's host or firewall to allow LivesovBot, then run the audit again.`;
-  if (r.status >= 400) return `The home page of ${host} answered with an error (HTTP ${r.status}).`;
-  if (r.status !== 200) return `The home page of ${host} did not open (HTTP ${r.status}).`;
-  if (!/html/.test(r.contentType || 'text/html') || !r.body.trim()) return `The home page of ${host} is not a web page we can read.`;
+  const code = r.code ? `:${r.code}` : '';
+  if (f.leaves) return { cause: `redirect:${f.leaves}`, reason: `${host} sends visitors to ${f.leaves}. If the business moved to that address, change the website in Settings and run the audit again.` };
+  if (f.loop) return { cause: 'redirect_loop', reason: `${host} redirects in a loop, so the home page never opens.` };
+  if (r.error === 'dns') return { cause: `dns${code}`, reason: `We could not find ${host}. Check that the website address is right.` };
+  if (r.error === 'timeout') return { cause: `timeout${code}`, reason: `${host} took longer than ${Math.round(timeoutMs / 1000)} seconds to answer. The site may be down or very slow.` };
+  if (r.error === 'refused') return { cause: `not_public${code}`, reason: `${host} is not a public website address.` };
+  if (r.error === 'too_large') return { cause: 'too_large', reason: `The home page of ${host} is too large to read.` };
+  if (r.error) {
+    if (TLS_CODE.test(r.code || '')) return { cause: `tls${code}`, reason: `${host} has a problem with its security certificate, so a secure connection could not be made (${r.code}). Ask the site's host to fix or renew the certificate.` };
+    if (r.code === 'ECONNREFUSED') return { cause: `network${code}`, reason: `${host} refused the connection. The web server may be down, or its firewall blocks our server.` };
+    if (DROPPED_CODE.test(r.code || '')) return { cause: `network${code}`, reason: `${host} closed the connection without answering our checker (LivesovBot). The site can still be up for visitors: a firewall may drop bots it does not know. ${ALLOW}` };
+    return { cause: `network${code}`, reason: `We could not connect to ${host}${r.code ? ` (${r.code})` : ''}. The site did not give our checker an answer, so we cannot say more than that.` };
+  }
+  if (r.status === 401) return { cause: 'http:401', reason: `${host} asks for a login before it shows the home page (HTTP 401), so our checker could not read it.` };
+  if (r.status === 403 || r.status === 406) return { cause: `http:${r.status}`, reason: `${host} refused our checker (HTTP ${r.status}). The site is up, but its host or firewall does not let LivesovBot in. ${ALLOW}` };
+  if (r.status === 429) return { cause: 'http:429', reason: `${host} told our checker it was asking too often (HTTP 429). It will be tried again later. If this keeps happening, ask the site's host to allow LivesovBot.` };
+  if (r.status === 503) return { cause: 'http:503', reason: `${host} answered "service unavailable" (HTTP 503). The site may be down for a moment, or a firewall is holding bots back. ${ALLOW}` };
+  if (r.status >= 400) return { cause: `http:${r.status}`, reason: `The home page of ${host} answered with an error (HTTP ${r.status}).` };
+  if (r.status !== 200) return { cause: `http:${r.status}`, reason: `The home page of ${host} did not open (HTTP ${r.status}).` };
+  if (!/html/.test(r.contentType || 'text/html') || !r.body.trim()) return { cause: 'not_html', reason: `The home page of ${host} is not a web page we can read.` };
+  if (looksLikeChallenge(r.body)) return { cause: 'challenge', reason: `${host} showed our checker a "checking your browser" page in place of the home page. The site is up, but its firewall holds bots back. ${ALLOW}` };
   return null;
 }
 
@@ -235,23 +271,33 @@ export async function startCrawl(website: string, deps: CrawlDeps): Promise<Star
   const raw = String(website || '').trim();
   const hasScheme = /^https?:\/\//i.test(raw);
   const bare = raw.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-  if (!bare || !/[.:]/.test(bare)) return { ok: false, reason: 'This website address is not valid. Check it in Settings.' };
+  if (!bare || !/[.:]/.test(bare)) return { ok: false, reason: 'This website address is not valid. Check it in Settings.', cause: 'invalid_address' };
   const candidates = hasScheme ? [normalizeUrl(raw.replace(/^(https?:\/\/[^/]+).*$/i, '$1/'))] : [`https://${bare}/`, `http://${bare}/`];
   const host = siteHost(bare);
   const timeoutMs = deps.timeoutMs ?? SITE_AUDIT_FETCH_TIMEOUT_MS;
 
   let first: PageFetch | null = null;
-  let failure: string | null = null;
-  for (const c of candidates) {
-    if (!c) continue;
-    const f = await fetchPage(c, host, deps);
-    const why = homeFailure(host, f, timeoutMs);
-    if (!why) { first = f; failure = null; break; }
-    failure = failure ?? why;
-    // Only a site that did not answer at all over https gets a second try over http.
-    if (!f.res.error || f.res.error === 'dns') break;
+  let failure: { reason: string; cause: string } | null = null;
+  // The plain name first. The long form is tried once, and only when the site
+  // gave no HTTP answer at all to the plain name. A refusal (403 and the like)
+  // is an answer: it is reported, never worked around.
+  const names = deps.ua ? [deps.ua] : [SITE_AUDIT_UA, SITE_AUDIT_UA_LONG];
+  names: for (const name of names) {
+    deps.ua = name;
+    let dropped = false;
+    for (const c of candidates) {
+      if (!c) continue;
+      const f = await fetchPage(c, host, deps);
+      const why = homeFailure(host, f, timeoutMs);
+      if (!why) { first = f; failure = null; break names; }
+      failure = failure ?? why;
+      // Only a site that did not answer at all over https gets a second try over http.
+      if (!f.res.error || f.res.error === 'dns') break names;
+      if (f.res.error === 'network') dropped = true;
+    }
+    if (!dropped) break;
   }
-  if (!first) return { ok: false, reason: failure || `We could not reach ${host}.` };
+  if (!first) return { ok: false, reason: failure?.reason || `We could not reach ${host}.`, cause: failure?.cause || 'unknown' };
 
   const origin = new URL(first.final).origin;
   const delayBase = deps.delayMs ?? SITE_AUDIT_DELAY_MS;
@@ -262,7 +308,7 @@ export async function startCrawl(website: string, deps: CrawlDeps): Promise<Star
   const robots = parseRobotsFile(robotsText);
   const mine = rulesFor(robots, SITE_AUDIT_ROBOTS_NAME);
   if (!robotsAllow(mine, '/')) {
-    return { ok: false, reason: `The robots.txt file of ${host} tells crawlers not to read the site, so the audit stopped. If that is not wanted, remove the "Disallow: /" line.` };
+    return { ok: false, cause: 'robots_disallow', reason: `The robots.txt file of ${host} tells crawlers not to read the site, so the audit stopped. If that is not wanted, remove the "Disallow: /" line.` };
   }
   const delayMs = Math.min(Math.max(delayBase, (mine.crawlDelay ?? 0) * 1000), Math.max(delayBase, SITE_AUDIT_MAX_DELAY_MS));
   await deps.sleep(delayBase);
@@ -276,7 +322,8 @@ export async function startCrawl(website: string, deps: CrawlDeps): Promise<Star
     else if (plain.status === 200) httpToHttps = false;
   }
   const llmsRes = await fetchOnce(`${origin}/llms.txt`, deps, { follow: true, maxBytes: 512 * 1024 });
-  const llms = llmsRes.error ? null : llmsRes.status === 200 && llmsRes.body.trim().length > 0 && !/^\s*<(!doctype|html)/i.test(llmsRes.body);
+  const llmsVerdict = llmsRes.error ? null : judgeLlmsTxt(llmsRes.status, llmsRes.contentType, llmsRes.body);
+  const llms = llmsVerdict ? llmsVerdict.ok : null;
 
   const sitemapKeys = [...new Set(sm.urls.map(pageKey))];
   const homeKey = pageKey(first.final);
@@ -299,6 +346,8 @@ export async function startCrawl(website: string, deps: CrawlDeps): Promise<Star
     failRun: 0,
     httpToHttps,
     llms,
+    llmsNote: llmsVerdict && !llmsVerdict.ok ? llmsVerdict.note : undefined,
+    ua: deps.ua,
     stop: null,
     done: false,
   };
@@ -395,7 +444,8 @@ export async function crawlStep(
       }
     }
 
-    const blocked = !f.res.error && [401, 403, 429].includes(f.res.status);
+    // A firewall's "checking your browser" page is a block too, even with status 200.
+    const blocked = !f.res.error && ([401, 403, 429].includes(f.res.status) || (f.res.status === 200 && looksLikeChallenge(f.res.body)));
     state.blockedRun = blocked ? state.blockedRun + 1 : 0;
     state.failRun = f.res.error && f.res.error !== 'too_large' ? state.failRun + 1 : 0;
     if (f.res.status === 429) state.delayMs = Math.min(state.delayMs * 2, Math.max(state.delayMs, SITE_AUDIT_MAX_DELAY_MS));
@@ -403,6 +453,25 @@ export async function crawlStep(
     if (state.blockedRun >= 5) return finish(`The site started blocking our checker after ${pagesWord(state.fetched - state.blockedRun)}, so the rest could not be read.`);
     if (state.failRun >= 6) return finish(`The site stopped answering after ${pagesWord(state.fetched - state.failRun)}, so the rest could not be read.`);
   }
+}
+
+/**
+ * Is the answer at /llms.txt really an llms.txt file? A site with no such
+ * file often answers 200 with its home page or a "not found" page, and that
+ * must not pass. The file is plain text (markdown): it is not HTML, and it
+ * has a "# Title" line or at least one markdown link.
+ */
+export function judgeLlmsTxt(status: number, contentType: string, body: string): { ok: true } | { ok: false; note: string } {
+  if (status !== 200) return { ok: false, note: 'The site has no llms.txt file.' };
+  const text = body.trim();
+  if (!text) return { ok: false, note: 'The llms.txt address answers, but the file is empty.' };
+  if (/html/i.test(contentType) || /^\s*<(!doctype|html|head|body)\b/i.test(text) || /<(html|body|div|script)\b/i.test(text.slice(0, 4000))) {
+    return { ok: false, note: 'The site has no llms.txt file: the llms.txt address shows a web page, not a text file.' };
+  }
+  const hasTitle = /^#{1,2}\s+\S/m.test(text);
+  const hasLink = /\[[^\]]+\]\(https?:\/\/[^)\s]+\)|^\s*[-*]\s+https?:\/\//m.test(text);
+  if (!hasTitle && !hasLink) return { ok: false, note: 'The llms.txt address answers with text that is not in the llms.txt format (no "# Title" line and no links).' };
+  return { ok: true };
 }
 
 export interface ImageInfo { bytes: number | null; type: string }
@@ -414,6 +483,12 @@ async function pool<T>(items: T[], size: number, work: (item: T) => Promise<void
   }));
 }
 
+const BOT_WALLED = /(^|\.)(facebook\.com|fb\.com|instagram\.com|twitter\.com|x\.com|linkedin\.com|tiktok\.com|pinterest\.com|yelp\.com|nextdoor\.com)$/i;
+/** Sites that show a bot an error for a page a person can open. */
+export function answersBotsDifferently(url: string): boolean {
+  try { return BOT_WALLED.test(new URL(url).hostname); } catch { return false; }
+}
+
 /**
  * Is each outbound link alive? One light request per link. 404 and 410 mean
  * broken, -1 means the domain does not exist, 0 means we could not tell
@@ -423,7 +498,10 @@ export async function checkOutbound(urls: string[], deps: CrawlDeps): Promise<Re
   const out: Record<string, number> = {};
   await pool(urls, 4, async (url) => {
     let r = await fetchOnce(url, deps, { method: 'HEAD', follow: true, timeoutMs: 8_000 });
-    if (!r.error && [400, 403, 405, 501].includes(r.status)) r = await fetchOnce(url, deps, { method: 'GET', follow: true, timeoutMs: 8_000, wantBody: false });
+    // A light HEAD can be answered differently from a real visit. Before a link counts as broken, ask once with GET.
+    if (!r.error && [400, 403, 404, 405, 410, 501].includes(r.status)) r = await fetchOnce(url, deps, { method: 'GET', follow: true, timeoutMs: 8_000, wantBody: false });
+    // The big social networks answer bots with "not found" for pages people can open. Their answer tells us nothing, so it is "could not tell", never "broken".
+    if (!r.error && r.status >= 400 && answersBotsDifferently(url)) { out[url] = 0; return; }
     out[url] = r.error === 'dns' ? -1 : r.error ? 0 : r.status;
   });
   return out;
@@ -433,7 +511,12 @@ export async function checkOutbound(urls: string[], deps: CrawlDeps): Promise<Re
 export async function checkImages(urls: string[], deps: CrawlDeps): Promise<Record<string, ImageInfo>> {
   const out: Record<string, ImageInfo> = {};
   await pool(urls, 4, async (url) => {
-    const r = await fetchOnce(url, deps, { method: 'HEAD', follow: true, timeoutMs: 8_000 });
+    let r = await fetchOnce(url, deps, { method: 'HEAD', follow: true, timeoutMs: 8_000 });
+    // Some image hosts do not answer HEAD, or leave the size out. Ask once more with GET and read only the headers.
+    if (r.error || r.status !== 200 || r.contentLength == null) {
+      const g = await fetchOnce(url, deps, { method: 'GET', follow: true, timeoutMs: 8_000, wantBody: false });
+      if (!g.error && g.status === 200) r = g;
+    }
     if (r.error || r.status !== 200) return;
     out[url] = { bytes: r.contentLength, type: r.contentType.split(';')[0].trim() };
   });
