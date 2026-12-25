@@ -504,6 +504,8 @@ export interface CreditStatus {
    */
   reservedCredits: number;
   manualRemainingToday: number;
+  /** Manual credits spent today. Can exceed the plan cap: big runs lift it. */
+  manualUsedToday: number;
   manualDailyCap: number;
   cooldownSeconds: number;
   modelTier: 'economy' | 'premium';
@@ -554,6 +556,7 @@ export async function getCreditStatus(
     monthlyUsed: ledgerUsed,
     reservedCredits,
     manualRemainingToday,
+    manualUsedToday: row.manual_daily_used,
     manualDailyCap: cfg.manualDailyCap,
     cooldownSeconds: cfg.cooldownSeconds,
     modelTier: cfg.modelTier,

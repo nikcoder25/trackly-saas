@@ -56,6 +56,17 @@ export async function POST(request: Request) {
       });
     }
 
+    // Owner accounts have no billing; a leftover subscription id must not
+    // move them onto a paid tier or to free.
+    if (row.plan === 'owner') {
+      return Response.json({
+        plan: 'owner',
+        subscriptionId,
+        subscriptionStatus: row.settings?.subscription_status || null,
+        synced: false,
+      });
+    }
+
     const apiKey = process.env.DODO_PAYMENTS_API_KEY;
     if (!apiKey) {
       logger.error('payments.refresh.missing_api_key', { userId: user.id });

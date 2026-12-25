@@ -8,6 +8,7 @@ import {
   planCancellationIdempotencyKey,
 } from '@/lib/email';
 import { comparePlans } from '@/lib/plan-config';
+import { recordBillingEvent } from '@/lib/billing-events';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 
@@ -21,6 +22,10 @@ if (process.env.DODO_ENTERPRISE_PRODUCT_ID) PLAN_MAP[process.env.DODO_ENTERPRISE
 if (process.env.DODO_STARTER_ANNUAL_PRODUCT_ID) PLAN_MAP[process.env.DODO_STARTER_ANNUAL_PRODUCT_ID] = 'starter';
 if (process.env.DODO_PRO_ANNUAL_PRODUCT_ID) PLAN_MAP[process.env.DODO_PRO_ANNUAL_PRODUCT_ID] = 'pro';
 if (process.env.DODO_AGENCY_ANNUAL_PRODUCT_ID) PLAN_MAP[process.env.DODO_AGENCY_ANNUAL_PRODUCT_ID] = 'agency';
+
+// Statuses that end a subscription for good. Anything else that is not
+// 'active' (on_hold, paused, failed, pending...) can still recover.
+const TERMINAL_STATUSES = new Set(['cancelled', 'canceled', 'expired']);
 
 /**
  * Payment Reconciliation Cron Job
@@ -105,6 +110,9 @@ export async function GET(request: Request) {
         const subscriptionId = user.settings?.subscription_id;
         
         if (!subscriptionId) continue;
+        // Owner accounts have no billing. A leftover subscription id must
+        // never move them to a paid tier or to free.
+        if (user.plan === 'owner') continue;
 
         try {
           // Fetch subscription status from Dodo Payments API
@@ -208,9 +216,26 @@ export async function GET(request: Request) {
           // Determine what plan the user should have based on Dodo data
           let expectedPlan = dodoProductId ? PLAN_MAP[dodoProductId] : null;
           
-          // If subscription is not active, user should be on free plan
-          if (dodoStatus !== 'active') {
+          // Only TERMINAL statuses drop the plan to free. A held status
+          // (declined renewal that Dodo retries, a pause) or an unknown one
+          // keeps the paid plan and only records the status, the same rule
+          // the webhook and /api/payments/refresh follow. Before this, any
+          // non-active status downgraded a paying user within 15 minutes of
+          // one card decline and emailed them a cancellation.
+          const isTerminal = TERMINAL_STATUSES.has(dodoStatus);
+          if (isTerminal) {
             expectedPlan = 'free';
+          } else if (dodoStatus !== 'active') {
+            if (user.settings?.subscription_status !== dodoStatus) {
+              await client.query(
+                `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
+                [JSON.stringify({ subscription_status: dodoStatus }), user.id]
+              );
+              logger.info('cron.reconcile.subscription_held', {
+                user_id: user.id, plan: user.plan, dodo_status: dodoStatus,
+              });
+            }
+            continue;
           }
 
           if (!expectedPlan && dodoStatus === 'active') {
@@ -263,10 +288,37 @@ export async function GET(request: Request) {
               settingsUpdate.dodo_customer_id = subscription.customer.customer_id;
             }
 
-            await client.query(
-              `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
-              [JSON.stringify(settingsUpdate), user.id]
-            );
+            if (expectedPlan === 'free') {
+              // The subscription is over: drop the binding too, but only if
+              // it is still the one we checked (a new checkout may have
+              // bound a fresh subscription meanwhile).
+              await client.query(
+                `UPDATE users
+                    SET settings = settings - 'subscription_id' - 'dodo_customer_id' - 'dodo_product_id' || $1::jsonb
+                  WHERE id = $2
+                    AND settings->>'subscription_id' IS NOT DISTINCT FROM $3`,
+                [JSON.stringify({ subscription_status: dodoStatus }), user.id, subscriptionId]
+              );
+            } else {
+              await client.query(
+                `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
+                [JSON.stringify(settingsUpdate), user.id]
+              );
+            }
+            const direction = expectedPlan === 'free' ? 'cancelled' : comparePlans(user.plan, expectedPlan);
+            if (direction !== 'same') {
+              await recordBillingEvent({
+                client,
+                userId: user.id,
+                eventType: direction === 'cancelled' ? 'plan_cancelled'
+                  : direction === 'upgrade' ? 'plan_upgraded' : 'plan_downgraded',
+                fromPlan: user.plan,
+                toPlan: expectedPlan,
+                subscriptionId,
+                source: 'reconcile',
+                details: { dodoStatus, dodoProductId: dodoProductId || null },
+              });
+            }
 
             await client.query('COMMIT');
 
@@ -368,7 +420,21 @@ export async function GET(request: Request) {
 
           // Also check if subscription_status in settings matches Dodo status
           const currentStatus = user.settings?.subscription_status;
-          if (currentStatus !== dodoStatus && user.plan === expectedPlan) {
+          if (isTerminal && user.plan === expectedPlan) {
+            // Already on free with a dead subscription still bound: drop the
+            // binding so this user is not polled every run and is not
+            // counted as an active subscription.
+            await client.query(
+              `UPDATE users
+                  SET settings = settings - 'subscription_id' - 'dodo_customer_id' - 'dodo_product_id' || $1::jsonb
+                WHERE id = $2
+                  AND settings->>'subscription_id' IS NOT DISTINCT FROM $3`,
+              [JSON.stringify({ subscription_status: dodoStatus }), user.id, subscriptionId]
+            );
+            logger.info('cron.reconcile.dead_subscription_unbound', {
+              user_id: user.id, dodo_status: dodoStatus,
+            });
+          } else if (currentStatus !== dodoStatus && user.plan === expectedPlan) {
             await client.query(
               `UPDATE users SET settings = settings || $1::jsonb WHERE id = $2`,
               [JSON.stringify({ subscription_status: dodoStatus }), user.id]

@@ -1,7 +1,7 @@
 import { pool } from '@/lib/db';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { getBrandWithAccess } from '@/lib/helpers';
-import { getPlanLimits, getEffectivePlan } from '@/lib/constants';
+import { getPlanLimits, getEffectivePlan, hasFixesAccess } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 import { gatherAnalytics, generateRecommendations, trackedSet } from '@/lib/recommendations-engine';
 import { readJsonObject, invalidJsonBody } from '@/lib/read-json';
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const planResult = await pool.query('SELECT plan, trial_ends_at FROM users WHERE id = $1', [ownerId]);
     const plan = getEffectivePlan(planResult.rows[0]?.plan || 'free', planResult.rows[0]?.trial_ends_at);
     const limits = getPlanLimits(plan);
-    if (!limits.sentiment) {
+    if (!hasFixesAccess(plan)) {
       return Response.json({ error: 'Recommendations are available on Starter plans and above. Upgrade to access.', planLimit: true }, { status: 403 });
     }
 
@@ -120,7 +120,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const planResult = await pool.query('SELECT plan, trial_ends_at FROM users WHERE id = $1', [ownerId]);
   const plan = getEffectivePlan(planResult.rows[0]?.plan || 'free', planResult.rows[0]?.trial_ends_at);
   const limits = getPlanLimits(plan);
-  if (!limits.sentiment) {
+  if (!hasFixesAccess(plan)) {
     return Response.json({ error: 'Recommendations are available on Starter plans and above. Upgrade to access.', planLimit: true }, { status: 403 });
   }
 

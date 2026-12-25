@@ -1,6 +1,12 @@
 import { pool } from '@/lib/db';
 import { requireAdmin } from '@/lib/admin-auth';
 import { logError, serverError } from '@/lib/api-error';
+import { summarizePlanRevenue } from '@/lib/plan-revenue';
+
+// A paying subscriber: on a paid plan with a live subscription bound.
+const PAYING_SQL = `plan IN ('starter', 'pro', 'agency', 'enterprise')
+  AND COALESCE(settings->>'subscription_id', '') != ''
+  AND COALESCE(settings->>'subscription_status', 'active') NOT IN ('cancelled', 'canceled', 'expired', 'not_found')`;
 
 export async function GET(request: Request) {
   const admin = await requireAdmin(request);
@@ -14,33 +20,20 @@ export async function GET(request: Request) {
       monthlyGrowth,
       churnedUsers,
     ] = await Promise.all([
-      // Estimated MRR by plan
+      // Paying subscribers by plan and product. Only users who hold a live
+      // subscription count: trial, owner and admin-granted plans pay nothing.
       pool.query(`
-        SELECT plan, COUNT(*)::int AS count,
-          CASE plan
-            WHEN 'starter' THEN 9
-            WHEN 'pro' THEN 29
-            WHEN 'agency' THEN 89
-            WHEN 'enterprise' THEN 199
-            ELSE 0
-          END AS price_per_user,
-          COUNT(*)::int * CASE plan
-            WHEN 'starter' THEN 9
-            WHEN 'pro' THEN 29
-            WHEN 'agency' THEN 89
-            WHEN 'enterprise' THEN 199
-            ELSE 0
-          END AS estimated_mrr
+        SELECT plan, settings->>'dodo_product_id' AS product_id, COUNT(*)::int AS count
         FROM users
-        WHERE plan NOT IN ('free', 'owner')
-        GROUP BY plan ORDER BY estimated_mrr DESC
+        WHERE ${PAYING_SQL}
+        GROUP BY plan, settings->>'dodo_product_id'
       `),
       // Users with subscriptions vs free
       pool.query(`
         SELECT
-          COUNT(*) FILTER (WHERE plan NOT IN ('free', 'owner'))::int AS paid_users,
+          COUNT(*) FILTER (WHERE ${PAYING_SQL})::int AS paid_users,
           COUNT(*) FILTER (WHERE plan = 'free')::int AS free_users,
-          COUNT(*) FILTER (WHERE settings->>'subscription_id' IS NOT NULL)::int AS active_subscriptions
+          COUNT(*) FILTER (WHERE ${PAYING_SQL})::int AS active_subscriptions
         FROM users
       `),
       // Recent webhook events (table only has event_id, event_type, processed_at)
@@ -54,28 +47,32 @@ export async function GET(request: Request) {
         SELECT
           DATE_TRUNC('month', created_at) AS month,
           COUNT(*)::int AS new_users,
-          COUNT(*) FILTER (WHERE plan != 'free')::int AS new_paid
+          COUNT(*) FILTER (WHERE ${PAYING_SQL})::int AS new_paid
         FROM users
         WHERE created_at >= NOW() - INTERVAL '6 months'
         GROUP BY DATE_TRUNC('month', created_at)
         ORDER BY month ASC
       `),
-      // Recently downgraded/churned users (last 30 days)
+      // Cancellations and downgrades in the last 30 days, from the billing
+      // ledger every path writes to (webhook, cancel route, reconcile job).
       pool.query(`
-        SELECT u.email, u.plan, al.details, al.created_at
-        FROM audit_logs al
-        JOIN users u ON u.id = al.user_id
-        WHERE al.action IN ('plan_downgrade', 'subscription_cancelled', 'plan_change')
-          AND al.created_at >= NOW() - INTERVAL '30 days'
-        ORDER BY al.created_at DESC LIMIT 20
+        SELECT u.email, u.plan,
+          jsonb_build_object('from', be.from_plan, 'to', be.to_plan, 'source', be.source) AS details,
+          be.created_at
+        FROM billing_events be
+        JOIN users u ON u.id::text = be.user_id
+        WHERE be.event_type IN ('plan_cancelled', 'plan_downgraded')
+          AND be.created_at >= NOW() - INTERVAL '30 days'
+        ORDER BY be.created_at DESC LIMIT 20
       `),
     ]);
 
-    const totalMrr = planRevenue.rows.reduce((sum: number, r: { estimated_mrr: number }) => sum + r.estimated_mrr, 0);
+    const rows = summarizePlanRevenue(planRevenue.rows);
+    const totalMrr = rows.reduce((sum, r) => sum + r.estimated_mrr, 0);
 
     return Response.json({
       totalMrr,
-      planRevenue: planRevenue.rows,
+      planRevenue: rows,
       subscriptionStats: subscriptionStats.rows[0],
       recentPayments: recentWebhooks.rows,
       monthlyGrowth: monthlyGrowth.rows,

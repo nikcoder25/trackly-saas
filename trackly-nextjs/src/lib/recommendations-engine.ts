@@ -6,7 +6,7 @@
  */
 import { pool } from './db';
 import { uid } from './helpers';
-import { getPlanLimits, getEffectivePlan } from './constants';
+import { getPlanLimits, getEffectivePlan, hasFixesAccess } from './constants';
 import { logger } from './logger';
 
 // Recommendation thresholds (mirrors Express config/constants.js)
@@ -415,7 +415,7 @@ export async function refreshRecommendationsAfterRun(brandId: string): Promise<v
     if (!row) return;
     const planResult = await pool.query('SELECT plan, trial_ends_at FROM users WHERE id = $1', [row.user_id]);
     const plan = getEffectivePlan(planResult.rows[0]?.plan || 'free', planResult.rows[0]?.trial_ends_at);
-    if (!getPlanLimits(plan).sentiment) return;
+    if (!hasFixesAccess(plan)) return;
 
     let data = row.data || {};
     if (typeof data === 'string') data = JSON.parse(data);

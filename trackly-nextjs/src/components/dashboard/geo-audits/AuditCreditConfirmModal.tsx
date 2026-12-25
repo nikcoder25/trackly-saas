@@ -71,8 +71,7 @@ export default function AuditCreditConfirmModal({
     regionsCount, promptsCount, perUnitCost, platformsCount,
   });
   const { cost, remaining, monthlyCap, remainingAfter, isUnlimited, blocked, blockMessage } = state;
-  const dailyRemaining = status?.manualRemainingToday ?? 0;
-  const dailyCap = status?.manualDailyCap ?? 0;
+  const { dailyRemaining, dailyCap } = state;
 
   // ESC closes the modal - same as PreflightModal's overlay onClick.
   useEffect(() => {

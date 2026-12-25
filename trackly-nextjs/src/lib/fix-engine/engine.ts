@@ -19,6 +19,7 @@
 import { after } from 'next/server';
 import { pool } from '@/lib/db';
 import { logger } from '@/lib/logger';
+import { MIN_FULL_SCANS_PER_DAY } from '@/lib/constants';
 import { reserveCredits, refundCredits } from '@/lib/credits';
 import { getUserEffectivePlan } from '@/lib/helpers';
 import { getModule, listModules, generateCost } from './registry';
@@ -229,7 +230,9 @@ export async function generateFix(fixId: string, brandId: string, instruction?: 
 
   const plan = await getUserEffectivePlan(ctx.brand.userId);
   const cost = generateCost(mod.key);
-  const reservation = await reserveCredits(ctx.brand.userId, plan, cost, 'manual');
+  const reservation = await reserveCredits(ctx.brand.userId, plan, cost, 'manual', undefined, {
+    minFullRunsPerDay: MIN_FULL_SCANS_PER_DAY,
+  });
   if (!reservation.ok) {
     // Roll the status back so the user can retry once they have credits (a
     // live fix returns to its shipped state, nothing lost).

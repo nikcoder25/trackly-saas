@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useClientAccess } from '@/contexts/AuthContext';
+import { MIN_FULL_SCANS_PER_DAY } from '@/lib/constants';
 
 export interface CreditStatus {
   plan: string;
@@ -22,6 +23,7 @@ export interface CreditStatus {
   /** In-flight reservations not yet dispatched. */
   reservedCredits: number;
   manualRemainingToday: number;
+  manualUsedToday?: number;
   manualDailyCap: number;
   cooldownSeconds: number;
   modelTier: 'economy' | 'premium';
@@ -166,8 +168,13 @@ function PreflightModal({
 }) {
   const remaining = status?.remaining ?? 0;
   const monthlyCap = status?.monthlyCap ?? 0;
-  const dailyRemaining = status?.manualRemainingToday ?? 0;
-  const dailyCap = status?.manualDailyCap ?? 0;
+  // The server lifts the daily manual cap so at least MIN_FULL_SCANS_PER_DAY
+  // runs of this size fit in a day (withDailyFloor in lib/credits.ts). Apply
+  // the same floor here, or this dialog blocks runs the server would accept.
+  const planDailyCap = status?.manualDailyCap ?? 0;
+  const usedToday = status?.manualUsedToday ?? Math.max(0, planDailyCap - (status?.manualRemainingToday ?? 0));
+  const dailyCap = Math.max(planDailyCap, cost * MIN_FULL_SCANS_PER_DAY);
+  const dailyRemaining = Math.max(0, dailyCap - usedToday);
   // Display the daily counter as USED/cap (not remaining/cap). For a user who
   // has run nothing today this is 0/cap - previously we rendered remaining/cap
   // here, which showed a brand-new user "30/30" and read like "all used up".
