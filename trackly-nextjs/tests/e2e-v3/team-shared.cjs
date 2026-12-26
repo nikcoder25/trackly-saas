@@ -39,6 +39,16 @@ async function login(browser, email, ip) {
     if (SHOTS) await m.screenshot({ path: `${SHOTS}/shared-list.png` });
     expect((await group.locator('[role=option]').count()) === 1, 'the switcher lists the one shared client');
     expect(!(await m.getByTestId('v3-client-panel').innerText()).includes('Aspen Plumbing'), 'the unshared client is not listed');
+    const top = await m.evaluate(async () => {
+      const list = document.querySelector('.v3-cs-list');
+      list.style.maxHeight = '100px'; list.style.flex = 'none';
+      list.scrollTop = list.scrollHeight;
+      await new Promise(r => setTimeout(r, 100));
+      const r = list.getBoundingClientRect();
+      return document.elementFromPoint(r.left + 30, r.top + 16).closest('.v3-cs-caps')?.textContent || '';
+    });
+    expect(/^Shared with you/.test(top), 'the heading matches the rows on screen after scrolling');
+    if (SHOTS) await m.screenshot({ path: `${SHOTS}/shared-scrolled.png` });
     await group.locator('[role=option]').click();
     await m.getByTestId('v3-scan-card-shared').waitFor();
     expect((await m.getByRole('button', { name: 'Scan now' }).count()) === 0, 'a shared client has no Scan now button');

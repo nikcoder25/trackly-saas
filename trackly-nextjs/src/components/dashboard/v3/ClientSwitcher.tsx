@@ -259,6 +259,14 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
     );
   };
 
+  // Each section's heading sticks to the top of the list while its own rows scroll.
+  const caption = (
+    <div className="v3-cs-caps">
+      <span id={capId} data-testid="v3-client-caption" aria-live="polite">{listCaption(clientRows.length, total, showSearch ? query : '')}</span>
+      <span aria-hidden="true">AI visibility</span>
+    </div>
+  );
+
   const panel = placed && place ? (
     <div ref={panelRef} className={'v3-brand-menu v3-cs' + (place.sheet ? ' sheet' : '') + (kbd ? ' kbd' : '')} style={place.style}
       data-testid="v3-client-panel" onKeyDown={onKeyDown}>
@@ -273,17 +281,20 @@ export default function ClientSwitcher({ onAddClient, onPicked, compact = false,
               onChange={e => { setQuery(e.target.value); setActive(0); }} />
           </label>
         )}
-        <div className="v3-cs-caps">
-          <span id={capId} data-testid="v3-client-caption" aria-live="polite">{listCaption(clientRows.length, total, showSearch ? query : '')}</span>
-          <span aria-hidden="true">AI visibility</span>
-        </div>
+        {rows.length === 0 && caption}
       </div>
       <div ref={listRef} id={listId} className="v3-cs-list" role="listbox" aria-labelledby={capId} hidden={rows.length === 0}
         tabIndex={showSearch ? -1 : 0} aria-activedescendant={!showSearch && rows.length ? optionId(activeIdx) : undefined}>
-        {clientRows.map(clientRow)}
+        <div role="presentation">
+          {caption}
+          {clientRows.map(clientRow)}
+        </div>
         {sharedRows.length > 0 && (
           <div role="group" aria-labelledby={`${uid}-shared`} className="v3-cs-own" data-testid="v3-shared-clients">
-            <div className="v3-cs-caps v3-cs-own-cap"><span id={`${uid}-shared`}>Shared with you · {sharedBrands.length}</span></div>
+            <div className="v3-cs-caps v3-cs-own-cap">
+              <span id={`${uid}-shared`}>Shared with you · {sharedBrands.length}</span>
+              <span aria-hidden="true">AI visibility</span>
+            </div>
             {sharedRows.map((c, j) => clientRow(c, clientRows.length + j))}
           </div>
         )}
