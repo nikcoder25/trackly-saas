@@ -78,13 +78,14 @@ let litescrapeBlockedUntil = 0;
 export function litescrapeBlocked(): boolean { return Date.now() < litescrapeBlockedUntil; }
 export function _resetLitescrapeStateForTests(): void { litescrapeBlockedUntil = 0; }
 
-async function call(path: string, params: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
+async function call(path: string, params: Record<string, string>, timeoutMs: number, signal?: AbortSignal, post?: { url: string; body: unknown }): Promise<unknown> {
   const key = process.env.LITESCRAPE_API_KEY;
   if (!key) throw tagError('Litescrape: LITESCRAPE_API_KEY is not set', { budgetExhausted: true });
   if (litescrapeBlocked()) throw tagError(`Litescrape ${path}: account unavailable (skipped)`, { budgetExhausted: true });
   const timeout = AbortSignal.timeout(timeoutMs);
-  const res = await fetch(`${BASE}/${path}?${new URLSearchParams(params)}`, {
-    headers: { Authorization: `Bearer ${key}` },
+  const res = await fetch(post ? post.url : `${BASE}/${path}?${new URLSearchParams(params)}`, {
+    ...(post ? { method: 'POST', body: JSON.stringify(post.body) } : {}),
+    headers: { Authorization: `Bearer ${key}`, ...(post ? { 'Content-Type': 'application/json' } : {}) },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!res.ok) {
@@ -138,4 +139,56 @@ export async function geminiChat(prompt: string, signal?: AbortSignal): Promise<
   const j = (await call('gemini', { prompt }, GEMINI_TIMEOUT_MS, signal)) as { text?: string };
   const text = String(j.text || '').trim();
   return { text, citations: [], empty: !text };
+}
+
+const CHATGPT_URL = 'https://api.litescrape.com/api/chatgpt/chat/completions';
+const CHATGPT_TIMEOUT_MS = Number(process.env.LITESCRAPE_CHATGPT_TIMEOUT_MS) || 75000;
+
+/** Drop `name{...}` widgets, following nested braces and quoted strings. */
+function dropWidgets(s: string): string {
+  const re = /\b(?:image_group|genui)\s*\{/g;
+  let out = '';
+  let from = 0;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    let depth = 0;
+    let quoted = false;
+    let end = -1;
+    for (let i = m.index + m[0].length - 1; i < s.length; i++) {
+      const c = s[i];
+      if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; continue; }
+      if (c === '"') quoted = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { end = i + 1; break; }
+    }
+    if (end < 0) break;
+    out += s.slice(from, m.index);
+    from = end;
+    re.lastIndex = end;
+  }
+  return out + s.slice(from);
+}
+
+/** Turn ChatGPT's raw reply (inline widgets, entity and cite markers) into plain markdown. */
+export function cleanChatGptText(raw: string): string {
+  return dropWidgets(raw.replace(/[\uE000-\uF8FF]/g, ''))
+    // entity["turn1business1","All Star Plumbing"] -> All Star Plumbing
+    .replace(/\bentity\s*\[\s*"(?:[^"\\]|\\.)*"\s*,\s*("(?:[^"\\]|\\.)*")[^\]]*\]/g, (all, name: string) => {
+      try { return JSON.parse(name) as string; } catch { return all; }
+    })
+    .replace(/\bcite(?:turn\d+[a-z]+\d+)+/g, '')
+    .replace(/\\([\\`*_{}[\]()#+\-.!:&|>~$])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** The real ChatGPT, with the web search it runs by itself. About 17 s an answer. */
+export async function chatGptChat(prompt: string, signal?: AbortSignal): Promise<LitescrapeAnswer> {
+  const j = (await call('chatgpt', {}, CHATGPT_TIMEOUT_MS, signal, {
+    url: CHATGPT_URL,
+    body: { messages: [{ role: 'user', content: prompt }] },
+  })) as { choices?: Array<{ message?: { content?: string } }>; citations?: Array<{ url?: string }> };
+  const text = cleanChatGptText(String(j.choices?.[0]?.message?.content || ''));
+  const links = new Set<string>();
+  for (const c of j.citations || []) if (c?.url) links.add(c.url);
+  return { text, citations: [...links], empty: !text };
 }

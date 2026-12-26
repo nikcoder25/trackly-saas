@@ -12,6 +12,7 @@ import { countTrackedPromptsForOwner } from '@/lib/prompt-quota';
 import { reserveTrialPromptBudget, releaseTrialPromptBudget } from '@/lib/anti-abuse';
 import { queryAI, getDefaultModel, estimateCost, circuitBreakerCheck, apiKeyFailureReason, resetApiKeyFailures, pickBestKey, withDeepRetry, withCacheAndRetry, isTransientError, acquirePlatformSlot, resolveChatGPTModel } from '@/lib/ai-platforms';
 import { isSearchEnabled, getRunCacheMaxAgeSeconds } from '@/lib/response-cache';
+import { chatGptAppEnabled, CHATGPT_APP_MODEL } from '@/lib/chatgpt-app';
 import { resolveSearchModelWithBudget } from '@/lib/search-budget';
 import { reconcileStaleRuns } from '@/lib/run-reconciler';
 import { computeSovFromResults } from '@/lib/run-sov';
@@ -1173,7 +1174,9 @@ async function executeRunBackgroundInner(
           model: smartRoutedModel,
           isSearch: isSearchEnabled(plat, smartRoutedModel, { geminiGrounding: geminiGroundingOk }),
         });
-        const effectiveModel = budgetResolved.model;
+        // ChatGPT is read from the real app, not the offline API (chatgpt-app.ts).
+        const viaChatGptApp = plat === 'ChatGPT' && chatGptAppEnabled();
+        const effectiveModel = viaChatGptApp ? CHATGPT_APP_MODEL : budgetResolved.model;
         const singleAttempt = async () => {
           if (signal.aborted) throw new Error(timeoutMessage());
           const rawKey = pickBestKey(keyPool);
@@ -1275,7 +1278,7 @@ async function executeRunBackgroundInner(
               prompt: q,
               platform: plat,
               model: effectiveModel,
-              searchEnabled: budgetResolved.searchEnabled,
+              searchEnabled: viaChatGptApp || budgetResolved.searchEnabled,
               fresh: !!freshBypass,
               // A run must measure today's answer: only reuse a row
               // written in the last few minutes (same-run / double-click

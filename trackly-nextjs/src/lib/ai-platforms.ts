@@ -54,6 +54,7 @@ import {
   getChatGPTBatchMaxWaitMs,
   ChatGPTBatchError,
 } from './chatgpt-batch';
+import { askChatGptApp, chatGptAppEnabled, CHATGPT_APP_MODEL } from './chatgpt-app';
 
 // MUST stay byte-identical across calls. OpenAI's automatic prompt
 // caching keys off the longest exact-match prefix of the request; any
@@ -308,7 +309,11 @@ export interface PlatformLimit { maxConcurrent: number; rpm: number; windowMs: n
 // legacy `AI_LIMITS_CHATGPT_CONCURRENCY` name; both are read for back-
 // compat with existing production env.
 export const PLATFORM_LIMITS: Record<string, PlatformLimit> = {
-  ChatGPT:    { maxConcurrent: Number(process.env.AI_CHATGPT_MAX_CONCURRENT) || Number(process.env.AI_LIMITS_CHATGPT_CONCURRENCY) || 1, rpm: Number(process.env.AI_LIMITS_CHATGPT_RPM) || 60, windowMs: 60000 },
+  // Real-app answers take about 17 s each and run on Litescrape (50 calls at
+  // once per account), not on the OpenAI rate-limit pool.
+  ChatGPT: chatGptAppEnabled()
+    ? { maxConcurrent: Number(process.env.CHATGPT_APP_CONCURRENCY) || 15, rpm: 300, windowMs: 60000 }
+    : { maxConcurrent: Number(process.env.AI_CHATGPT_MAX_CONCURRENT) || Number(process.env.AI_LIMITS_CHATGPT_CONCURRENCY) || 1, rpm: Number(process.env.AI_LIMITS_CHATGPT_RPM) || 60, windowMs: 60000 },
   Claude:     { maxConcurrent: Number(process.env.AI_LIMITS_CLAUDE_CONCURRENCY)     || 3, rpm: Number(process.env.AI_LIMITS_CLAUDE_RPM)     || 80,  windowMs: 60000 },
   Gemini:     { maxConcurrent: Number(process.env.AI_LIMITS_GEMINI_CONCURRENCY)     || 6, rpm: Number(process.env.AI_LIMITS_GEMINI_RPM)     || 400, windowMs: 60000 },
   Grok:       { maxConcurrent: Number(process.env.AI_LIMITS_GROK_CONCURRENCY)       || 3, rpm: Number(process.env.AI_LIMITS_GROK_RPM)       || 100, windowMs: 60000 },
@@ -2012,7 +2017,9 @@ export async function queryAI(
     // in-flight request (and any retry sleeps inside fetchAI).
     const signal = options?.signal;
     try {
-      await rateLimitWait(platform, apiKey);
+      const viaChatGptApp = platform === 'ChatGPT' && useModel === CHATGPT_APP_MODEL;
+      // The per-key wait protects the OpenAI key, which this path never uses.
+      if (!viaChatGptApp) await rateLimitWait(platform, apiKey);
       let result: QueryResult;
       // Per-call extras parsed alongside `result`. Only ChatGPT populates
       // these today (web_search tool calls are an OpenAI-specific concept);
@@ -2026,7 +2033,11 @@ export async function queryAI(
       // accurate because tokens are the whole bill.
       let retrievalCostUsd: number | null = null;
 
-      if (platform === 'ChatGPT') {
+      if (viaChatGptApp) {
+        const a = await askChatGptApp(query, brandCity || null, signal);
+        result = { text: a.text, model: CHATGPT_APP_MODEL, tokensIn: 0, tokensOut: 0, citations: a.citations, fanout: a.fanout };
+        retrievalCostUsd = a.costUsd ?? null;
+      } else if (platform === 'ChatGPT') {
         const isSearch = useModel.includes('search');
         const attachWebSearch = isSearch && shouldAttachChatGPTWebSearch(query);
         // Telemetry parity with the pre-downgrade code path: when the

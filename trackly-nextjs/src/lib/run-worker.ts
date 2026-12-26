@@ -15,6 +15,7 @@ import { computeSovFromResults } from './run-sov';
 import { reportEngineOutages } from './engine-outage';
 import { evaluateAiAlertsAfterScan } from './ai-alerts';
 import { isSearchEnabled, getRunCacheMaxAgeSeconds } from './response-cache';
+import { chatGptAppEnabled, CHATGPT_APP_MODEL } from './chatgpt-app';
 import { resolveSearchModelWithBudget } from './search-budget';
 import { getAdminModel } from './site-config';
 import { parseResponse, buildBrandMatcher, detectCompetitors, aggregateCompetitorCounts } from './parser';
@@ -291,8 +292,10 @@ async function processRun(job: Job<BrandRunJobData>) {
           model: smartRoutedModel,
           isSearch: isSearchEnabled(plat, smartRoutedModel, { geminiGrounding: geminiGroundingOk }),
         });
-        const modelForTask = budgetResolved.model;
-        const searchEnabledForTask = budgetResolved.searchEnabled;
+        // ChatGPT is read from the real app, not the offline API (chatgpt-app.ts).
+        const viaChatGptApp = plat === 'ChatGPT' && chatGptAppEnabled();
+        const modelForTask = viaChatGptApp ? CHATGPT_APP_MODEL : budgetResolved.model;
+        const searchEnabledForTask = viaChatGptApp || budgetResolved.searchEnabled;
         // Correlation ID for ChatGPT rate-limit log grep.
         const queryId = `${runId}:${idx}`;
 
@@ -396,7 +399,7 @@ async function processRun(job: Job<BrandRunJobData>) {
     // (clamped to its task count). Each worker only pulls from its own queue,
     // so a slow platform can't block fast ones.
     const PLATFORM_WORKERS: Record<string, number> = {
-      ChatGPT: Number(process.env.AI_LIMITS_CHATGPT_CONCURRENCY) || Number(process.env.AI_CHATGPT_MAX_CONCURRENT) || 1,
+      ChatGPT: chatGptAppEnabled() ? 5 : Number(process.env.AI_LIMITS_CHATGPT_CONCURRENCY) || Number(process.env.AI_CHATGPT_MAX_CONCURRENT) || 1,
       Claude: Number(process.env.AI_LIMITS_CLAUDE_CONCURRENCY) || 3,
       Gemini: Number(process.env.AI_LIMITS_GEMINI_CONCURRENCY) || 6,
       Grok: Number(process.env.AI_LIMITS_GROK_CONCURRENCY) || 3,
