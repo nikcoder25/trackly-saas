@@ -1,12 +1,13 @@
 'use client';
 
+import { PlanLockNote } from '@/components/PlanLockNote';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHead } from '@/app/dashboard-v2/ui';
 import { RT, RankTabs, rtFetch, fmtDay, btnPrimary, btnSecondary, cardStyle, inputStyle, labelStyle } from '@/components/rank-tracking/RankUi';
 
 interface ClientDto { id: string; name: string; email: string | null; scope: 'websites' | 'groups' | 'starred'; status: string; lastLoginAt: string | null; createdAt: string; sees: string }
 interface SitesResp { websites: { id: string; domain: string }[]; groups: { id: string; name: string; websiteId: string }[] }
-interface BrandingResp { agencyName: string; logoUrl: string; logoSrc?: string; primaryColor: string; customDomain: string; slackConnected: boolean }
+interface BrandingResp { agencyName: string; logoUrl: string; logoSrc?: string; primaryColor: string; customDomain: string; slackConnected: boolean; planLock?: string }
 
 const checkStyle: React.CSSProperties = { width: 20, height: 20, accentColor: RT.indigo, margin: 0, flex: 'none' };
 const th: React.CSSProperties = { padding: '14px 12px', fontWeight: 600 };
@@ -234,6 +235,7 @@ function BrandingForm({ b, onSaved }: { b: BrandingResp | null; onSaved: () => v
         <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Branding</h2>
         <p style={{ margin: '6px 0 0', fontSize: 14, color: RT.muted }}>Used on client pages and reports.</p>
       </div>
+      <PlanLockNote text={b?.planLock} />
       <form onSubmit={(e) => { e.preventDefault(); save(slack.trim()); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
           <label style={labelStyle}>Agency name

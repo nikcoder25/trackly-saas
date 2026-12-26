@@ -1,5 +1,6 @@
 'use client';
 
+import { PlanLockNote } from '@/components/PlanLockNote';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -28,7 +29,7 @@ interface Rule {
   channels: string[]; domain: string | null; groupName: string | null; label: string;
 }
 interface LogRow { id: string; message: string; kind: string; createdAt: string }
-interface AlertsResp { rules: Rule[]; log: LogRow[]; slackConnected: boolean }
+interface AlertsResp { rules: Rule[]; log: LogRow[]; slackConnected: boolean; planLock?: string }
 interface SitesResp { websites: { id: string; domain: string }[]; groups: { id: string; name: string; websiteId: string }[] }
 
 const selectStyle: React.CSSProperties = { ...inputStyle, fontSize: 14, padding: '11px 12px', minHeight: 46 };
@@ -142,6 +143,7 @@ function AlertsInner() {
     <div style={{ fontFamily: 'Inter, system-ui, sans-serif', color: RT.ink }}>
       <RankTabs />
       <PageHead title="Alerts and reports" sub="Get told when rankings move, send clients a report on schedule, or give them a live view." />
+      <PlanLockNote text={data?.planLock} />
 
       {error && (
         <div role="alert" style={{ ...cardStyle, padding: 16, marginBottom: 20, color: RT.down, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>

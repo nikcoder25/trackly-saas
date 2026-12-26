@@ -225,6 +225,8 @@ describe.skipIf(!DB)('rank tracking with a database', () => {
   });
 
   it('fires a rule when a later check enters the top 3', async () => {
+    // Rank alerts are an Agency and Enterprise feature.
+    await m.db.pool.query(`UPDATE users SET plan = 'agency' WHERE id = $1`, [user]);
     await m.db.pool.query(`INSERT INTO rt_alert_rules (id, account_id, type, threshold, channels) VALUES ($1, $2, 'enters_top', 3, ARRAY['email'])`, ['rule_' + user, user]);
     const k = await m.db.pool.query(
       `SELECT k.id, k.website_id, w.account_id, w.domain, k.keyword, k.location_code, k.location_name, k.device, k.language, k.frequency, k.depth, k.fail_count,
@@ -235,6 +237,7 @@ describe.skipIf(!DB)('rank tracking with a database', () => {
     expect(log.rows.map((r) => r.message)).toEqual(['ac repair austin entered the top 3 on example.com (now #2)']);
     const ov = await m.q.rankOverview(user, 'last');
     expect(ov.gainers[0]).toMatchObject({ keyword: 'ac repair austin', change: 2 });
+    await m.db.pool.query(`UPDATE users SET plan = 'pro' WHERE id = $1`, [user]);
   });
 
   it('builds every report format', async () => {

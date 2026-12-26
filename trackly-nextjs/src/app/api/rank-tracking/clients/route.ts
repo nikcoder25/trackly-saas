@@ -5,6 +5,7 @@
 import { pool } from '@/lib/db';
 import { rankCaller, jsonBody, noStore, str, strList, brandScope } from '@/lib/rank-tracking/http';
 import { clientLoginInScope } from '@/lib/rank-tracking/brand-scope';
+import { featureRefusal, planHasFeature, planLock } from '@/lib/plan-features';
 import { createClientUser, listClientUsers } from '@/lib/rank-tracking/clients';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,6 +24,8 @@ export async function GET(request: Request): Promise<Response> {
   const groupSite = new Map<string, string>(gs.rows.map((r) => [r.id, r.website_id]));
   const rows = all.filter((r) => clientLoginInScope(scope, r, groupSite));
   return Response.json({
+    // Saved links stay listed on a lower plan; they are paused, not deleted.
+    planLock: planLock(c.plan, 'rankShareLinks'),
     clients: rows.map((r) => ({
       id: r.id, name: r.name, email: r.email, scope: r.scope, status: r.status, lastLoginAt: r.last_login_at, createdAt: r.created_at,
       sees: r.scope === 'groups'
@@ -35,6 +38,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const c = await rankCaller(request);
   if (c instanceof Response) return c;
+  if (!planHasFeature(c.plan, 'rankShareLinks')) return featureRefusal('rankShareLinks');
   const brand = await brandScope(request, c);
   if (brand instanceof Response) return brand;
   const b = await jsonBody(request);

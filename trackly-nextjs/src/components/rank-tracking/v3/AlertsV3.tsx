@@ -1,5 +1,6 @@
 'use client';
 /** Rank tracking, Alerts tab (v3): alert rules on the picked client's website and its recent alerts. */
+import { PlanLockNote } from '@/components/PlanLockNote';
 import React from 'react';
 import {
   useRankBrand, useScopedLoad, rtFetch, RankHeader, NoClient, ErrorCard, Skeleton, ActivityList, fmtDay,
@@ -23,7 +24,7 @@ const CHANNELS: [string, string][] = [['email', 'Email'], ['slack', 'Slack'], ['
 
 interface Rule { id: string; type: RuleType; threshold: number | null; groupName: string | null; starredOnly: boolean; channels: string[]; label: string; createdAt: string }
 interface LogRow { id: string; message: string; kind: string; createdAt: string }
-interface AlertsResp { rules: Rule[]; log: LogRow[]; slackConnected: boolean }
+interface AlertsResp { rules: Rule[]; log: LogRow[]; slackConnected: boolean; planLock?: string }
 interface SitesResp { websites: { id: string; domain: string }[]; groups: { id: string; name: string; websiteId: string }[] }
 
 export default function AlertsV3() {
@@ -79,6 +80,7 @@ export default function AlertsV3() {
   return (
     <div className="v3-page v3-ov" data-testid="rk-alerts">
       <RankHeader title={TITLE} brand={brand} lede={LEDE} />
+      <PlanLockNote text={q.data?.planLock} />
       {q.error && <ErrorCard text={q.error} onRetry={q.reload} />}
       {!q.data && !q.error && <Skeleton />}
       {q.data && (

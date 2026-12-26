@@ -8,6 +8,7 @@
  * export. Disconnect and Delete sit in a "..." menu and ask first.
  */
 
+import { PlanLockNote } from '@/components/PlanLockNote';
 import * as React from 'react';
 import { useBrands } from '@/contexts/BrandContext';
 import { sendJson, Confirm, Seg, useNote, useClient } from '../pa/common';
@@ -57,13 +58,14 @@ export default function AppsSection() {
   const [cErr, setCErr] = React.useState<string | null>(null);
 
   React.useEffect(() => { setOrigin(window.location.origin); }, []);
+  const [restLock, setRestLock] = React.useState('');
   const loadApps = React.useCallback(() => {
     fetch('/api/oauth/connections', { credentials: 'include', cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
       .then(d => setApps(d?.apps || [])).catch(() => setApps([]));
   }, []);
   const loadKeys = React.useCallback(() => {
     fetch('/api/api-keys', { credentials: 'include', cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
-      .then(d => { setKeys(d?.keys || []); if (d?.max) setMax(d.max); }).catch(() => setKeys([]));
+      .then(d => { setKeys(d?.keys || []); if (d?.max) setMax(d.max); setRestLock(d?.restLock || ''); }).catch(() => setKeys([]));
   }, []);
   React.useEffect(() => { loadApps(); loadKeys(); }, [loadApps, loadKeys]);
 
@@ -170,6 +172,7 @@ export default function AppsSection() {
       <section className="st-card" aria-label="API keys">
         <div className="st-card-head"><h3>API keys</h3><span className="st-help st-right">{keys ? `${keys.length} of ${max}` : ''}</span></div>
         <p className="st-help">For Claude Code, Cursor, VS Code and scripts. A key works like a password for your account, so keep it private.</p>
+        {restLock && <PlanLockNote text={`Keys connect AI apps on your plan. Calling the REST API from scripts is locked: ${restLock}`} />}
         <div className="st-row">
           <input className="st-in" style={{ flex: '1 1 220px', width: 'auto' }} aria-label="Key name" placeholder="Key name, for example Claude on my laptop" value={name} maxLength={60}
             onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !busy) create(); }} />

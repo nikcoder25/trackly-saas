@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { signupPlanFor, recordTrialUsed } from '@/lib/trial-once';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { usernameBase } from '@/lib/username';
@@ -127,18 +128,22 @@ export async function POST(request: NextRequest) {
     const verifyTokenExpires = new Date(Date.now() + AUTH.emailVerificationExpiry);
     // Email signups start with a short provisional trial (24h). Verification
     // extends the trial to the full 7 days in the verify-email route.
-    const trialEndsAt = new Date(Date.now() + TRIAL_INITIAL_UNVERIFIED_MS);
     const emailLower = email.toLowerCase();
     const emailNorm = normaliseEmail(emailLower);
+    // One trial per email, also after a deleted account: a returning email
+    // starts on Free and can still buy a plan.
+    const start = await signupPlanFor(emailNorm, TRIAL_INITIAL_UNVERIFIED_MS);
+    const trialEndsAt = start.trialEndsAt;
 
     const insertResult = await pool.query(
       `INSERT INTO users (id, email, username, name, password_hash, plan, verify_token, verify_token_expires, verify_token_hashed, trial_ends_at, email_normalized, signup_ip)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, $9, $10, $11)
        ON CONFLICT (email) DO NOTHING
        RETURNING id`,
-      [id, emailLower, trimmedUsername, userName, hash, 'trial', verifyTokenHash, verifyTokenExpires, trialEndsAt, emailNorm, ip]
+      [id, emailLower, trimmedUsername, userName, hash, start.plan, verifyTokenHash, verifyTokenExpires, trialEndsAt, emailNorm, ip]
     );
     if (!insertResult.rows.length) return Response.json({ error: 'Unable to create account. Please try again or use a different email.' }, { status: 400 });
+    if (start.plan === 'trial') await recordTrialUsed(emailNorm);
 
     const emailResult = await sendVerificationEmail(email.toLowerCase(), verifyToken);
     if (!emailResult.sent) {
@@ -149,7 +154,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { refreshToken, sessionId } = await issueSession(pool, id, sessionContextFromRequest(request));
-    const accessToken = signAccessToken({ id, email: email.toLowerCase(), role: 'user', plan: 'trial', sid: sessionId });
+    const accessToken = signAccessToken({ id, email: email.toLowerCase(), role: 'user', plan: start.plan, sid: sessionId });
 
     // Awaited rather than fire-and-forget: the row is small, and losing the
     // attribution for a signup that succeeded is the one outcome this feature
@@ -166,9 +171,9 @@ export async function POST(request: NextRequest) {
       token: accessToken,
       user: {
         id, email: email.toLowerCase(), username: trimmedUsername, name: userName,
-        plan: 'trial', trialEndsAt: trialEndsAt.toISOString(),
+        plan: start.plan, trialEndsAt: trialEndsAt ? trialEndsAt.toISOString() : null,
         emailVerified: false, createdAt: new Date().toISOString(),
-        hasKeys: [], limits: getPlanLimits('trial'),
+        hasKeys: [], limits: getPlanLimits(start.plan),
       },
     }, cookieHeaders);
   } catch (e) {

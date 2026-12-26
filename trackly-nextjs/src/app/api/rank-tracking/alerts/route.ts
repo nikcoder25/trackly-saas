@@ -5,6 +5,7 @@
 import { pool } from '@/lib/db';
 import { uid } from '@/lib/helpers';
 import { rankCaller, jsonBody, noStore, str, strList, brandScope } from '@/lib/rank-tracking/http';
+import { featureRefusal, planHasFeature, planLock } from '@/lib/plan-features';
 import { describeRule, RULE_NEEDS_THRESHOLD, RULE_TYPES, type RuleType } from '@/lib/rank-tracking/rules';
 
 const CHANNELS = ['email', 'slack', 'client'];
@@ -29,18 +30,24 @@ export async function GET(request: Request): Promise<Response> {
     rules: rules.rows.map((r) => ({ ...r, label: describeRule(r.type, r.threshold) })),
     log: log.rows,
     slackConnected: !!slack.rows[0]?.on,
+    // Saved rules stay listed on a lower plan; they just do not send.
+    planLock: planLock(c.plan, 'rankAlerts'),
   }, noStore);
 }
 
 export async function POST(request: Request): Promise<Response> {
   const c = await rankCaller(request);
   if (c instanceof Response) return c;
+  if (!planHasFeature(c.plan, 'rankAlerts')) return featureRefusal('rankAlerts');
   const scope = await brandScope(request, c);
   if (scope instanceof Response) return scope;
   const b = await jsonBody(request);
   const type = str(b?.type, 40) as RuleType;
   if (!RULE_TYPES.includes(type)) return Response.json({ error: 'Pick what the alert watches for.' }, { status: 400 });
-  const threshold = RULE_NEEDS_THRESHOLD[type] ? Math.min(100, Math.max(1, Number(b?.threshold) || 0)) : null;
+  // A missing, zero, out of range or non-whole number is an error. It used
+  // to be clamped to 1, which silently saved "top 1" rules.
+  const n = Number(b?.threshold);
+  const threshold = RULE_NEEDS_THRESHOLD[type] ? (Number.isInteger(n) && n >= 1 && n <= 100 ? n : 0) : null;
   if (RULE_NEEDS_THRESHOLD[type] && !threshold) return Response.json({ error: 'Enter a number from 1 to 100.' }, { status: 400 });
   const channels = strList(b?.channels, 3).filter((x) => CHANNELS.includes(x));
   if (!channels.length) return Response.json({ error: 'Pick at least one place to send it.' }, { status: 400 });

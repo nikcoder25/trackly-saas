@@ -6,6 +6,8 @@
  * the 1st) are emailed as a signed download link covering the last week
  * or the last month.
  */
+import { planHasFeature } from '@/lib/plan-features';
+import { getEffectivePlan } from '@/lib/constants';
 import { cleanLocationName } from './location-name';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
@@ -30,9 +32,27 @@ export function logoSrc(accountId: string, logoUrl: string | undefined): string 
   return `/api/rank-tracking/logo/${encodeURIComponent(accountId)}?v=${crypto.createHash('sha1').update(logoUrl).digest('hex').slice(0, 10)}`;
 }
 
+const NO_BRANDING: Branding = { agencyName: '', logoUrl: '', primaryColor: '#4f46e5', customDomain: '' };
+
+/**
+ * The branding to show on reports, share links and client logins. On a plan
+ * without white-label reports the saved branding is kept but not used.
+ */
 export async function getBranding(accountId: string): Promise<Branding> {
+  const r = await pool.query(`SELECT settings, plan, trial_ends_at FROM users WHERE id = $1`, [accountId]);
+  const row = r.rows[0];
+  if (!row || !planHasFeature(getEffectivePlan(row.plan, row.trial_ends_at), 'whiteLabel')) return { ...NO_BRANDING };
+  return storedBranding(row.settings);
+}
+
+/** The saved branding whatever the plan: for the settings form only. */
+export async function getSavedBranding(accountId: string): Promise<Branding> {
   const r = await pool.query(`SELECT settings FROM users WHERE id = $1`, [accountId]);
-  const b = (r.rows[0]?.settings || {}).rankBranding || {};
+  return storedBranding(r.rows[0]?.settings);
+}
+
+function storedBranding(settings: unknown): Branding {
+  const b = ((settings || {}) as { rankBranding?: Partial<Branding> }).rankBranding || {};
   return { agencyName: b.agencyName || '', logoUrl: b.logoUrl || '', primaryColor: /^#[0-9a-f]{6}$/i.test(b.primaryColor || '') ? b.primaryColor : '#4f46e5', customDomain: b.customDomain || '' };
 }
 
@@ -105,7 +125,16 @@ const posOf = (r: number | null | undefined, depth: number) => (r == null ? dept
 const change = (k: ReportKw) => (k.checks.length > 1 ? posOf(first(k).rank, k.depth) - posOf(last(k).rank, k.depth) : 0);
 const rankText = (r: number | null | undefined) => (r == null ? '-' : String(r));
 const AI_LABEL: Record<string, string> = { recommended: 'Recommended', mentioned: 'Mentioned', not_mentioned: 'Not mentioned' };
-const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/**
+ * One CSV cell. Text that a spreadsheet would run as a formula (starts with
+ * = + - @ tab or return) gets a leading apostrophe. Numbers, negative
+ * numbers and the "-" used for "not ranking" are left as they are.
+ */
+export const csvCell = (v: unknown) => {
+  let s = String(v ?? '');
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && s !== '-' && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
 function sparkPath(k: ReportKw, w: number, h: number): string {

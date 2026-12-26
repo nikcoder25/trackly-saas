@@ -3,8 +3,10 @@
  * Used when Litescrape fails (out of balance HTTP 402, outage, timeout),
  * so a scan still returns real Google AI answers instead of "Error".
  *
- * Searches from the United States; DataForSEO needs its own canonical
- * location names, which the brand's free-text city doesn't match.
+ * A brand with a city is searched from that city (the caller resolves the
+ * free-text city to a DataForSEO location first). Only a brand with no
+ * city is searched US-wide: a US-wide answer for a local business names
+ * national companies and would read as "brand not mentioned".
  */
 import type { LitescrapeAnswer } from './litescrape';
 import { dataForSeoAuthHeader, dataForSeoCredentials } from './dataforseo-auth';
@@ -80,15 +82,23 @@ async function post(path: string, task: Record<string, unknown>, signal?: AbortS
   return t.result?.[0]?.items || [];
 }
 
-const BASE_TASK = { location_name: 'United States', language_code: 'en', device: 'desktop' };
+/** Where to search from. No location means US-wide. */
+export interface DfsLocation { code?: number; name?: string }
 
-export async function dfsGoogleAiOverview(query: string, signal?: AbortSignal): Promise<LitescrapeAnswer> {
+function baseTask(location?: DfsLocation | null): Record<string, unknown> {
+  const where = location?.code && location.code > 0
+    ? { location_code: location.code }
+    : { location_name: location?.name || 'United States' };
+  return { ...where, language_code: 'en', device: 'desktop' };
+}
+
+export async function dfsGoogleAiOverview(query: string, signal?: AbortSignal, location?: DfsLocation | null): Promise<LitescrapeAnswer> {
   const items = await post('/serp/google/organic/live/advanced',
-    { ...BASE_TASK, keyword: query, depth: 10, load_async_ai_overview: true }, signal);
+    { ...baseTask(location), keyword: query, depth: 10, load_async_ai_overview: true }, signal);
   return parseAiItems(items);
 }
 
-export async function dfsGoogleAiMode(query: string, signal?: AbortSignal): Promise<LitescrapeAnswer> {
-  const items = await post('/serp/google/ai_mode/live/advanced', { ...BASE_TASK, keyword: query }, signal);
+export async function dfsGoogleAiMode(query: string, signal?: AbortSignal, location?: DfsLocation | null): Promise<LitescrapeAnswer> {
+  const items = await post('/serp/google/ai_mode/live/advanced', { ...baseTask(location), keyword: query }, signal);
   return parseAiItems(items);
 }
