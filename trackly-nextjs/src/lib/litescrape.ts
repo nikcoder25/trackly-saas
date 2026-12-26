@@ -11,6 +11,8 @@
  * The rank tracker has its own Google Search adapter in
  * rank-tracking/providers/litescrape.ts; this file is for AI answers.
  */
+import { decodeHtmlEntities } from './geo-audit-utils';
+
 interface LitescrapeError extends Error { isRateLimit?: boolean; isTransient?: boolean; budgetExhausted?: boolean }
 function tagError(msg: string, flags: Partial<LitescrapeError>): LitescrapeError {
   const e = new Error(msg) as LitescrapeError;
@@ -170,7 +172,8 @@ function dropWidgets(s: string): string {
 
 /** Turn ChatGPT's raw reply (inline widgets, entity and cite markers) into plain markdown. */
 export function cleanChatGptText(raw: string): string {
-  return dropWidgets(raw.replace(/[\uE000-\uF8FF]/g, ''))
+  // Business names arrive HTML-escaped ("Heating &amp; Air"), which hides the brand.
+  return decodeHtmlEntities(dropWidgets(raw.replace(/[\uE000-\uF8FF]/g, '')))
     // entity["turn1business1","All Star Plumbing"] -> All Star Plumbing
     .replace(/\bentity\s*\[\s*"(?:[^"\\]|\\.)*"\s*,\s*("(?:[^"\\]|\\.)*")[^\]]*\]/g, (all, name: string) => {
       try { return JSON.parse(name) as string; } catch { return all; }

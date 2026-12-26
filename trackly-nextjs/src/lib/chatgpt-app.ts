@@ -11,6 +11,7 @@
  * fail the question is recorded as failed and left out of the score.
  */
 import { logger } from './logger';
+import { decodeHtmlEntities } from './geo-audit-utils';
 import { chatGptChat, litescrapeConfigured, LITESCRAPE_CALL_USD } from './litescrape';
 import { dataForSeoAuthHeader, dataForSeoCredentials } from './dataforseo-auth';
 
@@ -56,7 +57,7 @@ interface ScraperResult {
 }
 
 function cleanMarkdown(md: string): string {
-  return md
+  return decodeHtmlEntities(md)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     // The scraper escapes punctuation ("1\. Name"), which hides list numbers.
     .replace(/\\([\\`*_{}[\]()#+\-.!:&|>~$])/g, '$1');

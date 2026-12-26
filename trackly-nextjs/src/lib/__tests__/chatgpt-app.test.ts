@@ -113,6 +113,13 @@ describe('through Litescrape', () => {
     expect(t).toContain('Done');
     expect(t).not.toMatch(/image_group|genui|entity_refs|citeturn|turn943500|[\uE000-\uF8FF]/);
   });
+  it('finds brands with "&" in the name', () => {
+    const brand = { name: 'Girdner Heat & Air', website: 'https://girdner.example/' };
+    const text = cleanChatGptText('1. **entity["turn1business1","Girdner Heat &amp; Air"]**');
+    expect(text).toContain('Girdner Heat & Air');
+    expect(parseResponse(text, brand as never, 'best hvac', buildBrandMatcher(brand as never)).mentioned).toBe(true);
+    expect(parseChatGptApp({ items: [{ type: 'chat_gpt_text', markdown: 'A &amp; B' }] }).text).toBe('A & B');
+  });
   it('is asked first, with the plain question, at its own price', async () => {
     stub(() => ls());
     const r = await queryAI('ChatGPT', 'best plumber ls', 'sk-x', CHATGPT_APP_MODEL);
