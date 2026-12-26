@@ -361,8 +361,13 @@ export async function rotateSession(
             user_agent = COALESCE($2, user_agent),
             ip = COALESCE($3, ip)
       WHERE refresh_token_hash = $4
+        AND last_used_at > NOW() - make_interval(secs => $5)
       RETURNING *`,
-    [hashToken(newToken), ctx.userAgent || null, ctx.ip || null, oldHash]
+    // Age limit on the server: a refresh token not used for the refresh
+    // lifetime is dead, whoever holds it. This is the same window as the
+    // refresh cookie (set again at every rotation), so a browser that is
+    // signed in now is always inside it and nobody is logged out by this.
+    [hashToken(newToken), ctx.userAgent || null, ctx.ip || null, oldHash, Math.floor(AUTH.refreshTokenMaxAge / 1000)]
   );
   if (!result.rows.length) return null;
   const userId = result.rows[0].user_id as string;

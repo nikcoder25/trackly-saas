@@ -76,6 +76,7 @@ function referenceLinks(refs: Reference[] | undefined, blocks: TextBlock[] | und
 const BLOCK_MS = Number(process.env.LITESCRAPE_BLOCK_MS) || 10 * 60 * 1000;
 let litescrapeBlockedUntil = 0;
 export function litescrapeBlocked(): boolean { return Date.now() < litescrapeBlockedUntil; }
+export function _resetLitescrapeStateForTests(): void { litescrapeBlockedUntil = 0; }
 
 async function call(path: string, params: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
   const key = process.env.LITESCRAPE_API_KEY;

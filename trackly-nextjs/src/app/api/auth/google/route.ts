@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { signupPlanFor, recordTrialUsed } from '@/lib/trial-once';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { usernameBase } from '@/lib/username';
@@ -124,13 +125,16 @@ export async function POST(request: NextRequest) {
         const autoUsername = await generateUsername(name || email);
         const dummyHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), AUTH.bcryptRounds);
         // Google emails are pre-verified so they get the full 7-day trial.
-        const trialEndsAt = new Date(Date.now() + TRIAL_DURATION_MS);
         const emailNorm = normaliseEmail(email);
+        // One trial per email, also after a deleted account.
+        const start = await signupPlanFor(emailNorm, TRIAL_DURATION_MS);
+        const trialEndsAt = start.trialEndsAt;
         await pool.query(
           `INSERT INTO users (id, email, username, name, password_hash, plan, trial_ends_at, google_id, avatar_url, email_verified, email_normalized, signup_ip)
-           VALUES ($1, $2, $3, $4, $5, 'trial', $6, $7, $8, TRUE, $9, $10)`,
-          [id, email, autoUsername, name, dummyHash, trialEndsAt, googleId, avatarUrl, emailNorm, ip]
+           VALUES ($1, $2, $3, $4, $5, $11, $6, $7, $8, TRUE, $9, $10)`,
+          [id, email, autoUsername, name, dummyHash, trialEndsAt, googleId, avatarUrl, emailNorm, ip, start.plan]
         );
+        if (start.plan === 'trial') await recordTrialUsed(emailNorm);
         user = (await pool.query(`SELECT ${selectCols} FROM users WHERE id = $1`, [id])).rows[0];
         // Only on the brand-new-user branch. A returning Google user hitting
         // this endpoint is logging in, not signing up, and must not have their

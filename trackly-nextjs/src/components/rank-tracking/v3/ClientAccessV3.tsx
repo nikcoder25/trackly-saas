@@ -4,6 +4,7 @@
  * logins and share links, a preview of what they see, and the agency
  * branding those pages use.
  */
+import { PlanLockNote } from '@/components/PlanLockNote';
 import React from 'react';
 import type { RankSiteRow, WebsiteDetail } from '@/lib/rank-tracking/types';
 import { V3Icon } from '@/components/dashboard/v3/icons';
@@ -14,7 +15,7 @@ const LEDE = 'Give each client their own read-only login with your branding, sho
 
 interface ClientDto { id: string; name: string; email: string | null; scope: 'websites' | 'groups' | 'starred'; status: string; lastLoginAt: string | null; createdAt: string; sees: string }
 interface SitesResp { websites: { id: string; domain: string }[]; groups: { id: string; name: string; websiteId: string }[] }
-interface BrandingResp { agencyName: string; logoUrl: string; logoSrc?: string; primaryColor: string; customDomain: string; slackConnected: boolean }
+interface BrandingResp { agencyName: string; logoUrl: string; logoSrc?: string; primaryColor: string; customDomain: string; slackConnected: boolean; planLock?: string }
 
 function AddLoginDialog({ brand, sites, api, onClose, onCreated }: { brand: RankBrand; sites: SitesResp; api: (p: string) => string; onClose: () => void; onCreated: () => void }) {
   const [name, setName] = React.useState(brand.name);
@@ -162,6 +163,7 @@ function Branding({ b, onSaved }: { b: BrandingResp | null; onSaved: () => void 
         <h2 id="rk-branding" className="v3-card-title">Branding</h2>
         <p className="v3-card-sub">Used on every client login, share link and report.</p>
       </div>
+      <PlanLockNote text={b?.planLock} />
       <div className="rk-form-row">
         <label className="rk-field">Agency name<input className="rk-input" value={agencyName} maxLength={80} onChange={(e) => setAgencyName(e.target.value)} /></label>
         <label className="rk-field">Brand color
@@ -247,6 +249,7 @@ export default function ClientAccessV3({ embedded = false }: { embedded?: boolea
       {q.data && (
         <section className="v3-card v3-rise" aria-labelledby="rk-logins">
           <div className="v3-card-head"><div><h2 id="rk-logins" className="v3-card-title">Logins and share links</h2></div></div>
+          <PlanLockNote text={(q.data as { planLock?: string }).planLock} />
           {!hasSite && sq.data && <p className="rk-empty-line">Add this client&apos;s website on the Websites tab first. Logins show its rankings.</p>}
           {q.data.clients.length ? (
             <div className="rk-table-wrap" style={embedded ? { overflowX: 'auto', maxWidth: '100%', position: 'relative' } : undefined}>

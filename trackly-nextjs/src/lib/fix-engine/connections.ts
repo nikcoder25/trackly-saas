@@ -35,6 +35,16 @@ export interface DecryptedConnection extends ConnectionPublic {
   creds: Record<string, unknown> | null;
 }
 
+/**
+ * `allSites` is every Search Console property on the connected Google
+ * account. A team member given one client must not see the owner's other
+ * clients in it, and nothing in the app reads it, so it never leaves the server.
+ */
+function publicMeta(meta: unknown): Record<string, unknown> {
+  const { allSites: _allSites, ...rest } = ((meta as Record<string, unknown>) ?? {});
+  return rest;
+}
+
 function toPublic(r: Record<string, unknown>): ConnectionPublic {
   return {
     id: String(r.id),
@@ -42,7 +52,7 @@ function toPublic(r: Record<string, unknown>): ConnectionPublic {
     cmsType: (r.cms_type as string | null) ?? null,
     siteUrl: (r.site_url as string | null) ?? null,
     status: r.status as ConnectionPublic['status'],
-    meta: (r.meta as Record<string, unknown>) ?? {},
+    meta: publicMeta(r.meta),
     expiresAt: (r.expires_at as string | null) ?? null,
     lastSeenAt: (r.last_seen_at as string | null) ?? null,
     createdAt: String(r.created_at),

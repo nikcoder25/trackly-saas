@@ -37,8 +37,11 @@ const RANK_TRACKING_FILE = /(^|\/)(lib|components|app\/api)\/rank-tracking\/|das
  *  plus links to the white label rank tracker page (sitemap, footer, hubs). */
 const RANK_TRACKING_COPY = ["'White-label PDF reports'", "t: 'White-label reports'", "'Your logo, a share link for every client.'", '/uses/white-label-rank-tracker'];
 
+/** The plan lock for the rank tracking branding feature, not a new claim. */
+const PLAN_FEATURES_FILE = /lib\/plan-features\.ts$/;
+
 function isRankTrackingClaim(file: string, line: string): boolean {
-  return RANK_TRACKING_FILE.test(file) || RANK_TRACKING_COPY.some((c) => line.includes(c));
+  return RANK_TRACKING_FILE.test(file) || PLAN_FEATURES_FILE.test(file) || RANK_TRACKING_COPY.some((c) => line.includes(c));
 }
 
 /** The v3 Reports page: "your logo" only shows when a real logo is saved. */

@@ -6,7 +6,7 @@
 import type { Metadata } from 'next';
 import type React from 'react';
 import { pool } from '@/lib/db';
-import { clientByToken, type ClientUserRow } from '@/lib/rank-tracking/clients';
+import { clientLinkByToken, type ClientUserRow } from '@/lib/rank-tracking/clients';
 import { websiteDetail } from '@/lib/rank-tracking/queries';
 import { clientScopeSql } from '@/lib/rank-tracking/access';
 import { getBranding, logoSrc } from '@/lib/rank-tracking/reports';
@@ -43,12 +43,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Inactive() {
+function Inactive({ paused = false }: { paused?: boolean }) {
   return (
     <Shell>
       <main style={{ maxWidth: 520, margin: '0 auto', padding: '96px 16px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>This link is no longer active</h1>
-        <p style={{ margin: 0, fontSize: 15, color: C.muted }}>Ask whoever sent it to you for a new link.</p>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>{paused ? 'This link is paused' : 'This link is no longer active'}</h1>
+        <p style={{ margin: 0, fontSize: 15, color: C.muted }}>
+          {paused
+            ? 'The company that shared these rankings needs to upgrade its plan to turn the link back on. Please contact them. The link itself has not changed.'
+            : 'Ask whoever sent it to you for a new link.'}
+        </p>
       </main>
     </Shell>
   );
@@ -160,11 +164,15 @@ function SiteSection({ d, accent }: { d: WebsiteDetail; accent: string }) {
 export default async function ClientPortalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let client: ClientUserRow | null = null;
+  let paused = false;
   try {
-    client = await clientByToken(decodeURIComponent(token || ''));
+    const link = await clientLinkByToken(decodeURIComponent(token || ''));
+    if (link.state === 'active') client = link.client;
+    paused = link.state === 'paused';
   } catch {
     client = null;
   }
+  if (paused) return <Inactive paused />;
   if (!client) return <Inactive />;
 
   const brand = await getBranding(client.account_id);

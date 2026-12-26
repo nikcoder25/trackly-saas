@@ -49,7 +49,7 @@ const query = vi.fn(async (sql: string, params: unknown[] = []) => {
   queries.push({ sql, params });
   const b = params[0];
   if (/^\s*(CREATE|ALTER)/i.test(sql)) return { rows: [] };
-  if (/FROM users/.test(sql)) return { rows: [{ plan: 'pro', settings: { rankBranding: b === 'owner_a' ? { agencyName: 'Growth Atlas' } : { agencyName: 'B Agency' } } }] };
+  if (/FROM users/.test(sql)) return { rows: [{ plan: 'agency', settings: { rankBranding: b === 'owner_a' ? { agencyName: 'Growth Atlas' } : { agencyName: 'B Agency' } } }] };
   if (/DELETE FROM report_history WHERE brand_id = \$1 AND id = \$2/.test(sql)) { deleted.push(params); return { rows: [] }; }
   if (/FROM report_history WHERE brand_id = \$1 AND id = \$2/.test(sql)) return { rows: HISTORY.filter(h => h.brand_id === b && h.id === params[1]) };
   if (/FROM report_history WHERE brand_id = \$1/.test(sql)) return { rows: HISTORY.filter(h => h.brand_id === b) };

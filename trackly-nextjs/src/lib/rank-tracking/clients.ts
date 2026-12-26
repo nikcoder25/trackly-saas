@@ -4,6 +4,7 @@
  * and emailed to the client when an address is given); only its sha256
  * is stored, and revoking the row ends access at once.
  */
+import { accountHasFeature } from '@/lib/plan-features';
 import { pool } from '@/lib/db';
 import { enqueueEmail } from '@/lib/email';
 import { uid } from '@/lib/helpers';
@@ -59,6 +60,22 @@ export async function listClientUsers(accountId: string): Promise<ClientUserRow[
 export async function revokeClientUser(accountId: string, id: string): Promise<boolean> {
   const r = await pool.query(`UPDATE rt_client_users SET status = 'revoked' WHERE id = $1 AND account_id = $2`, [id, accountId]);
   return (r.rowCount || 0) > 0;
+}
+
+/**
+ * A share link, with the owner's plan checked first. On a plan without
+ * share links the link is "paused": nothing is changed or deleted, and it
+ * opens again as soon as the owner's plan includes share links.
+ */
+export async function clientLinkByToken(token: string): Promise<{ state: 'active'; client: ClientUserRow } | { state: 'paused' } | { state: 'none' }> {
+  if (!token || token.length < 20) return { state: 'none' };
+  await ensureRankSchema();
+  const r = await pool.query<{ account_id: string }>(
+    `SELECT account_id FROM rt_client_users WHERE token_hash = $1 AND status <> 'revoked'`, [hashToken(token)]);
+  if (!r.rows[0]) return { state: 'none' };
+  if (!(await accountHasFeature(r.rows[0].account_id, 'rankShareLinks'))) return { state: 'paused' };
+  const client = await clientByToken(token);
+  return client ? { state: 'active', client } : { state: 'none' };
 }
 
 /** The client a portal token belongs to; marks it active and records the visit. */

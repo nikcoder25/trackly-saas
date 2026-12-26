@@ -1,4 +1,5 @@
 import { pool, auditLog } from '@/lib/db';
+import { accountPlan, planLock } from '@/lib/plan-features';
 import { requireVerifiedAuth } from '@/lib/auth';
 import { cleanKeyName, createApiKey, listApiKeys, MAX_ACTIVE_KEYS } from '@/lib/api-keys';
 
@@ -9,7 +10,10 @@ export async function GET(request: Request) {
   const auth = await requireVerifiedAuth(request, pool);
   if (auth instanceof Response) return auth;
   try {
-    return Response.json({ keys: await listApiKeys(auth.id), max: MAX_ACTIVE_KEYS });
+    // Keys connect AI apps (MCP) on every plan. The REST API is an Agency and
+    // Enterprise feature: on other plans the key is kept and refused there.
+    const restLock = planLock(await accountPlan(auth.id), 'apiAccess');
+    return Response.json({ keys: await listApiKeys(auth.id), max: MAX_ACTIVE_KEYS, restLock });
   } catch {
     return Response.json({ error: 'Could not load your API keys' }, { status: 500 });
   }

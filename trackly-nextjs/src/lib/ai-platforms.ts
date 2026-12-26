@@ -22,7 +22,7 @@ import {
 import { PROVIDER_SPECS } from './provider-specs';
 import { logger } from './logger';
 import { geminiChat, googleAiMode, googleAiOverview, litescrapeConfigured, LITESCRAPE_CALL_USD, type LitescrapeAnswer } from './litescrape';
-import { dataForSeoAiConfigured, dfsGoogleAiMode, dfsGoogleAiOverview, DFS_AI_MODE_USD, DFS_AI_OVERVIEW_USD } from './google-ai-dataforseo';
+import { dataForSeoAiConfigured, dfsGoogleAiMode, dfsGoogleAiOverview, DFS_AI_MODE_USD, DFS_AI_OVERVIEW_USD, type DfsLocation } from './google-ai-dataforseo';
 import { isRedirectCitationHost, looksLikeDomain } from './citation-hosts';
 import { recordAiCall, classifyOutcome, type Outcome } from './metrics';
 import {
@@ -1737,6 +1737,22 @@ function googleAiUnavailable(e: unknown): Error {
   return err;
 }
 
+/**
+ * Where the DataForSEO fallback searches from. A brand with no city is
+ * searched US-wide (null). A brand with a city must be matched to a real
+ * location; if it cannot be, this throws and the answer becomes an error,
+ * because a US-wide answer for a local business would be stored as "brand
+ * not mentioned" and drag share of voice to a false 0%.
+ */
+async function fallbackLocation(brandCity: string | null | undefined): Promise<DfsLocation | null> {
+  const city = (brandCity || '').trim();
+  if (!city) return null;
+  const { resolveLocation } = await import('./rank-tracking/locations');
+  const hit = await resolveLocation({ name: city });
+  if (!hit) throw new Error(`No search location matches "${city}"`);
+  return { code: hit.code, name: hit.name };
+}
+
 /** Model label recorded for Gemini answers read from gemini.google.com via Litescrape. */
 export const GEMINI_LITESCRAPE_MODEL = 'gemini-web-litescrape';
 
@@ -2379,6 +2395,9 @@ export async function queryAI(
           a = isOverview
             ? await googleAiOverview(query, brandCity || null, signal)
             : await googleAiMode(query, brandCity || null, signal);
+          // AI Mode always writes an answer. An empty one is a blocked or
+          // broken read, not "Google said nothing": ask the second source.
+          if (!isOverview && a.empty) throw new Error('Google AI Mode returned an empty answer');
         } catch (lsErr) {
           // Litescrape down or out of balance (HTTP 402): read the same
           // Google answer through DataForSEO so the scan still completes.
@@ -2389,7 +2408,9 @@ export async function queryAI(
             platform, errorMessage: ((lsErr as Error).message || '').slice(0, 240),
           });
           try {
-            a = isOverview ? await dfsGoogleAiOverview(query, signal) : await dfsGoogleAiMode(query, signal);
+            const where = await fallbackLocation(brandCity);
+            a = isOverview ? await dfsGoogleAiOverview(query, signal, where) : await dfsGoogleAiMode(query, signal, where);
+            if (!isOverview && a.empty) throw new Error('Google AI Mode returned an empty answer');
           } catch (dfsErr) {
             logger.warn('[google_ai.dataforseo_failed]', {
               platform, errorMessage: ((dfsErr as Error).message || '').slice(0, 240),

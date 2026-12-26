@@ -8,6 +8,7 @@
  * Notable moves are also logged as activity (kind 'event') whether or not
  * a rule exists, for the Overview's recent activity list.
  */
+import { accountHasFeature } from '@/lib/plan-features';
 import { pool } from '@/lib/db';
 import { enqueueEmail } from '@/lib/email';
 import { logger } from '@/lib/logger';
@@ -88,7 +89,9 @@ export async function evaluateAlertsForCheck(e: CheckEvent): Promise<number> {
   const hist = h.rows[0] || {};
   const move: RankMove = { prev: e.prevRank, now: e.rank, depth: e.depth, bestBefore: hist.n ? hist.best : null, worstBefore: hist.n ? hist.worst : null };
   let fired = 0;
-  for (const rule of await matchingRules(e.accountId, kw)) {
+  // Rules on a plan without rank alerts are kept but do not send.
+  const rules = (await accountHasFeature(e.accountId, 'rankAlerts')) ? await matchingRules(e.accountId, kw) : [];
+  for (const rule of rules) {
     if (rule.type === 'ai_mentioned' || !ruleFires(rule.type, rule.threshold, move)) continue;
     if (await alreadyLogged(rule.id, e.keywordId, 'alert')) continue;
     const message = ruleMessage(rule.type, rule.threshold, e.keyword, e.domain, move);
@@ -113,6 +116,7 @@ export async function evaluateAiMentionRules(hours = 2): Promise<number> {
   const rules = await pool.query(`SELECT DISTINCT account_id FROM rt_alert_rules WHERE type = 'ai_mentioned'`);
   let fired = 0;
   for (const { account_id: accountId } of rules.rows) {
+    if (!(await accountHasFeature(accountId, 'rankAlerts'))) continue;
     const sites = await pool.query(`SELECT id, domain FROM rt_websites WHERE account_id = $1`, [accountId]);
     for (const w of sites.rows) {
       const kws = await pool.query(`SELECT id, keyword, website_id, group_id, starred FROM rt_keywords WHERE website_id = $1`, [w.id]);

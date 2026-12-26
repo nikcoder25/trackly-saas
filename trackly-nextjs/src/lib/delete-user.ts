@@ -22,6 +22,8 @@
  * not exist yet on this database are skipped rather than failing the
  * transaction.
  */
+import { recordTrialUsed } from './trial-once';
+import { normaliseEmail } from './helpers';
 import { pool, safeConnect } from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { cancelDodoSubscription } from '@/lib/dodo-subscriptions';
@@ -121,6 +123,11 @@ export async function deleteUserAccount(userId: string): Promise<DeleteUserResul
       logger.info('account.delete.subscription_already_cancelled', { userId, subscriptionId, status: cancel.status });
     }
   }
+
+  // Remember (as a keyed hash only) that this email has had its trial, so a
+  // new signup with it starts on Free. Covers accounts made before the hash
+  // was recorded at signup.
+  if (email) await recordTrialUsed(normaliseEmail(email.toLowerCase()));
 
   // 2. Delete everything in one transaction.
   const client = await safeConnect();
